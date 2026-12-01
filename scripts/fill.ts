@@ -11,6 +11,7 @@
  *   npx ts-node scripts/fill.ts --forms f1040,fw2 --merge     # merge all output into one PDF
  *   npx ts-node scripts/fill.ts --forms f1040:1,fw2:20 --same-taxpayer --merge --clean
  *   npx ts-node scripts/fill.ts --forms f1040,fw2,f1099int --merge --copies B   # W-2/1099: Copy B page only
+ *   npx ts-node scripts/fill.ts --forms f1040,f1040sb,fw2,f1099int --merge --errors 2   # 2 labelled errors per return
  */
 import { Command } from "commander";
 import chalk from "chalk";
@@ -23,6 +24,7 @@ import { outputDir } from "../src/config/paths";
 import { buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
 import { appendManifest, manifestRow } from "../src/packet/manifest";
 import { parseCopies, pagesForCopies, keepPages } from "../src/packet/copies";
+import { parseErrors, injectErrors, flattenPdf, InjectedError } from "../src/packet/errors";
 
 /**
  * IRS assembly order priority:
@@ -56,6 +58,8 @@ program
   .option("--no-answer-key",       "Don't write the <packet>.json answer key beside a merged PDF")
   .option("--no-manifest",         "Don't append the packet to manifest.csv / manifest.jsonl beside it")
   .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
+  .option("--errors <n|types>",     "Inject labelled errors per return: a count, or types (math,transposition,source-mismatch,ssn-mismatch,missing-document,missing-schedule) (env ERRORS)", process.env.ERRORS || "0")
+  .option("--error-seed <n>",      "Vary which errors are injected without changing the households (default 0)", process.env.ERROR_SEED || "0")
   .option("--copies <which>",      "Information-return copies to keep: 'all', or copy letters like 'B' or 'B,C' (env COPIES)", process.env.COPIES || "all")
   .parse(process.argv);
 
@@ -71,6 +75,12 @@ const opts = program.opts();
   const clean        = Boolean(opts.clean);
   let copies: string[] | null;
   try { copies = parseCopies(opts.copies); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
+  let errorSpec: ReturnType<typeof parseErrors>;
+  try { errorSpec = parseErrors(opts.errors); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
+  if (errorSpec && sameTaxpayer) {
+    console.error(chalk.red("--errors needs tax-consistent returns; it can't be combined with --same-taxpayer"));
+    process.exit(1);
+  }
 
   const hasPerFormCounts = forms?.some((f) => f.count !== undefined);
   const desc = hasPerFormCounts
@@ -79,7 +89,19 @@ const opts = program.opts();
 
   console.log(chalk.blue(`\nGenerating ${desc}${sameTaxpayer ? " (same taxpayer)" : ""}${copies ? ` (Copy ${copies.join(", ")} only)` : ""}...\n`));
 
-  const result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer });
+  const result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer, flatten: !errorSpec });
+
+  // ── Errors ─────────────────────────────────────────────────────────────────
+  // Filled PDFs were left editable: inject the labelled errors, then flatten everything.
+  let injected: InjectedError[] = [];
+  if (errorSpec) {
+    const { errors, warnings } = await injectErrors({
+      docs: result.results, households: result.households, taxYear, spec: errorSpec, errorSeed: parseInt(opts.errorSeed, 10) || 0,
+    });
+    injected = errors;
+    for (const r of result.results) await flattenPdf(r.outputPath);
+    warnings.forEach((w) => console.log(chalk.yellow(`  ! ${w}`)));
+  }
 
   // ── Copies ─────────────────────────────────────────────────────────────────
   // W-2/1099/1098 PDFs carry every copy (A, 1, B, C, 2, D) plus instructions; keep only the requested ones.
@@ -97,6 +119,10 @@ const opts = program.opts();
 
   console.log(chalk.bold("\nSummary:"));
   console.log(chalk.green(`  ✓ ${result.totalSucceeded} PDFs filled`));
+  if (errorSpec) {
+    console.log(chalk.magenta(`  ✓ ${injected.length} labelled error(s) injected:`));
+    injected.forEach((e) => console.log(chalk.magenta(`    ${e.id} [${e.type}] ${e.description}`)));
+  }
   if (copies) console.log(chalk.green(`  ✓ Copy ${copies.join(", ")} only: dropped ${trimmedPages.toLocaleString()} pages of other copies and instructions`));
   if (result.noDocuments.length > 0) {
     const ids = [...new Set(result.noDocuments.map((n) => n.formId))].join(", ");
@@ -143,6 +169,7 @@ const opts = program.opts();
         const key = await buildAnswerKey({
           packetPath: merged, documents: sorted, households: result.households, taxYear, sameTaxpayer: result.sameTaxpayer,
           copies,
+          errors: errorSpec ? injected : undefined,
         });
         let keyFile: string | null = null;
         if (opts.answerKey !== false) {

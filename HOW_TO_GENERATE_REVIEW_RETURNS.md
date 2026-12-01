@@ -74,6 +74,7 @@ Every merged packet gets a JSON answer key with the same name beside it, so test
   - `taxConsistent`: `false` for the `fill:Npg` page-tier packets, whose W-2 and 1099 amounts come from separate made-up payers and don't flow to the 1040. Use those for volume and layout testing only.
   - `itemizedForced`: `true` when made with `FORCE_ITEMIZE=1`.
   - `copies`: `"all"`, or `"B"` when made with Copy B only (see below).
+  - `errors`: the number of labelled errors injected (see below).
 - **`households`:**
   - the household's input data
   - for tax-consistent packets, the full computed return, plus a `summary` of the key 1040 lines (AGI, taxable income, total tax, refund or amount owed)
@@ -96,7 +97,7 @@ The manifest lists every packet in a folder, one row each, so a set can be filte
 
 - **Columns:**
   - which packet: file, answer-key file, generation time, git commit, profile, tax year and seeds
-  - its flags: `taxConsistent` and `itemizedForced`, and `copies` (last column)
+  - its flags: `taxConsistent` and `itemizedForced`, and `copies` and `errors` (the last two columns; `errors` lists the injected error types)
   - its size: page count, file size and number of documents
   - its forms, in packet order (`;`-separated)
   - its key 1040 numbers: filing status, AGI, taxable income, total tax, and refund or amount owed (blank for page-tier packets)
@@ -135,6 +136,39 @@ Then restore the project as in step 4. Notes:
 - **The answer key follows.** Page ranges and field pages match the shorter packet, and each W-2 or 1099 lists only its Copy B fields.
 - **Untouched forms.** The 1040, its schedules and forms, Form 1095-A, K-1s and Form W-4 have no copies and are kept whole.
 - **Combining.** It works with `FORCE_ITEMIZE=1` (files named `…_itemized_copyB_return.pdf`) and with any `fill` command: add `--copies B`, for example `npm run fill:common -- --merge --copies B` or `npm run fill:100pg -- --copies B`. The page tiers then come out shorter than their names.
+
+## Returns with labelled errors
+
+To test whether a tool catches mistakes, put `ERRORS=2` in front of the commands. Each return then gets two deliberate errors of different types, and its answer key says exactly what is wrong. The files are named `…_errors_return.pdf`.
+
+```bash
+for p in original_random jordan_single rivera_mfj retired_single; do ERRORS=2 ./generate_returns.sh $p 100 && cp output/${p}_20[0-9][0-9]_errors_return.{pdf,json} output/review/; done
+```
+
+Then restore the project as in step 4. The validator is left out on purpose: it checks that a return is correct, and these aren't.
+
+**Error types:**
+
+| Type | What's wrong in the packet |
+|---|---|
+| `math` | A Form 1040 total (line 9, 11, 15, 22, 24 or 33) is off by a round amount such as 90 or 1,000, so it no longer matches the lines it's figured from |
+| `transposition` | Two neighbouring digits are swapped in a 1040 amount copied from a source document or schedule (line 1a, 2b, 3b, 12, 16 or 25a) |
+| `source-mismatch` | A W-2 box 1 or 2, 1099-INT box 1, 1099-DIV box 1a or 1099-R box 1 or 2a is 5–25% off from what the 1040 was prepared from, on every copy |
+| `ssn-mismatch` | The recipient's SSN on a W-2 or 1099 has one wrong digit, on every copy |
+| `missing-document` | A W-2, 1099, 1098 or 1095-A whose amounts are on the 1040 is left out |
+| `missing-schedule` | A schedule or form the 1040 relies on, such as Schedule B or Schedule 8812, is left out |
+
+**In the answer key:**
+
+- **`errors`** lists each error with its id (`E1`, `E2`, …), type, document, line, the correct value (`expected`), the printed value (`actual`), a description and the packet pages it's on. A left-out document has `inPacket: false` and `removedAmounts`, the amounts it would have shown.
+- **Affected fields** carry `error` (the id) and `expected`; their `value` is what's printed.
+- **`households[].return`** is still the correct return.
+
+Notes:
+
+- **Choosing types.** `ERRORS=math,ssn-mismatch` injects exactly those. A type that has nowhere to go (for example `ssn-mismatch` with no W-2 or 1099) is skipped with a warning.
+- **Same seed, same errors.** To get different errors on the same households, add `ERROR_SEED=5`, or `--error-seed 5` on a `fill` command.
+- **Combining.** It works with `COPIES=B` (files named `…_copyB_errors_return.pdf`) and `FORCE_ITEMIZE=1`, and with `fill` directly, for example `npm run fill:common -- --merge --errors 2`. It can't be used with the `--same-taxpayer` page tiers, which aren't tax-consistent to begin with.
 
 ## Options
 
