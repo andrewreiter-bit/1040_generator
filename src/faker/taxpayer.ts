@@ -201,6 +201,12 @@ export interface CapitalAssetSale {
   accruedMarketDiscount?: number;
   /** 1099-B box 4. */
   federalWithheld?: number;
+  /** Reported on the broker's consolidated statement (one per broker) instead of its own Form 1099-B. */
+  consolidated?: boolean;
+  /** Brokerage account number, CUSIP and quantity (consolidated statements). */
+  account?: string;
+  cusip?: string;
+  quantity?: number;
 }
 
 /**

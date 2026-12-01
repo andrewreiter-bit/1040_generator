@@ -13,7 +13,7 @@ All data is synthetic: names, SSNs, EINs, employers and addresses are generated.
 | `rivera_mfj` | **Consistent persona:** the Rivera family, married filing jointly with children, Columbus OH. Fixed identity; income amounts vary with the seed. | Identity fixed |
 | `retired_single` | A low-income single retiree or person on disability with a small pension, built to claim the credit for the elderly or the disabled (Schedule R). | Same seed, same household |
 
-| `k1_investor` | The random household plus 10–25 Schedules K-1 (2025 only; earlier years have none): partnerships, S corporations and trusts, each with its statement page, plus a W-2 from each S corporation the household works in. Returns run about 150–250 pages. | Same seed, same household |
+| `k1_investor` | The random household plus, for 2025, a large investor's paperwork. Earlier years are the plain random household. It includes:<br>• 10–25 Schedules K-1 (partnerships, S corporations and trusts), each with its statement page, plus a W-2 from each S corporation the household works in<br>• 20–60 stock trades on 1–3 brokers' consolidated statements, instead of a Form 1099-B per sale<br>• depreciation on any Schedule C<br>Returns run about 150–250 pages, with worksheets. | Same seed, same household |
 
 The first three are the main review set; `retired_single` is optional. `young_family` is an example JSON profile spec. To describe your own kind of household without writing code, run `npm run profile:new` (a short wizard), or see [Profiles: describing a household in JSON](docs/profiles.md). For a K-1-heavy set, use `k1_investor`, and only its 2025 return: the generator also makes 2023 and 2024 returns, but they have no K-1s. Or fill one directly with `npm run fill:k1 -- --seed 101`, which also puts the entity's cover letter in front of each K-1.
 
@@ -205,8 +205,12 @@ Tax software prints its computation worksheets with the return, and a summary pa
 | Social Security Benefits Worksheet (lines 1–18) | behind Form 1040, with benefits | line 1 = line 6a, line 18 = line 6b |
 | Student Loan Interest Deduction Worksheet (lines 1–9) | behind Schedule 1 | line 9 = Schedule 1 line 21 (no profile draws student loans yet) |
 | Credit Limit Worksheet A (lines 1–3) | behind Schedule 8812 | line 3 = Schedule 8812 line 13 |
+| Form 8949 attached statement: every transaction by box, with box totals | behind Form 8949, when a box has more than 3 rows (Form 8949 then shows one "See attached statement" row per box) | each box's total = its Schedule D line (1b, 2, 3, 8b, 9, 10) |
+| Depreciation and amortization report: assets, date placed in service, cost, method and life, prior, current and accumulated depreciation | behind Schedule E (one per rental) and each Schedule C | current total = Schedule E line 18 / Schedule C line 13 |
 
-Every amount comes from the same calculation as the forms, so each worksheet ties out. In the answer key, each worksheet line has its line number, amount, where it comes from on the return (`from`), and, for the result line, where it goes (`flowsTo`). The page-tier presets (`fill:Npg`) never get worksheets, because their forms aren't tax-consistent. `WORKSHEETS=0` turns them off, including for `k1_investor`.
+Every amount comes from the same calculation as the forms, so each worksheet ties out. In the answer key, each worksheet line has its line number, amount, where it comes from on the return (`from`), and, for the result line, where it goes (`flowsTo`). **Consolidated broker statements.** In the `k1_investor` profile, or with `add.trades` in a profile spec, each broker reports its trades on one consolidated statement (`f1099bc` in the answer key), not a Form 1099-B per sale. The statement has a summary by category (short- or long-term, basis reported or not), then each trade with its 1099-B boxes (1a–1g) and where it's reported: Schedule D line 1a/8a, or a Form 8949 box. These are always produced for such trades, with or without worksheets.
+
+The page-tier presets (`fill:Npg`) never get worksheets, because their forms aren't tax-consistent. `WORKSHEETS=0` turns them off, including for `k1_investor`.
 
 ## Options
 

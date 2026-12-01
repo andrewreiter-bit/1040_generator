@@ -23,12 +23,32 @@ export interface StatementLine {
   informational: boolean;
 }
 
+export interface TableColumn {
+  key: string;
+  label: string;
+  /** Share of the page width (the columns' shares are scaled to fill it). */
+  width: number;
+  /** Amount columns are right-aligned and formatted as money. */
+  money?: boolean;
+}
+
+export interface Table {
+  columns: TableColumn[];
+  rows: Array<Record<string, string | number | undefined>>;
+  /** A totals row (bold), keyed like the rows. */
+  totals?: Record<string, string | number | undefined>;
+  /** Where the totals go on the return. */
+  totalsFlowTo?: string;
+}
+
 export interface Statement {
   id: string;
   title: string;
   lines: StatementLine[];
   /** Footnotes render as a numbered list, without amounts. */
   footnotes?: boolean;
+  /** A table, drawn after the lines (column headers repeat on each new page). */
+  table?: Table;
 }
 
 export interface PageHeader {
@@ -116,6 +136,55 @@ export async function addStatementPages(pdfPath: string, header: PageHeader, sec
       if (extra) { page.drawText(`(${ln.from})`, { x: labelX, y: y + 2, size: 7, font, color: grey }); y -= extra; }
       y -= 3;
     });
+    if (st.table) {
+      const t = st.table;
+      const width = PAGE[0] - 2 * M;
+      const share = t.columns.reduce((a, c) => a + c.width, 0);
+      const xs: number[] = [];
+      let x = M;
+      for (const c of t.columns) { xs.push(x); x += (c.width / share) * width; }
+      const colW = (i: number) => (i + 1 < xs.length ? xs[i + 1] : M + width) - xs[i];
+      // Text right after a right-aligned money column gets a gap, so the two don't run together.
+      const pad = (i: number) => (i > 0 && t.columns[i - 1].money && !t.columns[i].money ? 8 : 1);
+      const size = 7.5;
+      const cell = (v: string | number | undefined, c: TableColumn) => (v == null || v === "" ? "" : typeof v === "number" && c.money ? fmtMoney(v) : String(v));
+      const fit = (text: string, w: number, f: PDFFont) => {
+        if (f.widthOfTextAtSize(text, size) <= w - 4) return text;
+        let t2 = text;
+        while (t2.length > 1 && f.widthOfTextAtSize(t2 + "…", size) > w - 4) t2 = t2.slice(0, -1);
+        return t2 + "…";
+      };
+      const drawRow = (vals: Record<string, string | number | undefined>, f: PDFFont) => {
+        t.columns.forEach((c, i) => {
+          const text = fit(cell(vals[c.key], c), colW(i), f);
+          const tx = c.money ? xs[i] + colW(i) - 2 - f.widthOfTextAtSize(text, size) : xs[i] + pad(i);
+          page.drawText(text, { x: tx, y, size, font: f, color: ink });
+        });
+        y -= 11;
+      };
+      const header = () => {
+        t.columns.forEach((c, i) => {
+          const rows = wrap(c.label, bold, size, colW(i) - 4).slice(0, 2);
+          rows.forEach((r, k) => {
+            const tx = c.money ? xs[i] + colW(i) - 2 - bold.widthOfTextAtSize(r, size) : xs[i] + pad(i);
+            page.drawText(r, { x: tx, y: y - k * 9, size, font: bold, color: ink });
+          });
+        });
+        y -= 20;
+        page.drawLine({ start: { x: M, y: y + 7 }, end: { x: M + width, y: y + 7 }, thickness: 0.4, color: rule });
+      };
+      if (y < M + 60) newPage();
+      header();
+      for (const row of t.rows) {
+        if (y < M + 14) { newPage(); page.drawText(`${st.title} (continued)`, { x: M, y, size: 9, font: bold, color: ink }); y -= 16; header(); }
+        drawRow(row, font);
+      }
+      if (t.totals) {
+        if (y < M + 20) { newPage(); header(); }
+        page.drawLine({ start: { x: M, y: y + 8 }, end: { x: M + width, y: y + 8 }, thickness: 0.4, color: rule });
+        drawRow(t.totals, bold);
+      }
+    }
     y -= 16;
   }
   await fs.writeFile(pdfPath, await doc.save());

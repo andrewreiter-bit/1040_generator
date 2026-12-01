@@ -33,6 +33,9 @@ import { appendK1Statements, k1Statements, prependK1Letter } from "../src/packet
 import { includedK1s } from "../src/tax/k1";
 import { addStatementPages } from "../src/packet/statement-pages";
 import { returnSummary, worksheetHeader, worksheetsFor } from "../src/packet/worksheets";
+import { consolidatedBrokers, consolidatedStatement, form8949Statement, writeStatementDocument } from "../src/packet/capital-statements";
+import { scheduleCDepreciation, scheduleEDepreciation } from "../src/packet/depreciation";
+import { form8949Summary } from "../src/fieldmaps/capital";
 
 /**
  * IRS assembly order priority:
@@ -111,6 +114,11 @@ const opts = program.opts();
   console.log(chalk.gray(`\nTax year ${taxYear}: forms from ${folders.forms}/, templates from ${folders.templates}/${profile ? `, profile ${profile}` : ""}`));
   console.log(chalk.blue(`\nGenerating ${desc}${sameTaxpayer ? " (same taxpayer)" : ""}${copies ? ` (Copy ${copies.join(", ")} only)` : ""}...\n`));
 
+  // Worksheets and statements: decided before filling, because Form 8949 is filled in summary form
+  // ("see attached statement") when they're on. Large presets (k1_investor) get them by default.
+  const worksheetsOn = !sameTaxpayer && process.env.WORKSHEETS !== "0"
+    && (!!opts.worksheets || process.env.WORKSHEETS === "1" || profile === "k1_investor");
+  if (worksheetsOn) process.env.WORKSHEETS = "1";
   let result: Awaited<ReturnType<typeof runBatch>>;
   try {
     result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer, profile, flatten: !errorSpec });
@@ -149,17 +157,41 @@ const opts = program.opts();
 
   // ── Worksheets and the return summary (tax-consistent returns only) ────────
   // Large presets get them by default (the k1_investor profile); others with --worksheets.
-  const worksheetsOn = !result.sameTaxpayer && process.env.WORKSHEETS !== "0"
-    && (opts.worksheets || process.env.WORKSHEETS === "1" || profile === "k1_investor");
   let worksheetPages = 0;
+  // ── Consolidated broker statements ─────────────────────────────────────────
+  // Trades marked `consolidated` come on one statement per broker instead of a Form 1099-B each.
+  const wants1099b = !forms || forms.some((x) => x.formId === "f1099b");
+  if (!result.sameTaxpayer && wants1099b) {
+    for (const hh of result.households) {
+      const brokers = consolidatedBrokers(hh.taxpayer);
+      for (const [i, broker] of brokers.entries()) {
+        const { header, sections } = consolidatedStatement(hh.taxpayer, broker);
+        const outputPath = path.join(outputDir(), `f1099bc_seed${hh.seed}${result.households.length > 1 ? `_${hh.submission}` : ""}_doc${i + 1}.pdf`);
+        const added = await writeStatementDocument(outputPath, header, sections);
+        result.results.push({
+          submission: hh.submission, seed: hh.seed, docIndex: i + 1, docCount: brokers.length, docLabel: `Consolidated 1099 #${i + 1} (${broker})`,
+          formId: "f1099bc", title: "Consolidated Form 1099 (broker statement)", outputPath,
+          filledCount: 0, blankCount: 0, skippedCount: 0, calculatedCount: 0, mappedCount: 0, warnings: [], fieldValues: {},
+          generatedStatements: { statements: sections, ...added },
+        });
+      }
+    }
+  }
   if (worksheetsOn) {
     for (const r of result.results) {
-      if (!["f1040", "f1040s1", "f1040s8"].includes(r.formId) || r.docIndex !== 1) continue;
+      if (!["f1040", "f1040s1", "f1040s8", "f8949", "f1040se", "f1040sc"].includes(r.formId)) continue;
+      if (r.formId !== "f1040sc" && r.docIndex !== 1) continue;
       const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
       if (!h) continue;
-      const ws = worksheetsFor(r.formId, h);
+      // Behind Form 8949 in summary form: the transaction statement. Behind Schedule E and each Schedule C:
+      // the depreciation report.
+      const ws = r.formId === "f8949" ? (form8949Summary(h) ? form8949Statement(h) : [])
+        : r.formId === "f1040se" ? scheduleEDepreciation(h)
+        : r.formId === "f1040sc" ? scheduleCDepreciation(h, r.docIndex - 1)
+        : worksheetsFor(r.formId, h);
       if (ws.length) {
-        const added = await addStatementPages(r.outputPath, worksheetHeader(h, `Form 1040 ${taxYear} — Worksheets`), ws);
+        const sub = r.formId === "f8949" ? `Form 8949 ${taxYear} — Attached Statement` : r.formId === "f1040se" || r.formId === "f1040sc" ? `${taxYear} Depreciation and Amortization Report` : `Form 1040 ${taxYear} — Worksheets`;
+        const added = await addStatementPages(r.outputPath, worksheetHeader(h, sub), ws);
         r.worksheets = { statements: ws, ...added };
         worksheetPages += added.pagesAdded;
       }
