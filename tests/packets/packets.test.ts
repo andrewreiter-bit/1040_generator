@@ -122,6 +122,11 @@ test("fill:k1: an investor packet with cover letters keeps every answer-key page
     assert.equal(d.statements[0].page, d.pages.start, `${d.document}: summary first`);
     for (const st of d.statements) assert.ok(st.page >= d.pages.start && st.page <= d.pages.end, `${d.document} ${st.id}`);
   }
+  // Form 8879 opens the packet, with the filing instructions and income-document list in front of it.
+  const f8879 = key.documents[0];
+  assert.equal(f8879.formId, "f8879", "Form 8879 first");
+  assert.equal(f8879.frontMatter?.[0].page, 1, "filing instructions on page 1");
+  for (const f of f8879.fields) assert.ok(f.page > f8879.frontMatter[f8879.frontMatter.length - 1].page - 1 && f.page <= f8879.pages.end, `8879 ${f.key} on page ${f.page}`);
   // k1_investor is a large preset: worksheets behind Form 1040 / Schedule 8812 and the summary in front.
   const f1040 = key.documents.find((d: { formId: string }) => d.formId === "f1040");
   assert.equal(key.returnSummary?.page, f1040.pages.start, "the return summary opens Form 1040");

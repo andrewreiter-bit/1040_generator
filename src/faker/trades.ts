@@ -11,6 +11,7 @@ import { Faker, en } from "@faker-js/faker";
 import { CapitalAssetSale, FakeTaxpayer } from "./taxpayer";
 import { form8949Row } from "../tax/capital";
 import { cents } from "../tax/rounding";
+import { computeReturn } from "../tax/compute";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -86,4 +87,23 @@ export function addBusinessDepreciation(t: FakeTaxpayer): void {
     e[from] = round2((e[from] ?? 0) - moved);
     e.depreciation = moved;
   }
+}
+
+/**
+ * Quarterly estimated tax payments (Form 1040 line 26) for a household whose withholding falls short,
+ * as investors with K-1 and brokerage income make them: four equal payments that together cover
+ * 85–115% of what would otherwise be due, each rounded up to the next $100. The return then ends with
+ * a small refund or a small balance due. Own seeded stream.
+ *
+ * The balance is figured on a copy of the household, so no stale return is cached on it.
+ */
+export function addEstimatedPayments(t: FakeTaxpayer): void {
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 101);
+  const share = f.number.float({ min: 0.85, max: 1.15, fractionDigits: 3 });
+  const owed = computeReturn({ ...t, estimatedTaxPayments: 0 }).amountOwed;
+  if (owed < 1000) return;
+  const quarterly = Math.ceil((owed * share) / 4 / 100) * 100;
+  t.estimatedTaxPayments = round2((t.estimatedTaxPayments ?? 0) + quarterly * 4);
+  t.estimatedPaymentsQuarterly = quarterly;
 }

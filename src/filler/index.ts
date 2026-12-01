@@ -33,6 +33,8 @@ export interface FillResult {
   generatedStatements?: { statements: import("../packet/statement-pages").Statement[]; startPages: number[]; pagesAdded: number };
   /** Computation worksheets appended after the form (`fill --worksheets`). */
   worksheets?: { statements: import("../packet/statement-pages").Statement[]; startPages: number[]; pagesAdded: number };
+  /** Form 8879 only: the filing instructions and income-document list inserted in front of it (`fill --worksheets`). */
+  frontMatter?: { statements: import("../packet/statement-pages").Statement[]; startPages: number[]; pagesAdded: number };
   /** Form 1040 only: the return summary inserted in front of it (`fill --worksheets`). */
   returnSummary?: { statements: import("../packet/statement-pages").Statement[]; pagesAdded: number };
   /** Pages inserted before the form (a K-1 cover letter, `fill --k1-letters`); field pages shift by this. */

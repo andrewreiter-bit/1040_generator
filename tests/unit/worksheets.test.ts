@@ -114,3 +114,25 @@ test("carryover worksheet: passive, QBI and adoption carryovers match the return
   }
   assert.ok(shown > 5 && none > 100, `${shown} with carryovers, ${none} without`);
 });
+
+test("front matter: the income-document list covers every document, and Form 8879 ties to the return", async () => {
+  const { incomeDocuments, filingInstructions } = await import("../../src/packet/front-matter");
+  const { getFieldMap } = await import("../../src/fieldmaps");
+  const { includedW2s } = await import("../../src/tax/household");
+  for (const p of ["original_random", "k1_investor", "retired_single"]) for (let seed = 1; seed <= 20; seed++) {
+    const t = loadProfile(p)(seed, 2025);
+    const r = computeReturn(t);
+    const rows = incomeDocuments(t)[0]?.table?.rows ?? [];
+    const count = (doc: RegExp) => rows.filter((x) => doc.test(String(x.doc))).length;
+    assert.equal(count(/^W-2$/), includedW2s(t).length, `${p} ${seed} W-2s`);
+    assert.equal(count(/^1099-INT$/), t.interest1099s.length, `${p} ${seed} 1099-INTs`);
+    assert.equal(count(/^K-1/), (t.k1s ?? []).filter((k) => k.owner !== "spouse" || t.filingStatus === "MFJ").length, `${p} ${seed} K-1s`);
+    const result = filingInstructions(t)[0].lines.find((l) => /^(Refund|Balance due)$/.test(l.label));
+    if (r.refund > 0) near(result!.amount!, r.refund, `${p} ${seed} refund`); else if (r.amountOwed > 0) near(result!.amount!, r.amountOwed, `${p} ${seed} owed`);
+    const m = getFieldMap("f8879", 2025)!;
+    const val = (key: string) => Object.values(m.fields).find((f) => f.key === key)!.value!(t);
+    assert.equal(val("line1"), String(Math.round(r.agi)), `${p} ${seed} 8879 line 1`);
+    assert.equal(val("line2"), String(Math.round(r.totalTax)), `${p} ${seed} 8879 line 2`);
+    assert.equal(val("line3"), String(Math.round(r.w2Withholding + r.form1099Withholding)), `${p} ${seed} 8879 line 3`);
+  }
+});

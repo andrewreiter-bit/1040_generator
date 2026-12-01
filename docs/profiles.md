@@ -66,6 +66,7 @@ The same seed always gives the same household. The answer key and manifest recor
 | `add.itemize` | `true` / `false` | Every return itemizes, with Schedule A detail worth 1.15–1.8 times the standard deduction (as `FORCE_ITEMIZE=1`). |
 | `add.trades` | `[min, max]` | Replace the household's stock sales with this many trades on 1–3 brokers' consolidated statements (no Form 1099-B per sale). |
 | `add.depreciation` | `true` / `false` | Give each Schedule C business a depreciation deduction (line 13), moved from its supplies, office expense or repairs, so its net profit doesn't change. |
+| `add.estimatedPayments` | `true` / `false` | Add four equal quarterly estimated tax payments (rounded up to $100) covering 85–115% of what the return would otherwise owe (Form 1040 line 26). Applied after everything else. |
 | `add.k1s` | `[min, max]` | This many Schedules K-1 (2025 and later), with statements, plus a W-2 from each S corporation the household works in. The draws mix entity types: about 60% partnerships, 30% S corporations and 10% trusts. |
 
 Form IDs are the file names in `forms_2025/` without `.pdf`. The common ones are `f1040sa` to `f1040se` (Schedules A–E), `f1040sc` (Schedule C), `f1040sse` (Schedule SE), `f8863` (education credits), `f2441` (child care), `f8962` (premium tax credit), `f8889` (HSA), `fw2g`, `f1099int`, `f1099div`, `f1099b`, `f1099r` and `f1065sk1`.

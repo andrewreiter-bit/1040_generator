@@ -16,6 +16,8 @@
  *                behind them (Qualified Dividends and Capital Gain Tax, Social Security Benefits, Student
  *                Loan Interest, Credit Limit Worksheet A), each with its packet page; returnSummary (top
  *                level) is the summary page in front of Form 1040.
+ *   frontMatter  fill --worksheets: on Form 8879 (first in the packet), the filing instructions and the
+ *                income-document list printed in front of it, each with its page.
  *   errors       fill --errors: each injected error with its type, document, line, expected and actual
  *                values, description and packet pages; a removed document has inPacket false and its
  *                amounts. Affected fields carry `error` and `expected`. `households[].return` stays correct.
@@ -165,7 +167,12 @@ export async function buildAnswerKey(args: {
       document: d.docLabel,
       copy: sameTaxpayer ? d.docIndex : undefined,
       pages: { start, end: nextPage - 1 },
-      ...(lead && !d.returnSummary ? { coverLetterPage: start } : {}),
+      ...(lead && !d.returnSummary && !d.frontMatter ? { coverLetterPage: start } : {}),
+      // Form 8879 with worksheets on: the filing instructions and income-document list in front of it.
+      ...(d.frontMatter ? {
+        frontMatterPages: d.frontMatter.pagesAdded,
+        frontMatter: d.frontMatter.statements.map((st, i) => ({ id: st.id, title: st.title, page: start + (d.frontMatter!.startPages[i] ?? 0), lines: st.lines, ...(st.table ? { table: st.table } : {}) })),
+      } : {}),
       ...(d.returnSummary ? { returnSummaryPage: start } : {}),
       // Computation worksheets behind the form: each with its packet page; every line says where it comes
       // from (`from`) and where its result goes (`flowsTo`).
