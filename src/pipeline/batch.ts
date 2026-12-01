@@ -1,10 +1,25 @@
 import pLimit from "p-limit";
 import { runForm } from "./runner";
 import { createTaxpayer } from "../faker/factory";
+import { createPayer, FakePayer } from "../faker/payer";
 import { FillResult } from "../filler/index";
+import { FakeTaxpayer } from "../faker/taxpayer";
 import { FORM_REGISTRY, FormEntry, getForm } from "../registry/forms";
 import { documentsFor, scheduleGaps } from "../tax/documents";
 import { assertFormYear } from "../config/tax-year";
+
+const PAYER_FORM_IDS = new Set([
+  "fw2",
+  "f1098",
+  "f1099b",
+  "f1099int",
+  "f1099div",
+  "f1099nec",
+  "f1099msc",
+  "f1099r",
+  "f1065sk1",
+  "f1041sk1",
+]);
 
 /** A form with an optional per-form submission count override. */
 export interface FormSpec {
@@ -14,14 +29,6 @@ export interface FormSpec {
 }
 
 export interface BatchOptions {
-  /**
-   * Forms to fill. Each entry is either a plain form ID string or a FormSpec
-   * with an optional per-form count override.
-   *
-   * Examples:
-   *   ["f1040", "fw2"]                       // use global count for all
-   *   [{ formId: "f1040", count: 3 }, "fw2"] // 3 copies of 1040, global count for W-2
-   */
   forms?: Array<string | FormSpec>;
   /** @deprecated Use `forms` instead. Kept for backward compatibility. */
   formIds?: string[];
@@ -35,27 +42,36 @@ export interface BatchOptions {
   concurrency?: number;
   /** Re-analyze PDFs even if templates already exist. Default: false */
   forceReanalyze?: boolean;
+  /** Reuse one taxpayer across all forms while generating distinct payers per W-2/1099/K-1. */
+  sameTaxpayer?: boolean;
 }
 
 export interface BatchResult {
   totalAttempted: number;
   totalSucceeded: number;
   totalFailed: number;
-  /** docIndex/docCount: position among this household's documents of the form (W-2 #2 of 2, …). */
-  results: Array<{ submission: number; seed: number; docIndex: number; docCount: number; docLabel: string } & FillResult>;
+  results: Array<
+    {
+      submission: number;
+      seed: number;
+      docIndex: number;
+      docCount: number;
+      docLabel: string;
+    } & FillResult
+  >;
   errors: Array<{ formId: string; submission: number; error: string }>;
-  /** Forms with no document for a household (e.g. 1099-INT when it has no interest payers). */
   noDocuments: Array<{ formId: string; submission: number }>;
-  /** Schedules the return needs but that have no field map for its tax year (wrong-year PDF). */
   missingSchedules: Array<{ formId: string; submission: number; taxYear: number }>;
+  /** The households behind the results (one shared household in --same-taxpayer mode), for the answer key. */
+  households: Array<{ submission: number; seed: number; taxpayer: FakeTaxpayer }>;
+  /** --same-taxpayer: per-copy payers, so the packet isn't tax-consistent. */
+  sameTaxpayer: boolean;
 }
 
 /** Normalise the `forms` / `formIds` option into a list of FormSpecs. */
 function resolveFormSpecs(opts: BatchOptions): FormSpec[] {
-  // Prefer `forms` over deprecated `formIds`
   const raw = opts.forms ?? opts.formIds?.map((id) => ({ formId: id }));
   if (!raw) {
-    // Default: all forms in the registry, each using global count
     return FORM_REGISTRY.map((f) => ({ formId: f.id }));
   }
   return raw.map((entry) =>
@@ -74,47 +90,123 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
     taxYear = 2025,
     concurrency = 3,
     forceReanalyze = false,
+    sameTaxpayer = false,
   } = opts;
 
   assertFormYear(taxYear);
   const formSpecs = resolveFormSpecs(opts);
   const limit = pLimit(concurrency);
   const results: BatchResult["results"] = [];
-  const errors:  BatchResult["errors"]  = [];
+  const errors: BatchResult["errors"] = [];
   const noDocuments: BatchResult["noDocuments"] = [];
   const missingSchedules: BatchResult["missingSchedules"] = [];
 
-  // Pre-generate a pool of taxpayers large enough for the largest per-form count
-  const maxCount = Math.max(globalCount, ...formSpecs.map((s) => s.count ?? globalCount));
-  const taxpayers = Array.from({ length: maxCount }, (_, i) => {
-    const seed = baseSeed !== undefined ? baseSeed + i : undefined;
-    return { index: i, taxpayer: createTaxpayer(seed, taxYear) };
-  });
+  const effectiveBaseSeed = baseSeed ?? Math.floor(Math.random() * 100000);
+  const sharedTaxpayer = sameTaxpayer
+    ? createTaxpayer(effectiveBaseSeed, taxYear)
+    : undefined;
+
+  // Pre-generate distinct payers for W-2 / 1099 / K-1 forms when reusing one taxpayer
+  const payersByForm = new Map<string, FakePayer[]>();
+  if (sharedTaxpayer) {
+    let payerCounter = 1;
+    for (const spec of formSpecs) {
+      if (!PAYER_FORM_IDS.has(spec.formId)) continue;
+      const formCount = spec.count ?? globalCount;
+      const list: FakePayer[] = [];
+      for (let i = 0; i < formCount; i++) {
+        list.push(createPayer(effectiveBaseSeed + payerCounter * 1000));
+        payerCounter++;
+      }
+      payersByForm.set(spec.formId, list);
+    }
+  }
+
+  // Pre-generate taxpayer pool for standard (multi-taxpayer) runs
+  const maxCount = Math.max(
+    globalCount,
+    ...formSpecs.map((s) => s.count ?? globalCount)
+  );
+  const taxpayers = sharedTaxpayer
+    ? []
+    : Array.from({ length: maxCount }, (_, i) => {
+        const seed = baseSeed !== undefined ? baseSeed + i : undefined;
+        return { index: i, taxpayer: createTaxpayer(seed, taxYear) };
+      });
 
   const tasks: Array<Promise<void>> = [];
 
   for (const spec of formSpecs) {
     const formCount = spec.count ?? globalCount;
     let form: FormEntry;
-    try { form = getForm(spec.formId); } catch (err) {
-      // Unknown form ID — record error for all requested submissions and skip
+    try {
+      form = getForm(spec.formId);
+    } catch (err) {
       for (let i = 0; i < formCount; i++) {
-        errors.push({ formId: spec.formId, submission: i, error: (err as Error).message });
+        errors.push({
+          formId: spec.formId,
+          submission: i,
+          error: (err as Error).message,
+        });
       }
       continue;
     }
 
+    const formPayers = payersByForm.get(form.id);
+
     for (let i = 0; i < formCount; i++) {
-      const { index, taxpayer } = taxpayers[i];
+      const index = i;
+      const taxpayer = sharedTaxpayer ?? taxpayers[i].taxpayer;
+      const payer = formPayers?.[i];
+
+      // In same-taxpayer mode, always emit the exact requested count for every listed form
+      if (sharedTaxpayer) {
+        const docLabel = `${form.id} #${i + 1} of ${formCount}`;
+        tasks.push(
+          limit(async () => {
+            try {
+              const result = await runForm({
+                formId: form.id,
+                taxpayer,
+                payer,
+                forceReanalyze: forceReanalyze && index === 0,
+                runId: formCount > 1 ? index : undefined,
+              });
+              results.push({
+                submission: index,
+                seed: taxpayer.seed,
+                docIndex: i + 1,
+                docCount: formCount,
+                docLabel,
+                ...result,
+              });
+            } catch (err) {
+              errors.push({
+                formId: form.id,
+                submission: index,
+                error: `${docLabel}: ${(err as Error).message}`,
+              });
+            }
+          })
+        );
+        continue;
+      }
+
+      // Standard flow for multi-taxpayer runs
       const docs = documentsFor(form.id, taxpayer);
       if (docs.length === 0) {
         if (scheduleGaps(taxpayer).includes(form.id)) {
-          missingSchedules.push({ formId: form.id, submission: index, taxYear: taxpayer.taxYear });
+          missingSchedules.push({
+            formId: form.id,
+            submission: index,
+            taxYear: taxpayer.taxYear,
+          });
         } else {
           noDocuments.push({ formId: form.id, submission: index });
         }
         continue;
       }
+
       for (const doc of docs) {
         tasks.push(
           limit(async () => {
@@ -127,8 +219,11 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 docSuffix: doc.count > 1 ? `doc${doc.index}` : undefined,
               });
               results.push({
-                submission: index, seed: taxpayer.seed,
-                docIndex: doc.index, docCount: doc.count, docLabel: doc.label,
+                submission: index,
+                seed: taxpayer.seed,
+                docIndex: doc.index,
+                docCount: doc.count,
+                docLabel: doc.label,
                 ...result,
               });
             } catch (err) {
@@ -154,17 +249,16 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
     errors,
     noDocuments,
     missingSchedules,
+    households: sharedTaxpayer
+      ? [{ submission: 0, seed: sharedTaxpayer.seed, taxpayer: sharedTaxpayer }]
+      : taxpayers.map(({ index, taxpayer }) => ({ submission: index, seed: taxpayer.seed, taxpayer })),
+    sameTaxpayer: !!sharedTaxpayer,
   };
 }
 
 /**
  * Parse a comma-separated form string into FormSpecs.
  * Supports optional per-form count suffix with `:N`.
- *
- * Examples:
- *   "f1040,fw2"          → [{ formId: "f1040" }, { formId: "fw2" }]
- *   "f1040:3,fw2:5"      → [{ formId: "f1040", count: 3 }, { formId: "fw2", count: 5 }]
- *   "f1040:3,fw2"        → [{ formId: "f1040", count: 3 }, { formId: "fw2" }]
  */
 export function parseFormSpecs(raw: string): FormSpec[] {
   return raw.split(",").map((token) => {

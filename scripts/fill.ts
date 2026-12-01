@@ -9,13 +9,36 @@
  *   npx ts-node scripts/fill.ts --forms f1040:3,fw2:5         # 3 copies of 1040, 5 of W-2
  *   npx ts-node scripts/fill.ts --seed 42 --count 3           # reproducible batch
  *   npx ts-node scripts/fill.ts --forms f1040,fw2 --merge     # merge all output into one PDF
+ *   npx ts-node scripts/fill.ts --forms f1040:1,fw2:20 --same-taxpayer --merge --clean
  */
 import { Command } from "commander";
 import chalk from "chalk";
 import path from "path";
+import fs from "fs-extra";
+import { PDFDocument } from "pdf-lib";
 import { runBatch, parseFormSpecs } from "../src/pipeline/batch";
 import { mergePdfs } from "../src/merger/index";
 import { outputDir } from "../src/config/paths";
+import { writeAnswerKey } from "../src/packet/answer-key";
+
+/**
+ * IRS assembly order priority:
+ *   0 — Core 1040
+ *   1 — Numbered Schedules (1, 2, 3)
+ *   2 — Lettered Schedules (A–SE)
+ *   3 — Supporting Forms (1116, 4562, 5471, 6251, 8949, etc.)
+ *   4 — Schedule K-1s
+ *   5 — Source / Information Returns (W-2, 1098, 1099, 1095, 5498)
+ */
+function irsSortPriority(formId: string): number {
+  const id = formId.toLowerCase();
+  if (id === "f1040" || id === "f1040sr" || id === "f1040nr" || id === "f1040x") return 0;
+  if (/^f1040s[1-9]/.test(id)) return 1;
+  if (/^f1040s[a-z]/.test(id)) return 2;
+  if (id.endsWith("sk1")) return 4;
+  if (/^(fw2|f1095|f1098|f1099|f5498)/.test(id)) return 5;
+  return 3;
+}
 
 const program = new Command();
 program
@@ -23,28 +46,33 @@ program
   .option("-f, --forms <ids>",     "Forms to fill. Use 'id' or 'id:N' per-form count (e.g. f1040:3,fw2:5)")
   .option("-s, --seed <n>",        "Base seed for reproducible output")
   .option("-y, --year <n>",        "Tax year", "2025")
-  .option("-j, --concurrency <n>", "Max parallel operations", "3")
+  .option("-j, --concurrency <n>", "Max parallel operations", "8")
   .option("-m, --merge",           "Merge all generated PDFs into a single bundled PDF")
   .option("--merge-name <name>",   "Output filename for the merged PDF (default: merged_<timestamp>.pdf)")
+  .option("--clean",               "Delete individual PDFs after a successful --merge")
+  .option("--no-answer-key",       "Don't write the <packet>.json answer key beside a merged PDF")
+  .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
   .parse(process.argv);
 
 const opts = program.opts();
 
 (async () => {
-  const count       = parseInt(opts.count, 10);
-  const taxYear     = parseInt(opts.year, 10);
-  const concurrency = parseInt(opts.concurrency, 10);
-  const baseSeed    = opts.seed ? parseInt(opts.seed, 10) : undefined;
-  const forms       = opts.forms ? parseFormSpecs(opts.forms) : undefined;
+  const count        = parseInt(opts.count, 10);
+  const taxYear      = parseInt(opts.year, 10);
+  const concurrency  = parseInt(opts.concurrency, 10);
+  const baseSeed     = opts.seed ? parseInt(opts.seed, 10) : undefined;
+  const forms        = opts.forms ? parseFormSpecs(opts.forms) : undefined;
+  const sameTaxpayer = Boolean(opts.sameTaxpayer);
+  const clean        = Boolean(opts.clean);
 
   const hasPerFormCounts = forms?.some((f) => f.count !== undefined);
   const desc = hasPerFormCounts
     ? forms!.map((f) => `${f.formId}×${f.count ?? count}`).join(", ")
     : `${count} submission(s)`;
 
-  console.log(chalk.blue(`\nGenerating ${desc}...\n`));
+  console.log(chalk.blue(`\nGenerating ${desc}${sameTaxpayer ? " (same taxpayer)" : ""}...\n`));
 
-  const result = await runBatch({ forms, count, baseSeed, taxYear, concurrency });
+  const result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer });
 
   console.log(chalk.bold("\nSummary:"));
   console.log(chalk.green(`  ✓ ${result.totalSucceeded} PDFs filled`));
@@ -66,17 +94,46 @@ const opts = program.opts();
 
   // ── Merge ──────────────────────────────────────────────────────────────────
   if (opts.merge && result.results.length > 0) {
-    // Sort by form ID then submission index for a predictable page order
+    // Sort in IRS assembly order, then form ID, then submission/doc index
     const sorted = [...result.results].sort((a, b) =>
-      a.formId.localeCompare(b.formId) || a.submission - b.submission || a.docIndex - b.docIndex
+      irsSortPriority(a.formId) - irsSortPriority(b.formId) ||
+      a.formId.localeCompare(b.formId) ||
+      a.submission - b.submission ||
+      a.docIndex - b.docIndex
     );
     const paths = sorted.map((r) => r.outputPath);
     const name  = opts.mergeName ?? undefined;
 
-    console.log(chalk.yellow(`\n  Merging ${paths.length} PDFs...`));
+    console.log(chalk.yellow(`\n  Merging ${paths.length} PDFs in IRS assembly order...`));
     try {
       const merged = await mergePdfs(paths, name);
-      console.log(chalk.green(`  ✓ Merged → ${path.basename(merged)}`));
+      const mergedBytes = await fs.readFile(merged);
+      const mergedDoc = await PDFDocument.load(mergedBytes, { ignoreEncryption: true });
+      const pageCount = mergedDoc.getPageCount();
+      const sizeMb = (mergedBytes.length / (1024 * 1024)).toFixed(2);
+
+      console.log(
+        chalk.green(`  ✓ Merged → ${path.basename(merged)} (${pageCount.toLocaleString()} pages, ${sizeMb} MB)`)
+      );
+
+      // Answer key beside the packet (before --clean removes the individual PDFs it reads).
+      if (opts.answerKey !== false) {
+        const keyPath = await writeAnswerKey({
+          packetPath: merged, documents: sorted, households: result.households, taxYear, sameTaxpayer: result.sameTaxpayer,
+        });
+        console.log(chalk.green(`  ✓ Answer key → ${path.basename(keyPath)}${result.sameTaxpayer ? " (not tax-consistent: --same-taxpayer)" : ""}`));
+      }
+
+      if (clean) {
+        let removed = 0;
+        for (const p of paths) {
+          if (path.resolve(p) !== path.resolve(merged) && (await fs.pathExists(p))) {
+            await fs.remove(p);
+            removed++;
+          }
+        }
+        console.log(chalk.gray(`  ✓ Cleaned up ${removed} individual PDFs`));
+      }
     } catch (err) {
       console.log(chalk.red(`  ✗ Merge failed: ${(err as Error).message}`));
     }

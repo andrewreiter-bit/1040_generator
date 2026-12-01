@@ -8,6 +8,7 @@ cd "$SCRIPT_DIR"
 if [ $# -lt 1 ]; then
   echo "Usage: ./generate_returns.sh <profile_name> [base_seed]"
   echo "Example: ./generate_returns.sh jordan_single 100"
+  echo "Itemized (every return gets Schedule A): FORCE_ITEMIZE=1 ./generate_returns.sh jordan_single 100"
   echo ""
   echo "Available profiles:"
   ls -1 profiles/factory_*.ts 2>/dev/null | sed "s|^profiles/||" | sed 's/^factory_//; s/\.ts$//' | sed 's/^/  - /' || echo "  (none found in profiles/)"
@@ -16,6 +17,9 @@ fi
 
 RAW_NAME="$1"
 BASE_SEED="${2:-100}"
+# FORCE_ITEMIZE=1: every household itemizes, so each return includes Schedule A.
+SUFFIX=""
+if [ "${FORCE_ITEMIZE:-}" = "1" ]; then SUFFIX="_itemized"; echo "FORCE_ITEMIZE=1: every return will itemize (Schedule A)"; fi
 
 # Normalize input so 'jordan_single', 'factory_jordan_single.ts', or full path all work
 CLEAN_NAME="${RAW_NAME##*/}"
@@ -40,12 +44,14 @@ for YEAR in "${YEARS[@]}"; do
 done
 
 echo "Activating profile: $PROFILE_FILE"
+# Recorded in each packet's answer key (output/<name>.json).
+export PACKET_PROFILE="$CLEAN_NAME"
 cp "$PROFILE_FILE" src/faker/factory.ts
 
 INDEX=1
 for YEAR in "${YEARS[@]}"; do
   YEAR_SEED=$((BASE_SEED + INDEX))
-  OUT_FILE="${CLEAN_NAME}_${YEAR}_return.pdf"
+  OUT_FILE="${CLEAN_NAME}_${YEAR}${SUFFIX}_return.pdf"
 
   echo "------------------------------------------------------------"
   echo "Generating ${YEAR} return for '${CLEAN_NAME}' (seed: ${YEAR_SEED})..."
@@ -68,5 +74,5 @@ cp -R templates_2025 templates
 echo "============================================================"
 echo "Done! Created 3 merged returns in output/:"
 for YEAR in "${YEARS[@]}"; do
-  echo "  - output/${CLEAN_NAME}_${YEAR}_return.pdf"
+  echo "  - output/${CLEAN_NAME}_${YEAR}${SUFFIX}_return.pdf"
 done

@@ -2,12 +2,15 @@ import { Faker, en } from "@faker-js/faker";
 import { FieldDefinition } from "../templates/schema";
 import { FieldType } from "../templates/classifier";
 import { FakeTaxpayer } from "./taxpayer";
+import { FakePayer } from "./payer";
 
 const faker = new Faker({ locale: [en] });
 
 export interface ResolveContext {
   /** Form being filled, e.g. "fw2", "f1099div". Lets labels shared across forms resolve correctly. */
   formId?: string;
+  /** Per-copy payer override used in --same-taxpayer mode for W-2 / 1099 forms. */
+  payer?: FakePayer;
 }
 
 /**
@@ -69,6 +72,7 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
   const label = (field.labelHint ?? "").toLowerCase();
   const formId = ctx.formId ?? "";
   const isDivForm = formId === "f1099div";
+  const overridePayer = ctx.payer;
 
   switch (type) {
     // ── Identity numbers ──────────────────────────────────────────────────
@@ -83,11 +87,13 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
     case "ein":
     case "employer_ein": {
       if (/firm/.test(label)) return ""; // paid-preparer firm EIN: no data
+      if (overridePayer) return overridePayer.ein;
       // Use second W-2 employer EIN if label mentions second employer
       if (/employer 2|second employer/.test(label)) return t.w2Records[1]?.employerEin ?? fakeEIN();
       return t.w2Records[0]?.employerEin ?? fakeEIN();
     }
     case "payer_tin": {
+      if (overridePayer) return overridePayer.ein;
       const payer = isDivForm ? t.dividend1099s[0] : t.interest1099s[0];
       return payer?.payerTin ?? fakeEIN();
     }
@@ -121,6 +127,13 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
       return fullName(t);
     }
     case "employer_name": {
+      if (overridePayer) {
+        if (/address/.test(label)) {
+          const a = overridePayer.address;
+          return `${overridePayer.name}\n${a.street}\n${a.city}, ${a.state} ${a.zip}`;
+        }
+        return overridePayer.name;
+      }
       const w2 = /employer 2|second/.test(label) ? t.w2Records[1] : t.w2Records[0];
       if (!w2) return faker.company.name();
       // W-2 box c: "Employer's name, address, and ZIP code"
@@ -131,6 +144,13 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
     }
     case "payer_name": {
       if (/recipient/.test(label)) return fullName(t);
+      if (overridePayer) {
+        if (/address/.test(label)) {
+          const a = overridePayer.address;
+          return `${overridePayer.name}\n${a.street}\n${a.city}, ${a.state} ${a.zip}`;
+        }
+        return overridePayer.name;
+      }
       const payer = isDivForm ? t.dividend1099s[0] : t.interest1099s[0];
       return payer?.payerName ?? faker.company.name();
     }
@@ -145,11 +165,17 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
       if (/foreign province|foreign postal/.test(label)) return "";
       if (/firm/.test(label)) return "";
       // Employer or payer address
-      if (/employer|payer/.test(label)) return t.w2Records[0]?.employerStreet ?? faker.location.streetAddress();
+      if (/employer|payer/.test(label)) {
+        if (overridePayer) return overridePayer.address.street;
+        return t.w2Records[0]?.employerStreet ?? faker.location.streetAddress();
+      }
       return t.aptNumber ? `${t.streetAddress} ${t.aptNumber}` : t.streetAddress;
     }
     case "city": {
-      if (/employer|payer|firm/.test(label)) return t.w2Records[0]?.employerCity ?? faker.location.city();
+      if (/employer|payer|firm/.test(label)) {
+        if (overridePayer) return overridePayer.address.city;
+        return t.w2Records[0]?.employerCity ?? faker.location.city();
+      }
       // 1099 recipient block: "City or town, state or province, country, and ZIP"
       if (/state|zip|z i p/.test(label)) return cityStateZip(t);
       return t.city;
@@ -159,17 +185,26 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
       // Second state row on W-2 / 1099s ("15. State. 2.", "14. 2. State."): single-state households leave it blank
       if (/\.\s*2\.\s*$|^\d+\.\s*2\./.test(label)) return "";
       // W-2 / 1099 state boxes that are classified "state" but hold amounts or IDs
-      if (/wages/.test(label)) return fmt(t.totalWages);
+      if (/wages/.test(label)) return fmt(overridePayer ? overridePayer.wages : t.totalWages);
       if (/income tax|tax withheld/.test(label)) {
+        if (formId === "fw2" && overridePayer) {
+          return fmt(Math.round(overridePayer.wages * 0.05 * 100) / 100);
+        }
         return formId === "fw2" ? fmt(sum(t.w2Records, (w) => w.stateWithheld)) : "";
       }
       if (/identification|\bi\s*d\b|real estate|personal property|taxes/.test(label) || isAmountLine(label)) return "";
-      if (/employer|payer|firm/.test(label)) return t.w2Records[0]?.employerState ?? t.state;
+      if (/employer|payer|firm/.test(label)) {
+        if (overridePayer) return overridePayer.address.state;
+        return t.w2Records[0]?.employerState ?? t.state;
+      }
       return t.state;
     }
     case "zip_code": {
       if (/foreign postal/.test(label)) return "";
-      if (/employer|payer|firm/.test(label)) return t.w2Records[0]?.employerZip ?? t.zipCode;
+      if (/employer|payer|firm/.test(label)) {
+        if (overridePayer) return overridePayer.address.zip;
+        return t.w2Records[0]?.employerZip ?? t.zipCode;
+      }
       // W-2 box f: "Employee's address and ZIP code"
       if (/address/.test(label)) return `${t.streetAddress}\n${cityStateZip(t)}`;
       return t.zipCode;
@@ -225,7 +260,7 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
 
     // ── Financial ─────────────────────────────────────────────────────────
     case "dollar_amount":
-      return resolveDollar(label, t, formId);
+      return resolveDollar(label, t, formId, overridePayer);
     case "percentage":
       return randomFallback() ? faker.number.float({ min: 0, max: 100, fractionDigits: 2 }).toFixed(2) : "";
     case "shares":
@@ -257,12 +292,30 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
  * Dollar amounts: only labels that clearly correspond to taxpayer data get a
  * value. Order matters — specific phrases must precede generic ones.
  */
-function resolveDollar(label: string, t: FakeTaxpayer, formId: string): string {
+function resolveDollar(label: string, t: FakeTaxpayer, formId: string, payer?: FakePayer): string {
   const isW2 = formId === "fw2";
 
   // Never-applicable / no-data amounts
   if (/tax-exempt|exempt-interest|private activity|nondividend|section 897|sec\. 1250|section 1202|collectibles/.test(label)) return "";
   if (/routing/.test(label)) return t.routingNumber; // misclassified routing field
+
+  // Per-copy payer overrides (--same-taxpayer mode)
+  if (payer) {
+    if (isW2) {
+      const ssWages = Math.min(payer.wages, 176100);
+      if (/wages, tips, other compensation/.test(label)) return fmt(payer.wages);
+      if (/federal income tax withheld/.test(label))     return fmt(Math.round(payer.wages * 0.18 * 100) / 100);
+      if (/social security wages/.test(label))           return fmt(ssWages);
+      if (/social security tax withheld/.test(label))    return fmt(Math.round(ssWages * 0.062 * 100) / 100);
+      if (/medicare wages/.test(label))                  return fmt(payer.wages);
+      if (/medicare tax withheld/.test(label))           return fmt(Math.round(payer.wages * 0.0145 * 100) / 100);
+      return randomOrBlank();
+    }
+    if (/nonemployee/.test(label))                       return fmt(payer.nonemployeeComp);
+    if (/qualified dividend/.test(label))                return fmt(Math.round(payer.dividends * 0.7 * 100) / 100);
+    if (/ordinary dividend/.test(label))                 return fmt(payer.dividends);
+    if (/interest income/.test(label))                   return fmt(payer.interest);
+  }
 
   // W-2 boxes (household totals until per-W-2 documents land in Phase 2)
   if (isW2) {
