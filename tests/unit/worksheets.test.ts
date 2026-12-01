@@ -67,3 +67,72 @@ test("the student loan interest worksheet (no profile draws student loans yet)",
   }
   assert.ok(checked > 10);
 });
+
+test("carryover worksheet: capital loss carryovers follow the Capital Loss Carryover Worksheet", async () => {
+  const { capitalLossCarryover, carryoverWorksheets } = await import("../../src/packet/worksheets");
+  const base = loadProfile("jordan_single");
+  const sale = (term: "short" | "long", loss: number) => ({
+    owner: "primary" as const, brokerName: "Test Securities", brokerTin: "12-3456789", description: `${term} sale`,
+    dateAcquired: term === "short" ? "02/01/2025" : "02/01/2020", dateSold: "11/01/2025", proceeds: 1000, costBasis: 1000 + loss, reporting: "basisReported" as const,
+  });
+  // Short-term loss only: $10,000 loss, $3,000 allowed → $7,000 short-term carryover.
+  let t = base(7, 2025);
+  t.capitalSales = [sale("short", 10000)]; t.dividend1099s = t.dividend1099s.map((d) => ({ ...d, totalCapitalGain: 0 })); t.capitalLossCarryover = undefined;
+  let c = capitalLossCarryover(t)!;
+  assert.ok(c, "a carryover");
+  near(c.shortTerm, 7000, "short-term carryover");
+  near(c.longTerm, 0, "long-term carryover");
+  // Short-term $2,000 and long-term $8,000 losses: the $3,000 allowed uses the short-term loss first,
+  // so nothing short-term carries over and $7,000 long-term does.
+  t = base(7, 2025);
+  t.capitalSales = [sale("short", 2000), sale("long", 8000)]; t.dividend1099s = t.dividend1099s.map((d) => ({ ...d, totalCapitalGain: 0 })); t.capitalLossCarryover = undefined;
+  c = capitalLossCarryover(t)!;
+  near(c.shortTerm, 0, "mixed: short-term");
+  near(c.longTerm, 7000, "mixed: long-term");
+  const ws = carryoverWorksheets(t);
+  assert.deepEqual(ws.map((w) => w.id), ["CLCW", "CARRY"]);
+  const carry = ws[1].lines.find((l) => /Long-term capital loss/.test(l.label))!;
+  near(carry.amount!, 7000, "worksheet line");
+  assert.match(carry.flowsTo!, /Schedule D line 14/);
+});
+
+test("carryover worksheet: passive, QBI and adoption carryovers match the return; nothing → no worksheet", async () => {
+  const { carryoverWorksheets } = await import("../../src/packet/worksheets");
+  let shown = 0, none = 0;
+  for (const p of ["original_random", "k1_investor"]) for (let seed = 1; seed <= 150; seed++) {
+    const t = loadProfile(p)(seed, 2025);
+    const r = computeReturn(t);
+    const ws = carryoverWorksheets(t);
+    const lines = ws.find((w) => w.id === "CARRY")?.lines ?? [];
+    const passive = lines.filter((l) => /^Passive activity loss/.test(l.label)).reduce((a, l) => a + (l.amount ?? 0), 0);
+    near(passive, r.form8582?.unallowedCarryforward ?? 0, `${p} ${seed}: passive carryover`);
+    const qbi = lines.find((l) => /business loss/.test(l.label))?.amount ?? 0;
+    near(qbi, -(r.form8995A?.lossCarryforward ?? r.form8995?.lossCarryforward ?? 0), `${p} ${seed}: QBI`);
+    near(lines.find((l) => /Adoption/.test(l.label))?.amount ?? 0, r.form8839?.carryforward ?? 0, `${p} ${seed}: adoption`);
+    for (const l of lines) assert.ok(l.flowsTo && l.from && (l.amount ?? 0) > 0, `${p} ${seed}: ${l.label}`);
+    if (ws.length) shown++; else none++;
+  }
+  assert.ok(shown > 5 && none > 100, `${shown} with carryovers, ${none} without`);
+});
+
+test("front matter: the income-document list covers every document, and Form 8879 ties to the return", async () => {
+  const { incomeDocuments, filingInstructions } = await import("../../src/packet/front-matter");
+  const { getFieldMap } = await import("../../src/fieldmaps");
+  const { includedW2s } = await import("../../src/tax/household");
+  for (const p of ["original_random", "k1_investor", "retired_single"]) for (let seed = 1; seed <= 20; seed++) {
+    const t = loadProfile(p)(seed, 2025);
+    const r = computeReturn(t);
+    const rows = incomeDocuments(t)[0]?.table?.rows ?? [];
+    const count = (doc: RegExp) => rows.filter((x) => doc.test(String(x.doc))).length;
+    assert.equal(count(/^W-2$/), includedW2s(t).length, `${p} ${seed} W-2s`);
+    assert.equal(count(/^1099-INT$/), t.interest1099s.length, `${p} ${seed} 1099-INTs`);
+    assert.equal(count(/^K-1/), (t.k1s ?? []).filter((k) => k.owner !== "spouse" || t.filingStatus === "MFJ").length, `${p} ${seed} K-1s`);
+    const result = filingInstructions(t)[0].lines.find((l) => /^(Refund|Balance due)$/.test(l.label));
+    if (r.refund > 0) near(result!.amount!, r.refund, `${p} ${seed} refund`); else if (r.amountOwed > 0) near(result!.amount!, r.amountOwed, `${p} ${seed} owed`);
+    const m = getFieldMap("f8879", 2025)!;
+    const val = (key: string) => Object.values(m.fields).find((f) => f.key === key)!.value!(t);
+    assert.equal(val("line1"), String(Math.round(r.agi)), `${p} ${seed} 8879 line 1`);
+    assert.equal(val("line2"), String(Math.round(r.totalTax)), `${p} ${seed} 8879 line 2`);
+    assert.equal(val("line3"), String(Math.round(r.w2Withholding + r.form1099Withholding)), `${p} ${seed} 8879 line 3`);
+  }
+});

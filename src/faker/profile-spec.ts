@@ -27,7 +27,7 @@ import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, FilingStatus } from "./taxpayer";
 import { forceItemized } from "./extras";
 import { K1_FIRST_YEAR, addOwnerW2s, drawK1s } from "./k1";
-import { addBusinessDepreciation, addTrades } from "./trades";
+import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 import { computeReturn } from "../tax/compute";
 import { documentsFor } from "../tax/documents";
 import { getForm } from "../registry/forms";
@@ -73,6 +73,8 @@ export interface ProfileSpec {
     trades?: Range;
     /** Give each Schedule C business a depreciation deduction (line 13), moved from its other expenses. */
     depreciation?: boolean;
+    /** Quarterly estimated tax payments covering roughly what would otherwise be due (1040 line 26). Applied last. */
+    estimatedPayments?: boolean;
   };
   /** Candidates to try per household before giving up. Default 500. */
   maxAttempts?: number;
@@ -150,8 +152,9 @@ export function validateSpec(raw: unknown, file = "spec"): string[] {
   if (raw.add !== undefined) {
     if (!isObj(raw.add)) errs.push(`${file}: "add" must be an object`);
     else {
-      known(raw.add, ["itemize", "k1s", "trades", "depreciation"], `${file} add`);
+      known(raw.add, ["itemize", "k1s", "trades", "depreciation", "estimatedPayments"], `${file} add`);
       range(raw.add.trades, `${file} add.trades`, 0, 200);
+      if (raw.add.estimatedPayments !== undefined && typeof raw.add.estimatedPayments !== "boolean") errs.push(`${file} add.estimatedPayments: must be true or false`);
       if (raw.add.depreciation !== undefined && typeof raw.add.depreciation !== "boolean") errs.push(`${file} add.depreciation: must be true or false`);
       if (raw.add.itemize !== undefined && typeof raw.add.itemize !== "boolean") errs.push(`${file} add.itemize: must be true or false`);
       range(raw.add.k1s, `${file} add.k1s`, 0, 40);
@@ -216,6 +219,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     if (n) addTrades(t, n);
   }
   if (spec.add?.depreciation) addBusinessDepreciation(t);
+  if (spec.add?.estimatedPayments) addEstimatedPayments(t);
   const k = spec.add?.k1s;
   if (k && t.taxYear >= K1_FIRST_YEAR && process.env.K1S !== "0") {
     const f = new Faker({ locale: [en] });

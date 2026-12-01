@@ -103,3 +103,25 @@ test("profile specs accept add.trades and add.depreciation", () => {
   addTrades(t, 12);
   assert.equal(t.capitalSales!.length, 12);
 });
+
+test("investor estimated payments: four equal \$100-rounded payments leave a small balance either way", async () => {
+  const { addEstimatedPayments } = await import("../../src/faker/trades");
+  let paid = 0;
+  for (let seed = 1; seed <= 15; seed++) {
+    const t = investor(seed, 2025);
+    const again = investor(seed, 2025);
+    assert.equal(t.estimatedTaxPayments ?? 0, again.estimatedTaxPayments ?? 0, "deterministic");
+    if (!t.estimatedPaymentsQuarterly) continue;
+    paid++;
+    assert.equal(t.estimatedPaymentsQuarterly % 100, 0);
+    const before = computeReturn({ ...t, estimatedTaxPayments: 0 }).amountOwed;
+    const r = computeReturn(t);
+    const net = r.refund - r.amountOwed;
+    assert.ok(Math.abs(net) <= before * 0.16 + 400, `seed ${seed}: before ${before}, after ${net}`);
+  }
+  assert.ok(paid >= 5, `${paid} investor households made estimated payments`);
+  const t = loadProfile("original_random")(3, 2025);
+  addEstimatedPayments(t);
+  assert.ok(computeReturn(t).amountOwed < 1000 || !!t.estimatedPaymentsQuarterly);
+  assert.deepEqual(validateSpec({ name: "x", add: { estimatedPayments: true } }), []);
+});

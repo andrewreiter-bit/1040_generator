@@ -10,7 +10,7 @@ import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer } from "./taxpayer";
 import { createTaxpayer as createRandom } from "./factory_original_random";
 import { K1_FIRST_YEAR, addOwnerW2s, drawK1s } from "./k1";
-import { addBusinessDepreciation, addTrades } from "./trades";
+import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 
 export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   const t = createRandom(seed, taxYear);
@@ -24,5 +24,6 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   // any Schedule C business (both from their own seeded streams).
   addTrades(t, f.number.int({ min: 20, max: 60 }));
   addBusinessDepreciation(t);
+  addEstimatedPayments(t);   // last: covers the balance the rest leaves due
   return t;
 }

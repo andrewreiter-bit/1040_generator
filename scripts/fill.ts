@@ -36,6 +36,8 @@ import { returnSummary, worksheetHeader, worksheetsFor } from "../src/packet/wor
 import { consolidatedBrokers, consolidatedStatement, form8949Statement, writeStatementDocument } from "../src/packet/capital-statements";
 import { scheduleCDepreciation, scheduleEDepreciation } from "../src/packet/depreciation";
 import { form8949Summary } from "../src/fieldmaps/capital";
+import { filingInstructions, incomeDocuments } from "../src/packet/front-matter";
+import { runForm } from "../src/pipeline/runner";
 
 /**
  * IRS assembly order priority:
@@ -48,6 +50,7 @@ import { form8949Summary } from "../src/fieldmaps/capital";
  */
 function irsSortPriority(formId: string): number {
   const id = formId.toLowerCase();
+  if (id === "f8879") return -1;   // e-file signature authorization (with its front matter) comes first
   if (id === "f1040" || id === "f1040sr" || id === "f1040nr" || id === "f1040x") return 0;
   if (/^f1040s[1-9]/.test(id)) return 1;
   if (/^f1040s[a-z]/.test(id)) return 2;
@@ -203,6 +206,17 @@ const opts = program.opts();
         r.leadingPages = (r.leadingPages ?? 0) + added.pagesAdded;
         worksheetPages += added.pagesAdded;
       }
+    }
+    // Form 8879 for each household, with the filing instructions and income-document list in front.
+    for (const hh of result.households) {
+      const f = await runForm({ formId: "f8879", taxpayer: hh.taxpayer, runId: result.households.length > 1 ? hh.submission : undefined });
+      const front = [...filingInstructions(hh.taxpayer), ...incomeDocuments(hh.taxpayer)];
+      const added = await addStatementPages(f.outputPath, worksheetHeader(hh.taxpayer, `${taxYear} Filing Instructions and Documents`), front, "prepend");
+      result.results.push({
+        submission: hh.submission, seed: hh.seed, docIndex: 1, docCount: 1, docLabel: "Form 8879", ...f,
+        frontMatter: { statements: front, ...added }, leadingPages: added.pagesAdded,
+      });
+      worksheetPages += added.pagesAdded;
     }
   }
 

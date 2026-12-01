@@ -692,9 +692,9 @@
   "totalCredits": 1434.83,
   "otherTaxes": 41260.02,
   "totalTax": 440253.16,
-  "totalPayments": 64353.62,
+  "totalPayments": 405553.62,
   "refund": 0,
-  "amountOwed": 375899.54
+  "amountOwed": 34699.54
  },
  "k1_investor/2025/101": {
   "filingStatus": "Single",
@@ -709,9 +709,9 @@
   "totalCredits": 881.81,
   "otherTaxes": 36704.85,
   "totalTax": 467217.27,
-  "totalPayments": 129875.99,
+  "totalPayments": 417475.99,
   "refund": 0,
-  "amountOwed": 337341.28
+  "amountOwed": 49741.28
  },
  "k1_investor/2025/102": {
   "filingStatus": "MFS",
@@ -726,9 +726,9 @@
   "totalCredits": 240.71,
   "otherTaxes": 23349.05,
   "totalTax": 247586.71,
-  "totalPayments": 59016.6,
-  "refund": 0,
-  "amountOwed": 188570.11
+  "totalPayments": 259416.6,
+  "refund": 11829.89,
+  "amountOwed": 0
  },
  "k1_investor/2025/103": {
   "filingStatus": "HOH",
@@ -743,9 +743,9 @@
   "totalCredits": 721.17,
   "otherTaxes": 32417.83,
   "totalTax": 355535.65,
-  "totalPayments": 73560.91,
-  "refund": 0,
-  "amountOwed": 281974.74
+  "totalPayments": 365960.91,
+  "refund": 10425.26,
+  "amountOwed": 0
  },
  "k1_investor/2026/100": {
   "filingStatus": "Single",
@@ -760,9 +760,9 @@
   "totalCredits": 1434.83,
   "otherTaxes": 41260.02,
   "totalTax": 439533.01,
-  "totalPayments": 63832.82,
+  "totalPayments": 404632.82,
   "refund": 0,
-  "amountOwed": 375700.19
+  "amountOwed": 34900.19
  },
  "k1_investor/2026/101": {
   "filingStatus": "Single",
@@ -777,9 +777,9 @@
   "totalCredits": 881.81,
   "otherTaxes": 36704.85,
   "totalTax": 469703.53,
-  "totalPayments": 129355.19,
+  "totalPayments": 419355.19,
   "refund": 0,
-  "amountOwed": 340348.34
+  "amountOwed": 50348.34
  },
  "k1_investor/2026/102": {
   "filingStatus": "MFS",
@@ -794,9 +794,9 @@
   "totalCredits": 240.71,
   "otherTaxes": 23349.05,
   "totalTax": 248665.37,
-  "totalPayments": 58495.8,
-  "refund": 0,
-  "amountOwed": 190169.57
+  "totalPayments": 260495.8,
+  "refund": 11830.43,
+  "amountOwed": 0
  },
  "k1_investor/2026/103": {
   "filingStatus": "HOH",
@@ -811,9 +811,9 @@
   "totalCredits": 721.17,
   "otherTaxes": 32417.83,
   "totalTax": 353838.4,
-  "totalPayments": 73040.11,
-  "refund": 0,
-  "amountOwed": 280798.29
+  "totalPayments": 364240.11,
+  "refund": 10401.71,
+  "amountOwed": 0
  },
  "original_random/2023/100": {
   "filingStatus": "Single",

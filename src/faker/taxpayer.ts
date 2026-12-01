@@ -762,6 +762,8 @@ export interface FakeTaxpayer {
 
   /** Estimated tax payments plus any overpayment applied from the prior year (1040 line 26). */
   estimatedTaxPayments?: number;
+  /** When drawn as four equal quarterly payments (Forms 1040-ES), the amount of each. */
+  estimatedPaymentsQuarterly?: number;
 
   // Deductions
   takesStandardDeduction: boolean;

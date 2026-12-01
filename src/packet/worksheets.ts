@@ -8,6 +8,9 @@
  *                           Social Security Benefits Worksheet (lines 6a / 6b)
  *   behind Schedule 1       Student Loan Interest Deduction Worksheet (line 21)
  *   behind Schedule 8812    Credit Limit Worksheet A (line 13)
+ *   behind Form 1040, last  Federal Carryover Worksheet (amounts carried to next year), with the
+ *                           Capital Loss Carryover Worksheet when there is a capital loss carryover;
+ *                           printed only when something carries over
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
 import { computeReturn } from "../tax/compute";
@@ -84,6 +87,7 @@ export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
       ] });
     }
   }
+  if (formId === "f1040") out.push(...carryoverWorksheets(t));
   if (formId === "f1040s1" && r.worksheets.studentLoan) {
     const w = r.worksheets.studentLoan;
     out.push({ id: "SLI", title: "Student Loan Interest Deduction Worksheet — Schedule 1, Line 21", lines: [
@@ -158,4 +162,79 @@ export function returnSummary(t: FakeTaxpayer): Statement[] {
       { label: "Effective tax rate (total tax ÷ AGI)", text: `${effective.toFixed(1)}%`, informational: true },
     ] },
   ];
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Capital Loss Carryover Worksheet (Schedule D instructions), lines 1–13, or undefined without a carryover. */
+export function capitalLossCarryover(t: FakeTaxpayer) {
+  const r = computeReturn(t);
+  const d = r.capital.scheduleD;
+  if (!d || d.line16 >= 0 || d.line16 >= d.line21) return undefined;   // no loss, or all of it allowed
+  const line1 = r2(r.agi - r.totalDeductions);                            // Form 1040 line 15 before the zero floor
+  const line2 = -d.line21;
+  const line3 = Math.max(0, r2(line1 + line2));
+  const line4 = Math.min(line2, line3);
+  const stLoss = d.line7 < 0;
+  const line5 = stLoss ? -d.line7 : 0;
+  const line6 = Math.max(0, d.line15);
+  const line7 = r2(line4 + line6);
+  const line8 = stLoss ? Math.max(0, r2(line5 - line7)) : 0;
+  const ltLoss = d.line15 < 0;
+  const line9 = ltLoss ? -d.line15 : 0;
+  const line10 = Math.max(0, d.line7);
+  const line11 = Math.max(0, r2(line4 - line5));
+  const line12 = r2(line10 + line11);
+  const line13 = ltLoss ? Math.max(0, r2(line9 - line12)) : 0;
+  return { line1, line2, line3, line4, line5, line6, line7, line8, line9, line10, line11, line12, line13, shortTerm: line8, longTerm: line13 };
+}
+
+/** The activity a Form 8582 row is (a Schedule E rental, or a K-1 activity after the rental columns). */
+function passiveName(r: ReturnType<typeof computeReturn>, i: number): string {
+  const cols = r.scheduleE?.columns ?? [];
+  if (i < cols.length) return `${cols[i].property.propertyType === 6 ? "Royalties" : "Rental"}: ${cols[i].property.address.split(",")[0]}`;
+  const a = r.k1?.activities[i - cols.length];
+  return a ? `${r.k1!.k1s[a.k1].entityName}${a.kind === "rental" ? " (rental real estate)" : ""}` : `Activity ${i + 1}`;
+}
+
+/** The Federal Carryover Worksheet (and the Capital Loss Carryover Worksheet), when anything carries over. */
+export function carryoverWorksheets(t: FakeTaxpayer): Statement[] {
+  const r = computeReturn(t);
+  const next = t.taxYear + 1;
+  const lines: StatementLine[] = [];
+  const cap = capitalLossCarryover(t);
+  if (cap?.shortTerm) lines.push({ label: "Short-term capital loss carryover", amount: cap.shortTerm, from: "Capital Loss Carryover Worksheet line 8", flowsTo: `${next} Schedule D line 6`, informational: false });
+  if (cap?.longTerm) lines.push({ label: "Long-term capital loss carryover", amount: cap.longTerm, from: "Capital Loss Carryover Worksheet line 13", flowsTo: `${next} Schedule D line 14`, informational: false });
+  (r.form8582?.activities ?? []).forEach((a, i) => {
+    if (a.unallowed > 0) lines.push({
+      label: `Passive activity loss not allowed: ${passiveName(r, i)}`, amount: a.unallowed, from: "Form 8582 Part VII, column (c)",
+      flowsTo: `${next} Form 8582 line ${a.cls === "line1" ? "1c" : "2c"} (prior-year unallowed loss)`, informational: false,
+    });
+  });
+  const qbiLoss = r.form8995A?.lossCarryforward ?? r.form8995?.lossCarryforward ?? 0;
+  if (qbiLoss < 0) lines.push({ label: "Qualified business loss carryforward", amount: -qbiLoss, from: r.form8995A ? "Schedule C (Form 8995-A) line 6" : "Form 8995 line 16", flowsTo: `${next} Form 8995 line 3 (or Schedule C (Form 8995-A) line 2)`, informational: false });
+  if ((r.form4952?.line7 ?? 0) > 0) lines.push({ label: "Disallowed investment interest expense", amount: r.form4952!.line7, from: "Form 4952 line 7", flowsTo: `${next} Form 4952 line 2`, informational: false });
+  if ((r.form8839?.carryforward ?? 0) > 0) lines.push({ label: "Adoption credit carryforward", amount: r.form8839!.carryforward, from: "Form 8839 (line 16 less line 18)", flowsTo: `${next} Form 8839 credit carryforward line`, informational: false });
+  if (!lines.length) return [];
+  const out: Statement[] = [];
+  if (cap) {
+    const L = (n: string, label: string, v: number, extra: Partial<StatementLine> = {}): StatementLine => ({ line: n, label, amount: v, informational: !extra.flowsTo, ...extra });
+    out.push({ id: "CLCW", title: `Capital Loss Carryover Worksheet — ${t.taxYear} to ${next}`, lines: [
+      L("1", "Taxable income (a loss is shown as a negative amount)", cap.line1, { from: "Form 1040 line 15, before the zero floor" }),
+      L("2", "Loss on Schedule D line 21, as a positive amount", cap.line2, { from: "Schedule D line 21" }),
+      L("3", "Combine lines 1 and 2 (not less than zero)", cap.line3),
+      L("4", "The smaller of line 2 or line 3", cap.line4),
+      L("5", "Loss on Schedule D line 7, as a positive amount", cap.line5, { from: "Schedule D line 7" }),
+      L("6", "Gain on Schedule D line 15 (zero if a loss)", cap.line6, { from: "Schedule D line 15" }),
+      L("7", "Add lines 4 and 6", cap.line7),
+      L("8", "Short-term capital loss carryover: subtract line 7 from line 5", cap.line8, { flowsTo: `${next} Schedule D line 6` }),
+      L("9", "Loss on Schedule D line 15, as a positive amount", cap.line9, { from: "Schedule D line 15" }),
+      L("10", "Gain on Schedule D line 7 (zero if a loss)", cap.line10, { from: "Schedule D line 7" }),
+      L("11", "Subtract line 5 from line 4 (not less than zero)", cap.line11),
+      L("12", "Add lines 10 and 11", cap.line12),
+      L("13", "Long-term capital loss carryover: subtract line 12 from line 9", cap.line13, { flowsTo: `${next} Schedule D line 14` }),
+    ] });
+  }
+  out.push({ id: "CARRY", title: `Federal Carryover Worksheet — ${t.taxYear} to ${next}`, lines });
+  return out;
 }
