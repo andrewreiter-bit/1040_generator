@@ -326,7 +326,7 @@ function addWorkingFamilyDeductions(faker: Faker, t: FakeTaxpayer): void {
  * it itemizes. Uses its own Faker seeded from the household seed: the household's other values
  * don't change, and the same seed gives the same Schedule A.
  */
-function forceItemized(t: FakeTaxpayer): void {
+export function forceItemized(t: FakeTaxpayer): void {
   const floor = standardDeduction(t.taxYear, t.filingStatus) + 2 * additionalStandardDeduction(t.taxYear, t.filingStatus);
   // Already itemizing with a total that beats the standard deduction: keep the profile's Schedule A.
   if (!t.takesStandardDeduction && t.itemized && (t.itemizedDeductionTotal ?? 0) > floor) return;

@@ -34,6 +34,7 @@
 
     "validate": "ts-node scripts/validate.ts",
     "answer-key": "ts-node scripts/answer-key.ts",
+    "profile:preview": "ts-node scripts/profile-preview.ts",
     "manifest": "ts-node scripts/manifest.ts",
 
     "forms": "ts-node --transpile-only -e \"const {FORM_REGISTRY}=require('./src/registry/forms');FORM_REGISTRY.filter((f)=>f.pdfAvailable!==false).forEach((f)=>console.log(f.id.padEnd(16),f.displayName));\""

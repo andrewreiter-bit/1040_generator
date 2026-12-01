@@ -730,6 +730,8 @@ export interface FakeTaxpayer {
   itemized?: ItemizedDeductions;
   /** Schedule E Part I rentals. When present, `rentalIncome` is ignored. */
   rentals?: RentalProperty[];
+  /** JSON-spec profiles: the base profile's seed the household was drawn with (its `seed` is the one requested). */
+  profileCandidateSeed?: number;
   /** Schedules K-1 (Schedule E Part II and III). */
   k1s?: ScheduleK1[];
   /** Capital asset sales (Form 8949 / Schedule D). When present, `capitalGains` is ignored. */
