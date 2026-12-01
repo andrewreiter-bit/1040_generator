@@ -57,6 +57,21 @@ git checkout -- src/faker/factory.ts
   - Schedule 1-A tips use W-2 box 7. The five tipped-occupation names are illustrative, not from Treasury's official list.
   - On Schedule C, vehicle loan interest goes on line 16b and personal property tax on line 23, as the Schedule C instructions direct (some tax software puts both on line 9).
 
+## Returns with Schedule A (itemized)
+
+Only about 1 in 7 households itemizes, so most returns have no Schedule A. To get a set where **every** return itemizes and includes Schedule A, put `FORCE_ITEMIZE=1` in front of the same commands. The files are named `…_itemized_return.pdf`, so they don't overwrite the standard set.
+
+```bash
+for p in original_random jordan_single rivera_mfj; do FORCE_ITEMIZE=1 ./generate_returns.sh $p 100 && FORCE_ITEMIZE=1 npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_itemized_return.pdf output/review/; done
+```
+
+Then restore the project as in step 4. Notes:
+
+- **Same households.** Each one is the same as in the normal set (same seed): same people, wages and dependents. A household that took the standard deduction gets Schedule A detail (state and local taxes, mortgage interest and gifts to charity) totalling 1.15–1.8 times its standard deduction, so itemizing is the right choice. The validator checks those returns the same way.
+- **Schedule A–related forms.** Because these households now itemize, some also get the related forms that come with itemizing, such as Form 4952 for investment interest, Form 8283 for noncash gifts and Form 4684 for disaster losses.
+- **`retired_single` is left out.** A small-pension retiree wouldn't itemize, so the switch has no effect on that profile.
+- **Without the generator script,** `npm run fill:common:itemized` fills the same forms as `npm run fill:common` with itemizing switched on. `fill:common` itself is unchanged.
+
 ## Options
 
 - **Different households:** change the seed, for example `./generate_returns.sh original_random 250`, and use the same number in the `validate` command.

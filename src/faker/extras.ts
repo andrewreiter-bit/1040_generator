@@ -31,9 +31,10 @@
  *   - a federally declared disaster casualty loss (Form 4684) sized under 4.5% of wages, so the
  *     10%-of-AGI floor takes line 18 to $0.
  */
-import { Faker } from "@faker-js/faker";
+import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, Retirement1099R } from "./taxpayer";
-import { HSA_CATCH_UP, HSA_LIMIT } from "../config/tax-year";
+import { HSA_CATCH_UP, HSA_LIMIT, additionalStandardDeduction, standardDeduction } from "../config/tax-year";
+import { buildItemized } from "./schedules-ae";
 import { eicChildren } from "../tax/household";
 import { buildDependentCare } from "./dependent-care";
 import { cityStateZip, zipInState } from "./zip";
@@ -95,6 +96,10 @@ export function addExtras(faker: Faker, t: FakeTaxpayer): void {
   const sepRoll = faker.number.float({ min: 0, max: 1, fractionDigits: 4 });
   const sepLegal = faker.datatype.boolean({ probability: 0.4 });
   const halfCostGo = faker.datatype.boolean({ probability: 0.85 });
+
+  // ── FORCE_ITEMIZE=1: every household itemizes (Schedule A on every return) ──
+  // Off by default. Draws from its own seeded stream, so it moves nothing else in the household.
+  if (process.env.FORCE_ITEMIZE === "1") forceItemized(t);
 
   // ── IRA basis (Form 8606) ──
   const rs = t.retirement1099Rs ?? [];
@@ -311,5 +316,25 @@ function addWorkingFamilyDeductions(faker: Faker, t: FakeTaxpayer): void {
       interestPaid: round2(principal * apr * monthsPaid / 12), newVehicle, usAssembly: us, personalUse: true, firstLien: true,
     }];
   }
+}
+
+/**
+ * FORCE_ITEMIZE=1 (`npm run fill:common:itemized`, `FORCE_ITEMIZE=1 ./generate_returns.sh …`): a
+ * household that would take the standard deduction (including one whose drawn itemized total is below
+ * it) gets Schedule A detail whose total is 1.15–1.8×
+ * its standard deduction (plus two additional amounts, so age and blindness can't tip it back), so
+ * it itemizes. Uses its own Faker seeded from the household seed: the household's other values
+ * don't change, and the same seed gives the same Schedule A.
+ */
+function forceItemized(t: FakeTaxpayer): void {
+  const floor = standardDeduction(t.taxYear, t.filingStatus) + 2 * additionalStandardDeduction(t.taxYear, t.filingStatus);
+  // Already itemizing with a total that beats the standard deduction: keep the profile's Schedule A.
+  if (!t.takesStandardDeduction && t.itemized && (t.itemizedDeductionTotal ?? 0) > floor) return;
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 17);
+  const total = round2(floor * f.number.float({ min: 1.15, max: 1.8, fractionDigits: 3 }));
+  t.takesStandardDeduction = false;
+  t.itemizedDeductionTotal = total;
+  t.itemized = buildItemized(f, t, total);
 }
 
