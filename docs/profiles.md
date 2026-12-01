@@ -58,12 +58,13 @@ The same seed always gives the same household. The answer key and manifest recor
 | `match.agi` | `[min, max]` | Form 1040 line 11. |
 | `match.forms` | list of form IDs | Forms the return must include, e.g. `["f1040sc", "f1099int", "f8863"]`. |
 | `match.withoutForms` | list of form IDs | Forms the return must not include. |
+| `match.income` | list | Kinds of income the household must have: `socialSecurity`, `pension`, `rental`, `selfEmployment`, `interest`, `dividends`, `capitalGains`, `unemployment`, `gambling`, `k1`. |
 | **`identity`** | | |
 | `identity.firstName`, `identity.spouseFirstName` | text | The filer's and, on a joint return, the spouse's first name. |
 | `identity.lastName` | text | The family surname. A spouse or child who had the old surname gets the new one. |
 | **`add`** | | |
 | `add.itemize` | `true` / `false` | Every return itemizes, with Schedule A detail worth 1.15–1.8 times the standard deduction (as `FORCE_ITEMIZE=1`). |
-| `add.k1s` | `[min, max]` | This many Schedules K-1 (2025 and later), with statements, plus a W-2 from each S corporation the household works in. |
+| `add.k1s` | `[min, max]` | This many Schedules K-1 (2025 and later), with statements, plus a W-2 from each S corporation the household works in. The draws mix entity types: about 60% partnerships, 30% S corporations and 10% trusts. |
 
 Form IDs are the file names in `forms_2025/` without `.pdf`. The common ones are `f1040sa` to `f1040se` (Schedules A–E), `f1040sc` (Schedule C), `f1040sse` (Schedule SE), `f8863` (education credits), `f2441` (child care), `f8962` (premium tax credit), `f8889` (HSA), `fw2g`, `f1099int`, `f1099div`, `f1099b`, `f1099r` and `f1065sk1`.
 
@@ -89,6 +90,19 @@ Before writing the spec, the wizard checks 400 sample households to see how ofte
 
 You can edit the file afterwards. Everything in [Fields](#fields) works, including the conditions the wizard doesn't ask about (`dependents`, `agi`, `withoutForms`, other forms) and other `identity` names.
 
+## Checking a spec
+
+`npm run profile:check -- <name>` validates a spec and measures how often base households match. It samples at least 400 households, and up to 8,000 for rare specs, until it has 10 matches. It reports the conditions that rule out the most and whether `maxAttempts` is big enough. `--fix` writes the recommended `maxAttempts`, and `--json` prints the result for scripts.
+
+## From plain English (Claude Code)
+
+In Claude Code, describe the household, for example "make a profile for a retired couple with Social Security, a pension and a rental". The project's `profile-from-english` skill (`.claude/skills/profile-from-english/SKILL.md`) does the rest:
+
+1. It writes the spec and runs `profile:check --fix`.
+2. If nothing matches, it loosens the least important condition and says which.
+3. It previews the spec.
+4. It reports how each part of the description was mapped, and anything that couldn't be expressed.
+
 ## Previewing a spec
 
 `npm run profile:preview -- <name>` builds 20 households (`--seeds`, `--base-seed`, `-y` to change that) and prints:
@@ -100,7 +114,7 @@ You can edit the file afterwards. Everything in [Fields](#fields) works, includi
 
 ## Tips
 
-- **Matching only finds what the base profile can produce.** For example, the random profile draws at most two W-2s, so no spec can ask for four. Things it can't produce need an add-on.
+- **Matching only finds what the base profile can produce.** For example, the random profile draws one or two W-2s ($25,000 or more each), so no spec can ask for four, or for a couple with no job. Things it can't produce need an add-on or another base, such as `retired_single` for a single retiree without wages.
 - **Narrow specs are slow.** A state code alone keeps about 1 in 50 households. Combined with other conditions, a spec can run out of attempts. The preview shows the match rate; widen a range or raise `maxAttempts` if it's low.
 - **Spec problems are reported in plain words** when the spec is loaded, for example `match.children: must be [min, max] with min ≤ max` or `no form "f9999"`.
 - **2023 and 2024 returns** are built the same way. K-1 add-ons apply from 2025.

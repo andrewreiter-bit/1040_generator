@@ -55,6 +55,8 @@ export interface ProfileSpec {
     forms?: string[];
     /** Forms the return must not include. */
     withoutForms?: string[];
+    /** Kinds of income the household must have (see INCOME_TYPES), e.g. ["socialSecurity", "rental"]. */
+    income?: IncomeType[];
   };
   identity?: {
     firstName?: string;
@@ -72,6 +74,21 @@ export interface ProfileSpec {
 }
 
 const STATUSES: FilingStatus[] = ["Single", "MFJ", "MFS", "HOH", "QSS"];
+
+/** `match.income`: kinds of income, checked on the household (spouse items count only on a joint return). */
+export const INCOME_TYPES = {
+  socialSecurity: (t: FakeTaxpayer) => !!t.ssa1099s?.length,
+  pension: (t: FakeTaxpayer) => !!t.retirement1099Rs?.length,
+  rental: (t: FakeTaxpayer) => !!t.rentals?.length,
+  selfEmployment: (t: FakeTaxpayer) => !!t.scheduleCs?.length,
+  interest: (t: FakeTaxpayer) => t.interest1099s.length > 0,
+  dividends: (t: FakeTaxpayer) => t.dividend1099s.length > 0,
+  capitalGains: (t: FakeTaxpayer) => !!t.capitalSales?.length,
+  unemployment: (t: FakeTaxpayer) => !!t.unemployment1099Gs?.length,
+  gambling: (t: FakeTaxpayer) => !!t.gamblingWinnings?.length,
+  k1: (t: FakeTaxpayer) => !!t.k1s?.length,
+} as const;
+export type IncomeType = keyof typeof INCOME_TYPES;
 const CHILD = new Set(["Child", "Stepchild", "Foster child"]);
 
 /** Readable problems with a spec (empty when it's valid). */
@@ -97,7 +114,11 @@ export function validateSpec(raw: unknown, file = "spec"): string[] {
     if (!isObj(raw.match)) errs.push(`${file}: "match" must be an object`);
     else {
       const m = raw.match;
-      known(m, ["filingStatus", "children", "dependents", "age", "state", "wages", "agi", "forms", "withoutForms"], `${file} match`);
+      known(m, ["filingStatus", "children", "dependents", "age", "state", "wages", "agi", "forms", "withoutForms", "income"], `${file} match`);
+      if (m.income !== undefined) {
+        if (!Array.isArray(m.income)) errs.push(`${file} match.income: must be a list, e.g. ["socialSecurity", "rental"]`);
+        else m.income.filter((x) => !(String(x) in INCOME_TYPES)).forEach((x) => errs.push(`${file} match.income: "${x}" isn't one of ${Object.keys(INCOME_TYPES).join(", ")}`));
+      }
       const fs_ = Array.isArray(m.filingStatus) ? m.filingStatus : m.filingStatus === undefined ? [] : [m.filingStatus];
       fs_.filter((s) => !STATUSES.includes(s as FilingStatus)).forEach((s) => errs.push(`${file} match.filingStatus: "${s}" isn't one of ${STATUSES.join(", ")}`));
       range(m.children, `${file} match.children`, 0, 10);
@@ -152,6 +173,7 @@ export function mismatch(spec: ProfileSpec, t: FakeTaxpayer): string[] {
   if (!inRange(t.dependents.length, m.dependents)) out.push("dependents");
   if (m.age && !inRange(t.taxYear - Number(t.dateOfBirth.split("/")[2]), m.age)) out.push("age");
   if (m.state && !m.state.includes(t.state)) out.push("state");
+  for (const kind of m.income ?? []) if (!INCOME_TYPES[kind](t)) out.push(`income:${kind}`);
   if (m.wages && !inRange(t.w2Records.filter((w) => w.employee !== "spouse" || t.filingStatus === "MFJ").reduce((a, w) => a + w.wages, 0), m.wages)) out.push("wages");
   if (out.length) return out;
   // computeReturn caches by object, and steps 2–3 still change the household, so the return-based
@@ -189,6 +211,27 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     t.k1s = n ? drawK1s(t, n) : undefined;
     addOwnerW2s(t);
   }
+}
+
+/**
+ * How often base households match the spec. Samples at least `n` households (seeds well away from the
+ * usual ones) and keeps going, up to `max`, until there are 10 matches, so rare specs still get a usable
+ * estimate. Returns the conditions that rule out the most and a maxAttempts that makes a miss very
+ * unlikely (about e^-8 per household).
+ */
+export function estimateMatch(spec: ProfileSpec, base: (seed?: number, year?: number) => FakeTaxpayer, n = 400, taxYear = 2025, max = 8000) {
+  let hits = 0, sample = 0;
+  const failed: Record<string, number> = {};
+  while (sample < max && (sample < n || hits < 10)) {
+    sample++;
+    const why = mismatch(spec, base(900000 + sample, taxYear));
+    if (!why.length) hits++;
+    for (const w of why) failed[w] = (failed[w] ?? 0) + 1;
+  }
+  const rate = hits / sample;
+  const top = Object.entries(failed).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => ({ condition: k, share: c / sample }));
+  const recommendedMaxAttempts = hits ? Math.min(20000, Math.max(500, Math.ceil(8 / rate))) : 20000;
+  return { rate, hits, sample, top, recommendedMaxAttempts };
 }
 
 export interface SpecResult { taxpayer: FakeTaxpayer; attempts: number; candidateSeed: number }
