@@ -75,6 +75,7 @@ Every merged packet gets a JSON answer key with the same name beside it, so test
   - `itemizedForced`: `true` when made with `FORCE_ITEMIZE=1`.
   - `copies`: `"all"`, or `"B"` when made with Copy B only (see below).
   - `errors`: the number of labelled errors injected (see below).
+  - `scan`: the scan preset, or `null` for a normal packet (see below).
 - **`households`:**
   - the household's input data
   - for tax-consistent packets, the full computed return, plus a `summary` of the key 1040 lines (AGI, taxable income, total tax, refund or amount owed)
@@ -97,7 +98,7 @@ The manifest lists every packet in a folder, one row each, so a set can be filte
 
 - **Columns:**
   - which packet: file, answer-key file, generation time, git commit, profile, tax year and seeds
-  - its flags: `taxConsistent` and `itemizedForced`, and `copies` and `errors` (the last two columns; `errors` lists the injected error types)
+  - its flags: `taxConsistent` and `itemizedForced`, and `copies`, `errors` and `scan` (the last three columns; `errors` lists the injected error types, `scan` the scan preset)
   - its size: page count, file size and number of documents
   - its forms, in packet order (`;`-separated)
   - its key 1040 numbers: filing status, AGI, taxable income, total tax, and refund or amount owed (blank for page-tier packets)
@@ -169,6 +170,30 @@ Notes:
 - **Choosing types.** `ERRORS=math,ssn-mismatch` injects exactly those. A type that has nowhere to go (for example `ssn-mismatch` with no W-2 or 1099) is skipped with a warning.
 - **Same seed, same errors.** To get different errors on the same households, add `ERROR_SEED=5`, or `--error-seed 5` on a `fill` command.
 - **Combining.** It works with `COPIES=B` (files named `…_copyB_errors_return.pdf`) and `FORCE_ITEMIZE=1`, and with `fill` directly, for example `npm run fill:common -- --merge --errors 2`. It can't be used with the `--same-taxpayer` page tiers, which aren't tax-consistent to begin with.
+
+## Scan-like returns
+
+To test extraction on returns that look scanned rather than printed from software, put `SCAN=office` in front of the commands. Every page of the packet is turned into an image, then tilted, shifted, softened, speckled and compressed. The files are named `…_scan-office_return.pdf`.
+
+```bash
+for p in original_random jordan_single rivera_mfj retired_single; do SCAN=office ./generate_returns.sh $p 100 && cp output/${p}_20[0-9][0-9]_scan-office_return.{pdf,json} output/review/; done
+```
+
+Then restore the project as in step 4. The validator isn't needed here, because the returns are the same as the normal set.
+
+| Preset | Looks like | Size per page |
+|---|---|---|
+| `light` | a clean colour scan: 200 dpi, tilted up to 0.4°, faint noise | about 0.3–0.5 MB |
+| `office` | an office copier scan: 150 dpi grayscale, tilted up to 1.2°, soft focus, grey paper, JPEG | about 0.2 MB |
+| `fax` | a fax: 200 dpi black-and-white, tilted up to 2°, speckles | under 0.1 MB |
+
+Notes:
+
+- **No text layer.** The scanned packet is images only, so a tool has to read it with OCR.
+- **The answer key follows the tilt.** Each field's `rect` is where it lands on the tilted, shifted page, and `rectUnscanned` is where it was before. `packet.scan` gives the preset, resolution and each page's tilt and shift.
+- **Same seed, same scan.** The tilt and noise come from the packet's seed, so a run can be repeated exactly.
+- **Needs Python.** It needs python3 with pypdfium2, Pillow and numpy, which this machine has. Set `PYTHON` to use another interpreter.
+- **Combining.** It works with `COPIES=B`, `ERRORS=2` and `FORCE_ITEMIZE=1`, and with any `fill` command that merges, for example `npm run fill:100pg -- --scan fax`. Scanning takes about 20 seconds for a 65-page packet.
 
 ## Options
 

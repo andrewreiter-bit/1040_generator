@@ -23,6 +23,8 @@ export interface ManifestRow {
   copies: string;
   /** Injected error types, `;`-separated (fill --errors), blank when none. */
   errors: string;
+  /** Scan preset (fill --scan), blank for a normal packet. */
+  scan: string;
   pageCount: number;
   sizeBytes: number | null;
   documentCount: number;
@@ -39,7 +41,7 @@ export interface ManifestRow {
 export const MANIFEST_COLUMNS: Array<keyof ManifestRow> = [
   "packet", "answerKey", "generatedAt", "gitCommit", "profile", "taxYear", "seeds", "taxConsistent", "itemizedForced",
   "pageCount", "sizeBytes", "documentCount", "forms", "filingStatus", "agi", "taxableIncome", "totalTax", "refund", "amountOwed",
-  "copies", "errors",
+  "copies", "errors", "scan",
 ];
 
 /** A manifest row (and the per-form counts for the JSONL) from an answer-key object. */
@@ -61,6 +63,7 @@ export function manifestRow(key: any, answerKeyFile: string | null, packetPath?:
     taxConsistent: !!key.flags?.taxConsistent,
     itemizedForced: !!key.flags?.itemizedForced,
     copies: key.flags?.copies ?? "all",
+    scan: key.flags?.scan ?? "",
     errors: (key.errors ?? []).map((e: { type: string }) => e.type).join(";"),
     pageCount: key.packet.pageCount,
     sizeBytes,

@@ -12,6 +12,7 @@
  *   npx ts-node scripts/fill.ts --forms f1040:1,fw2:20 --same-taxpayer --merge --clean
  *   npx ts-node scripts/fill.ts --forms f1040,fw2,f1099int --merge --copies B   # W-2/1099: Copy B page only
  *   npx ts-node scripts/fill.ts --forms f1040,f1040sb,fw2,f1099int --merge --errors 2   # 2 labelled errors per return
+ *   npx ts-node scripts/fill.ts --forms f1040,fw2 --merge --scan office   # scan-like, image-only packet
  */
 import { Command } from "commander";
 import chalk from "chalk";
@@ -25,6 +26,7 @@ import { buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
 import { appendManifest, manifestRow } from "../src/packet/manifest";
 import { parseCopies, pagesForCopies, keepPages } from "../src/packet/copies";
 import { parseErrors, injectErrors, flattenPdf, InjectedError } from "../src/packet/errors";
+import { parseScan, scanPdf, ScanInfo } from "../src/packet/scan";
 
 /**
  * IRS assembly order priority:
@@ -60,6 +62,7 @@ program
   .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
   .option("--errors <n|types>",     "Inject labelled errors per return: a count, or types (math,transposition,source-mismatch,ssn-mismatch,missing-document,missing-schedule) (env ERRORS)", process.env.ERRORS || "0")
   .option("--error-seed <n>",      "Vary which errors are injected without changing the households (default 0)", process.env.ERROR_SEED || "0")
+  .option("--scan <preset>",       "Make the merged packet look scanned: light, office or fax (image-only; needs python3 with pypdfium2, Pillow, numpy) (env SCAN)", process.env.SCAN || "off")
   .option("--copies <which>",      "Information-return copies to keep: 'all', or copy letters like 'B' or 'B,C' (env COPIES)", process.env.COPIES || "all")
   .parse(process.argv);
 
@@ -75,6 +78,9 @@ const opts = program.opts();
   const clean        = Boolean(opts.clean);
   let copies: string[] | null;
   try { copies = parseCopies(opts.copies); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
+  let scan: ReturnType<typeof parseScan>;
+  try { scan = parseScan(opts.scan); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
+  if (scan && !opts.merge) console.log(chalk.yellow("  ! --scan applies to the merged packet; add --merge"));
   let errorSpec: ReturnType<typeof parseErrors>;
   try { errorSpec = parseErrors(opts.errors); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
   if (errorSpec && sameTaxpayer) {
@@ -155,6 +161,11 @@ const opts = program.opts();
     console.log(chalk.yellow(`\n  Merging ${paths.length} PDFs in IRS assembly order...`));
     try {
       const merged = await mergePdfs(paths, name);
+      let scanInfo: ScanInfo | undefined;
+      if (scan) {
+        scanInfo = scanPdf(merged, scan, baseSeed ?? result.households[0]?.seed ?? 0);
+        console.log(chalk.green(`  ✓ Scanned (${scan}, ${scanInfo.dpi} dpi, image-only)`));
+      }
       const mergedBytes = await fs.readFile(merged);
       const mergedDoc = await PDFDocument.load(mergedBytes, { ignoreEncryption: true });
       const pageCount = mergedDoc.getPageCount();
@@ -170,6 +181,7 @@ const opts = program.opts();
           packetPath: merged, documents: sorted, households: result.households, taxYear, sameTaxpayer: result.sameTaxpayer,
           copies,
           errors: errorSpec ? injected : undefined,
+          scan: scanInfo,
         });
         let keyFile: string | null = null;
         if (opts.answerKey !== false) {

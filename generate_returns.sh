@@ -10,6 +10,7 @@ if [ $# -lt 1 ]; then
   echo "Example: ./generate_returns.sh jordan_single 100"
   echo "Itemized (every return gets Schedule A): FORCE_ITEMIZE=1 ./generate_returns.sh jordan_single 100"
   echo "Copy B only (W-2/1099/1098 without Copies A, 1, C, 2, D): COPIES=B ./generate_returns.sh jordan_single 100"
+  echo "Scan-like (image-only, tilted, noisy): SCAN=office ./generate_returns.sh jordan_single 100   (light, office or fax)"
   echo "Labelled errors (2 per return, listed in the answer key): ERRORS=2 ./generate_returns.sh jordan_single 100"
   echo ""
   echo "Available profiles:"
@@ -27,6 +28,9 @@ if [ -n "${COPIES:-}" ] && [ "${COPIES}" != "all" ]; then SUFFIX="${SUFFIX}_copy
 
 # ERRORS=<n|types>: inject labelled errors (fill reads ERRORS as the default for --errors).
 if [ -n "${ERRORS:-}" ] && [ "${ERRORS}" != "0" ]; then SUFFIX="${SUFFIX}_errors"; echo "ERRORS=${ERRORS}: each return gets labelled errors (see its .json answer key)"; fi
+
+# SCAN=light|office|fax: scan-like, image-only packets (fill reads SCAN as the default for --scan).
+if [ -n "${SCAN:-}" ] && [ "${SCAN}" != "off" ]; then SUFFIX="${SUFFIX}_scan-${SCAN}"; echo "SCAN=${SCAN}: packets will look scanned (image-only)"; fi
 
 # Normalize input so 'jordan_single', 'factory_jordan_single.ts', or full path all work
 CLEAN_NAME="${RAW_NAME##*/}"

@@ -7,6 +7,8 @@
  *                from per-copy payers and don't flow to the 1040), itemizedForced (FORCE_ITEMIZE=1),
  *                copies ("all", or e.g. "B" with --copies B: information returns hold only those copies'
  *                pages, and only those copies' fields are listed), errors (number injected by --errors)
+ *   scan         fill --scan: packet.scan has the preset, dpi and each page's tilt and shift; each field's
+ *                rect is where it lands on the scanned page (rectUnscanned is the original)
  *   errors       fill --errors: each injected error with its type, document, line, expected and actual
  *                values, description and packet pages; a removed document has inPacket false and its
  *                amounts. Affected fields carry `error` and `expected`. `households[].return` stays correct.
@@ -31,6 +33,7 @@ import { loadTemplate } from "../templates/store";
 import { formsDir } from "../config/paths";
 import { FillResult } from "../filler/index";
 import type { InjectedError } from "./errors";
+import { ScanInfo, scanRect } from "./scan";
 
 export const ANSWER_KEY_SCHEMA_VERSION = 1;
 
@@ -104,8 +107,10 @@ export async function buildAnswerKey(args: {
   copies?: string[] | null;
   /** `fill --errors`: the injected errors (undefined when none were asked for). */
   errors?: InjectedError[];
+  /** `fill --scan`: each page's tilt and shift, to move the rectangles onto the scanned pages. */
+  scan?: ScanInfo;
 }): Promise<Record<string, unknown>> {
-  const { packetPath, documents, households, taxYear, sameTaxpayer, copies, errors } = args;
+  const { packetPath, documents, households, taxYear, sameTaxpayer, copies, errors, scan } = args;
   const errorPages = new Map<string, number[]>();
   const pageSizes: Array<[number, number]> = [];
   const docsOut: Array<Record<string, unknown>> = [];
@@ -140,7 +145,8 @@ export async function buildAnswerKey(args: {
           type: def?.fieldType,
           value,
           page,
-          rect: g?.rect,
+          rect: g && page !== undefined && scan?.pages[page - 1] ? scanRect(g.rect, scan.pages[page - 1], pageSizes[page - 1]) : g?.rect,
+          ...(scan && g ? { rectUnscanned: g.rect } : {}),
           ...(err ? { error: err.id, expected: err.expected } : {}),
         };
       });
@@ -166,8 +172,11 @@ export async function buildAnswerKey(args: {
       gitCommit: gitCommit() ?? null,
       generatedAt: new Date().toISOString(),
       units: "rect = PDF points [x0, y0, x1, y1], origin at the page's bottom-left; pageSizes[i] = [width, height] of packet page i + 1",
+      ...(scan ? { scan: { preset: scan.preset, dpi: scan.dpi, seed: scan.seed, textLayer: false,
+        transform: "page content rotated `angle` degrees counter-clockwise about the page centre, then moved (dx, dy) points; rect is the bounding box of the moved field, rectUnscanned the original",
+        pages: scan.pages } } : {}),
     },
-    flags: { taxConsistent: !sameTaxpayer, itemizedForced: process.env.FORCE_ITEMIZE === "1", copies: copies?.length ? copies.join(",") : "all", errors: errors?.length ?? 0 },
+    flags: { taxConsistent: !sameTaxpayer, itemizedForced: process.env.FORCE_ITEMIZE === "1", copies: copies?.length ? copies.join(",") : "all", errors: errors?.length ?? 0, scan: scan?.preset ?? null },
     households: households.map((h) => {
       const r = sameTaxpayer ? undefined : computeReturn(h.taxpayer);
       const s = r ? { ...summary(r), filingStatus: h.taxpayer.filingStatus } : undefined;
