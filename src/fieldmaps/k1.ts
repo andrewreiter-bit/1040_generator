@@ -44,16 +44,18 @@ const entityBlock = (k: ScheduleK1) => {
   return `${k.entityName}\n${street}\n${rest.join(", ")}`;
 };
 
+/** A code whose amounts are on the attached statement (§ 199A information): the box reads "STMT". */
+const STMT = Number.NaN;
 type CodeEntry = { code: string; amount: number };
 /** Fill a box's code / amount rows in order. */
 function codeRows(add: (name: string, key: string, v: (k: ScheduleK1) => string, text?: boolean) => void, box: string,
   rows: Array<[string, string]>, entries: (k: ScheduleK1) => CodeEntry[]) {
   rows.forEach(([code, amount], i) => {
     add(code, `box${box}.${i + 1}.code`, (k) => entries(k)[i]?.code ?? BLANK, true);
-    add(amount, `box${box}.${i + 1}.amount`, (k) => (entries(k)[i] ? money(entries(k)[i].amount) : BLANK));
+    add(amount, `box${box}.${i + 1}.amount`, (k) => (entries(k)[i] ? (Number.isNaN(entries(k)[i].amount) ? "STMT" : money(entries(k)[i].amount)) : BLANK), true);
   });
 }
-const nonzero = (xs: CodeEntry[]) => xs.filter((e) => e.amount);
+const nonzero = (xs: CodeEntry[]) => xs.filter((e) => e.amount !== 0);   // keeps STMT (NaN) rows
 
 function k1Builder(formId: string) {
   const fields: Record<string, MappedField> = {};
@@ -88,7 +90,7 @@ function k1_1065(): FieldMap {
   codeRows(addC, "19", [[`${R2}Line19[0]`, `${R2}f1_89[0]`], [`${R2}f1_90[0]`, `${R2}f1_91[0]`]],
     (k) => nonzero([{ code: "A", amount: k.distributions }]));
   codeRows(addC, "20", [[`${R2}Line20[0]`, `${R2}f1_92[0]`], [`${R2}f1_93[0]`, `${R2}f1_94[0]`], [`${R2}f1_95[0]`, `${R2}f1_96[0]`], [`${R2}f1_97[0]`, `${R2}f1_98[0]`]],
-    (k) => (k.qbi ? [{ code: "Z", amount: k.qbi.qbi }] : []));
+    (k) => (k.qbi ? [{ code: "Z", amount: STMT }] : []));
   add(`${R2}f1_66[0]`, "box21", (k) => amt(k.foreignTaxPaid));
   add(`${R2}c1_12[0]`, "box16.k3", () => OFF);
   add(`${P}RightCol[0].c1_13[0]`, "box22", () => OFF);
@@ -153,7 +155,7 @@ function k1_1120s(): FieldMap {
   codeRows(addC, "12", [pair(R1, 44), pair(R1, 46), pair(R1, 48)],
     (k) => nonzero([{ code: "A", amount: k.charitableCash }, { code: "H", amount: k.investmentInterest }]));
   codeRows(addC, "16", [pair(R2, 82), pair(R2, 84)], (k) => nonzero([{ code: "D", amount: k.distributions }]));
-  codeRows(addC, "17", [pair(R2, 90), pair(R2, 92), pair(R2, 94)], (k) => (k.qbi ? [{ code: "V", amount: k.qbi.qbi }] : []));
+  codeRows(addC, "17", [pair(R2, 90), pair(R2, 92), pair(R2, 94)], (k) => (k.qbi ? [{ code: "V", amount: STMT }] : []));
   add(`${R2}c1_03[0]`, "box14.k3", () => OFF);
   add(`${P}RightCol[0].c1_04[0]`, "box18", () => OFF);
   add(`${P}RightCol[0].c1_05[0]`, "box19", () => OFF);
@@ -195,7 +197,7 @@ function k1_1041(): FieldMap {
   const pair = (a: number) => [`${R2}f1_${a}[0]`, `${R2}f1_${a + 1}[0]`] as [string, string];
   const addC = (name: string, key: string, v: (k: ScheduleK1) => string, text = false) => add(name, key, (k) => v(k), text);
   codeRows(addC, "14", [pair(56), pair(58), pair(60)],
-    (k) => nonzero([{ code: "B", amount: k.foreignTaxPaid }, ...(k.qbi ? [{ code: "I", amount: k.qbi.qbi }] : [])]));
+    (k) => nonzero([{ code: "B", amount: k.foreignTaxPaid }, ...(k.qbi ? [{ code: "I", amount: STMT }] : [])]));
   add(`${P}PageHeader[0].c1_1[0]`, "finalK1", () => OFF);
   add(`${P}PageHeader[0].c1_1[1]`, "amendedK1", () => OFF);
   // Part I

@@ -161,3 +161,32 @@ test("K-1 draws: same seed, same K-1s; on by default, K1S=0 turns them off; 2025
     if (prev === undefined) delete process.env.K1S; else process.env.K1S = prev;
   }
 });
+
+test("K-1 statements match the K-1 and say what each line affects", async () => {
+  const { k1Statements } = await import("../../src/packet/k1-statements");
+  for (let seed = 1; seed <= 60; seed++) {
+    const t = loadProfile("rivera_mfj")(seed, 2025);
+    t.k1s = drawK1s(t, 1 + (seed % 6));
+    includedK1s(t).forEach((k, i) => {
+      const s = k1Statements(t, k, i);
+      const at = `seed ${seed} ${k.entityName}`;
+      const a = s.statements.find((x) => x.id === "A");
+      assert.equal(!!a, !!k.qbi, `${at}: § 199A statement iff the K-1 has QBI`);
+      if (a && k.qbi) {
+        const amt = (label: RegExp) => a.lines.find((l) => label.test(l.label))?.amount;
+        assert.equal(amt(/^Qualified business income/), k.qbi.qbi, at);
+        assert.equal(amt(/^W-2 wages/), k.qbi.w2Wages, at);
+        assert.equal(amt(/^Unadjusted basis/), k.qbi.ubia, at);
+      }
+      const c = s.statements.find((x) => x.id === "C");
+      if (c && k.capitalAccount) {
+        const v = (label: RegExp) => c.lines.find((l) => label.test(l.label))?.amount ?? 0;
+        near(v(/^Ending/), v(/^Beginning/) + v(/^Capital contributed/) + v(/^Current year/) + v(/^Withdrawals/), `${at} item L`);
+      }
+      const notes = s.statements.find((x) => x.id === "Footnotes")?.lines ?? [];
+      assert.ok(notes.length <= 3 && notes.every((n) => n.informational), at);
+      for (const st of s.statements) for (const l of st.lines) assert.ok(l.informational || !!l.flowsTo, `${at}: "${l.label}" has neither flowsTo nor informational`);
+      assert.deepEqual(k1Statements(t, k, i), s, `${at}: same seed, same statements`);
+    });
+  }
+});

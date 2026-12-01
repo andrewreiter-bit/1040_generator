@@ -9,6 +9,9 @@
  *                pages, and only those copies' fields are listed), errors (number injected by --errors)
  *   scan         fill --scan: packet.scan has the preset, dpi and each page's tilt and shift; each field's
  *                rect is where it lands on the scanned page (rectUnscanned is the original)
+ *   statements   on each K-1 document: its supplemental statements (§ 199A information, box detail, capital
+ *                account, footnotes), each with its packet page; every line has flowsTo (where it goes on
+ *                the return) or informational: true. statementPages counts the pages added.
  *   errors       fill --errors: each injected error with its type, document, line, expected and actual
  *                values, description and packet pages; a removed document has inPacket false and its
  *                amounts. Affected fields carry `error` and `expected`. `households[].return` stays correct.
@@ -159,6 +162,13 @@ export async function buildAnswerKey(args: {
       pages: { start, end: nextPage - 1 },
       fieldsFilled: fields.length,
       fields,
+      // Schedules K-1: the attached statements, each with its packet page and every line's effect.
+      ...(d.k1Statements?.statements.statements.length ? {
+        statementPages: d.k1Statements.pagesAdded,
+        statements: d.k1Statements.statements.statements.map((st, i) => ({
+          id: st.id, title: st.title, page: start + (d.k1Statements!.startPages[i] ?? 0), lines: st.lines,
+        })),
+      } : {}),
     });
   }
   return {

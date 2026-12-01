@@ -61,6 +61,8 @@ export interface BatchResult {
       docIndex: number;
       docCount: number;
       docLabel: string;
+      /** Schedules K-1: which K-1 on the return (index into includedK1s) this document shows. */
+      k1Index?: number;
     } & FillResult
   >;
   errors: Array<{ formId: string; submission: number; error: string }>;
@@ -231,6 +233,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 docIndex: doc.index,
                 docCount: doc.count,
                 docLabel: doc.label,
+                k1Index: doc.view.document?.k1Index,
                 ...result,
               });
             } catch (err) {

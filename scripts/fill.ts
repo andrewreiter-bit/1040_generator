@@ -29,6 +29,8 @@ import { appendManifest, manifestRow } from "../src/packet/manifest";
 import { parseCopies, pagesForCopies, keepPages } from "../src/packet/copies";
 import { parseErrors, injectErrors, flattenPdf, InjectedError } from "../src/packet/errors";
 import { parseScan, scanPdf, ScanInfo } from "../src/packet/scan";
+import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
+import { includedK1s } from "../src/tax/k1";
 
 /**
  * IRS assembly order priority:
@@ -66,6 +68,7 @@ program
   .option("--errors <n|types>",     "Inject labelled errors per return: a count, or types (math,transposition,source-mismatch,ssn-mismatch,missing-document,missing-schedule) (env ERRORS)", process.env.ERRORS || "0")
   .option("--error-seed <n>",      "Vary which errors are injected without changing the households (default 0)", process.env.ERROR_SEED || "0")
   .option("--scan <preset>",       "Make the merged packet look scanned: light, office or fax (image-only; needs python3 with pypdfium2, Pillow, numpy) (env SCAN)", process.env.SCAN || "off")
+  .option("--no-k1-statements",    "Don't append the supplemental statements (§ 199A, box detail, capital account, footnotes) to each K-1")
   .option("--copies <which>",      "Information-return copies to keep: 'all', or copy letters like 'B' or 'B,C' (env COPIES)", process.env.COPIES || "all")
   .parse(process.argv);
 
@@ -121,6 +124,24 @@ const opts = program.opts();
     warnings.forEach((w) => console.log(chalk.yellow(`  ! ${w}`)));
   }
 
+  // ── K-1 statements ─────────────────────────────────────────────────────────
+  // Each K-1 gets the supplemental pages a real one carries ("STMT", "*See attached statement").
+  let statementPages = 0;
+  if (opts.k1Statements !== false) {
+    for (const r of result.results) {
+      if (r.k1Index == null) continue;
+      const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
+      const k = h ? includedK1s(h)[r.k1Index] : undefined;
+      if (!h || !k) continue;
+      const s = k1Statements(h, k, r.k1Index);
+      const before = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount();
+      const startPages = await appendK1Statements(r.outputPath, s, taxYear);
+      const pagesAdded = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount() - before;
+      r.k1Statements = { statements: s, startPages, pagesAdded };
+      statementPages += pagesAdded;
+    }
+  }
+
   // ── Copies ─────────────────────────────────────────────────────────────────
   // W-2/1099/1098 PDFs carry every copy (A, 1, B, C, 2, D) plus instructions; keep only the requested ones.
   let trimmedPages = 0;
@@ -141,6 +162,7 @@ const opts = program.opts();
     console.log(chalk.magenta(`  ✓ ${injected.length} labelled error(s) injected:`));
     injected.forEach((e) => console.log(chalk.magenta(`    ${e.id} [${e.type}] ${e.description}`)));
   }
+  if (statementPages) console.log(chalk.green(`  ✓ K-1 statements: ${statementPages} page(s) attached`));
   if (copies) console.log(chalk.green(`  ✓ Copy ${copies.join(", ")} only: dropped ${trimmedPages.toLocaleString()} pages of other copies and instructions`));
   if (result.noDocuments.length > 0) {
     const ids = [...new Set(result.noDocuments.map((n) => n.formId))].join(", ");
