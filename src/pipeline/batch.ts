@@ -44,6 +44,8 @@ export interface BatchOptions {
   forceReanalyze?: boolean;
   /** Reuse one taxpayer across all forms while generating distinct payers per W-2/1099/K-1. */
   sameTaxpayer?: boolean;
+  /** false leaves filled PDFs editable (fill --errors flattens them after injecting). Default true. */
+  flatten?: boolean;
 }
 
 export interface BatchResult {
@@ -171,6 +173,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 payer,
                 forceReanalyze: forceReanalyze && index === 0,
                 runId: formCount > 1 ? index : undefined,
+                flatten: opts.flatten,
               });
               results.push({
                 submission: index,
@@ -217,6 +220,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 forceReanalyze: forceReanalyze && index === 0 && doc.index === 1,
                 runId: formCount > 1 ? index : undefined,
                 docSuffix: doc.count > 1 ? `doc${doc.index}` : undefined,
+                flatten: opts.flatten,
               });
               results.push({
                 submission: index,

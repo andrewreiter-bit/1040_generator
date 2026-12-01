@@ -43,7 +43,8 @@ export async function fillForm(
   taxpayer: FakeTaxpayer,
   runId?: string | number,
   docSuffix?: string,
-  payer?: FakePayer
+  payer?: FakePayer,
+  options: { flatten?: boolean } = {}
 ): Promise<FillResult> {
   const OUTPUT_DIR = outputDir();
   await fs.ensureDir(OUTPUT_DIR);
@@ -197,8 +198,8 @@ export async function fillForm(
     applyField(fieldDef, BLANK);
   }
 
-  // Flatten to lock in values
-  form.flatten();
+  // Flatten to lock in values (left editable when `fill --errors` still has to change some of them).
+  if (options.flatten !== false) form.flatten();
 
   const suffix      = (runId !== undefined ? `_${runId}` : "") + (docSuffix ? `_${docSuffix}` : "");
   const outFileName = `${template.formId}_seed${taxpayer.seed}${suffix}.pdf`;

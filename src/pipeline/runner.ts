@@ -14,6 +14,8 @@ export interface RunOptions {
   runId?: string | number;
   /** Set when the household has several documents of this form (e.g. "doc2"). */
   docSuffix?: string;
+  /** false leaves the PDF's fields editable (fill --errors flattens after injecting). Default true. */
+  flatten?: boolean;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface RunOptions {
  *   download (cached) → analyze → build/load template → fill → write output
  */
 export async function runForm(opts: RunOptions): Promise<FillResult> {
-  const { formId, taxpayer, payer, forceReanalyze, runId, docSuffix } = opts;
+  const { formId, taxpayer, payer, forceReanalyze, runId, docSuffix, flatten } = opts;
   const formEntry = getForm(formId);
 
   // 1. Download (uses cache if available)
@@ -39,5 +41,5 @@ export async function runForm(opts: RunOptions): Promise<FillResult> {
   const template = await loadTemplate(formId);
 
   // 4. Fill
-  return fillForm(template, taxpayer, runId, docSuffix, payer);
+  return fillForm(template, taxpayer, runId, docSuffix, payer, { flatten });
 }
