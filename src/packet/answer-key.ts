@@ -160,10 +160,14 @@ export async function buildAnswerKey(args: {
   };
 }
 
-/** Write `<packet>.json` beside the merged PDF; returns its path. */
-export async function writeAnswerKey(args: Parameters<typeof buildAnswerKey>[0]): Promise<string> {
-  const key = await buildAnswerKey(args);
-  const out = args.packetPath.replace(/\.pdf$/i, "") + ".json";
+/** Save an answer key as `<packet>.json` beside the merged PDF; returns its path. */
+export async function saveAnswerKey(packetPath: string, key: Record<string, unknown>): Promise<string> {
+  const out = packetPath.replace(/\.pdf$/i, "") + ".json";
   await fs.writeFile(out, JSON.stringify(key, null, 1));
   return out;
+}
+
+/** Build and write `<packet>.json` beside the merged PDF; returns its path. */
+export async function writeAnswerKey(args: Parameters<typeof buildAnswerKey>[0]): Promise<string> {
+  return saveAnswerKey(args.packetPath, await buildAnswerKey(args));
 }

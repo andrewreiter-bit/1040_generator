@@ -34,7 +34,7 @@ rm -rf output && mkdir -p output/review
 **3. Generate, check and collect each profile.** The number after the profile name is the *seed*. Seed 100 produces the same returns every time; use a different number to get different households.
 
 ```bash
-for p in original_random jordan_single rivera_mfj retired_single; do ./generate_returns.sh $p 100 && npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_return.{pdf,json} output/review/; done
+for p in original_random jordan_single rivera_mfj retired_single; do ./generate_returns.sh $p 100 && npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_20[0-9][0-9]_return.{pdf,json} output/review/; done
 ```
 
 Each profile should end with `✓ all gated checks passed`. That line means the validator re-checked the same returns (same seeds) and found the forms consistent with each other and with the household's data. If a profile prints `✗`, don't send its returns; see "If something fails" below.
@@ -45,7 +45,13 @@ Each profile should end with `✓ all gated checks passed`. That line means the 
 git checkout -- src/faker/factory.ts
 ```
 
-**5. Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`, each with its answer key (`rivera_mfj_2025_return.json`, see below). Send only these: the other files in `output/` are the individual forms they were built from.
+**5. Write the manifest for the set,** then send the folder:
+
+```bash
+npm run manifest -- output/review
+```
+
+**Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`, each with its answer key (`rivera_mfj_2025_return.json`, see below). Send only these: the other files in `output/` are the individual forms they were built from.
 
 ## What the reviewers will see
 
@@ -82,6 +88,22 @@ Notes:
 
 - **Comb-box fields.** SSNs, EINs and account numbers in comb boxes are stored without separators, but the PDF prints them one digit per box, so a plain text extract shows spaces between the digits.
 - **No answer key:** add `--no-answer-key` to a `fill` command.
+
+## Manifest (`manifest.csv`, `manifest.jsonl`)
+
+The manifest lists every packet in a folder, one row each, so a set can be filtered (for example "every 2025 packet with Schedule C") and regenerated later:
+
+- **Columns:**
+  - which packet: file, answer-key file, generation time, git commit, profile, tax year and seeds
+  - its flags: `taxConsistent` and `itemizedForced`
+  - its size: page count, file size and number of documents
+  - its forms, in packet order (`;`-separated)
+  - its key 1040 numbers: filing status, AGI, taxable income, total tax, and refund or amount owed (blank for page-tier packets)
+- **The `.jsonl` version** has the same rows plus a count for each form.
+- **Automatic.** Every `fill` run that merges a packet adds its row to `output/manifest.csv` and `output/manifest.jsonl`. Clearing `output/` (step 2) starts a new manifest.
+- **Rebuilding.** `npm run manifest -- <folder>` writes a fresh manifest from the answer keys in any folder. That's how step 5 makes one for just the review set.
+- **Blank profile.** The profile column is filled when the packet comes from `generate_returns.sh`, and blank when `fill` is run directly.
+- **Skipping it.** Add `--no-manifest` to a `fill` command.
 
 ## Returns with Schedule A (itemized)
 
