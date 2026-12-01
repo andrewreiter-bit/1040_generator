@@ -39,6 +39,7 @@ import { zipMatchesState } from "../src/faker/zip";
 import { includedK1s } from "../src/tax/k1";
 import { ScheduleK1 } from "../src/faker/taxpayer";
 import { form8582Copies, scheduleECopies } from "../src/fieldmaps/schedules-ae";
+import { consolidatedBrokers, consolidatedStatement } from "../src/packet/capital-statements";
 import { ADOPTION, AMT, assertFormYear, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, IRA_CONTRIBUTION_LIMIT, IRA_PHASEOUT_END, PTC_POVERTY_LINE, PTC_REPAYMENT_LIMIT, saversCreditRate } from "../src/config/tax-year";
 
 const COMMON_FORMS = [
@@ -1011,9 +1012,14 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
       const bad = Object.entries(LINE).filter(([box, l]) => !near(byBox[box] ?? 0, n0(sd(`${l}.h`)))).map(([box, l]) => `box ${box}: 8949 ${money(byBox[box] ?? 0)} vs ${l} ${sd(`${l}.h`) || "(blank)"}`);
       checks.push({ phase: 2, id: "8949-totals-equal-schD", ok: !bad.length, detail: bad.join("; ") || undefined });
     }
-    // One Form 1099-B per sale the broker reported; their proceeds tie to the return.
+    // One Form 1099-B per sale the broker reported (except trades on a consolidated statement, one per
+    // broker); the 1099-Bs' and the consolidated statements' proceeds together tie to the return.
     const bDocs = docs.f1099b ?? [];
-    const reported = cap.rows.filter((x) => x.sale.reporting !== "noForm1099B");
+    const reported = cap.rows.filter((x) => x.sale.reporting !== "noForm1099B" && !x.sale.consolidated);
+    const consolidatedProceeds = round2(consolidatedBrokers(t).reduce((a, b) => {
+      const summary = consolidatedStatement(t, b).sections.find((x) => x.id === "Summary")!;
+      return a + summary.lines.filter((l) => /proceeds \(box 1d\)$/.test(l.label)).reduce((s2, l) => s2 + (l.amount ?? 0), 0);
+    }, 0));
     if (getFieldMap("f1099b", t.taxYear)) {
       checks.push({ phase: 2, id: "1099b-one-per-reported-sale", ok: bDocs.length === reported.length, detail: `${bDocs.length} 1099-B(s), ${reported.length} reported sale(s)` });
       const box1d = round2(bDocs.reduce((a, run) => {
@@ -1022,7 +1028,7 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
         return a + n0(name ? run.result.fieldValues[name] : undefined);
       }, 0));
       const schDProceeds = round2(["line1a", "line1b", "line2", "line8a", "line8b", "line9"].reduce((a, x) => a + n0(sd(`${x}.d`)), 0));
-      tie(2, "1099b-proceeds-equal-schD", box1d, schDProceeds, "Σ 1099-B box 1d vs Schedule D (d), boxes A/B/D/E");
+      tie(2, "1099b-proceeds-equal-schD", round2(box1d + consolidatedProceeds), schDProceeds, "Σ 1099-B box 1d + consolidated statements' proceeds vs Schedule D (d), boxes A/B/D/E");
     }
   }
 

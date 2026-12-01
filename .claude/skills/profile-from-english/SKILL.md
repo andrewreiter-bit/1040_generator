@@ -55,6 +55,8 @@ The base profile is the random household (`original_random`). The percentages sh
 | self-employed, side business, freelancer, gig | `income: ["selfEmployment"]` (Schedule C) | 20% |
 | interest / dividends | `income: ["interest"]` / `["dividends"]` | 67% each |
 | stock sales, investor, capital gains | `income: ["capitalGains"]` (1099-B, 8949, Schedule D) | 25% |
+| active trader, lots of trades, brokerage statements | `add.trades: [lo, hi]` (on consolidated broker statements) | |
+| business with equipment, depreciation | `add.depreciation: true` (needs Schedule C: `income: ["selfEmployment"]`) | |
 | unemployment | `income: ["unemployment"]` | rare |
 | gambling winnings | `income: ["gambling"]` (W-2G) | 5% |
 | partnership, S corporation or trust income, K-1s | `add.k1s: [lo, hi]` for up to about 8. For 10 or more, use `base: "k1_investor"` (10–25 K-1s) instead. The draws mix entity types: about 60% partnerships, 30% S corporations (an owner who works in one also gets its W-2) and 10% trusts. You can't ask for one type only; say so when the person names one. | |

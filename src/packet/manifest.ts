@@ -70,7 +70,7 @@ export function manifestRow(key: any, answerKeyFile: string | null, packetPath?:
     copies: key.flags?.copies ?? "all",
     scan: key.flags?.scan ?? "",
     k1Count: docs.filter((d) => /sk1$/.test(d.formId)).length,
-    k1StatementPages: (key.documents ?? []).reduce((a: number, d: { statementPages?: number }) => a + (d.statementPages ?? 0), 0),
+    k1StatementPages: (key.documents ?? []).filter((d: { formId: string }) => /sk1$/.test(d.formId)).reduce((a: number, d: { statementPages?: number }) => a + (d.statementPages ?? 0), 0),
     worksheetPages: (key.documents ?? []).reduce((a: number, d: { worksheetPages?: number }) => a + (d.worksheetPages ?? 0), 0) + (key.returnSummary?.pages ?? 0),
     errors: (key.errors ?? []).map((e: { type: string }) => e.type).join(";"),
     pageCount: key.packet.pageCount,

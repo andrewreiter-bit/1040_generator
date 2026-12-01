@@ -28,6 +28,9 @@ export interface FillResult {
   fieldValues: Record<string, string>;
   /** Schedules K-1: the supplemental statements appended after the form (set by `fill`). */
   k1Statements?: { statements: import("../packet/k1-statements").K1Statements; startPages: number[]; pagesAdded: number };
+  /** A statement-only document (no IRS form), e.g. a broker's consolidated statement: its title and pages. */
+  title?: string;
+  generatedStatements?: { statements: import("../packet/statement-pages").Statement[]; startPages: number[]; pagesAdded: number };
   /** Computation worksheets appended after the form (`fill --worksheets`). */
   worksheets?: { statements: import("../packet/statement-pages").Statement[]; startPages: number[]; pagesAdded: number };
   /** Form 1040 only: the return summary inserted in front of it (`fill --worksheets`). */

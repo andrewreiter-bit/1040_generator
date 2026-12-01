@@ -160,7 +160,7 @@ export async function buildAnswerKey(args: {
       });
     docsOut.push({
       formId: d.formId,
-      title: template?.displayName,
+      title: template?.displayName ?? d.title,
       household: sameTaxpayer ? 0 : d.submission,
       document: d.docLabel,
       copy: sameTaxpayer ? d.docIndex : undefined,
@@ -171,10 +171,15 @@ export async function buildAnswerKey(args: {
       // from (`from`) and where its result goes (`flowsTo`).
       ...(d.worksheets?.statements.length ? {
         worksheetPages: d.worksheets.pagesAdded,
-        worksheets: d.worksheets.statements.map((st, i) => ({ id: st.id, title: st.title, page: start + lead + (d.worksheets!.startPages[i] ?? 0), lines: st.lines })),
+        worksheets: d.worksheets.statements.map((st, i) => ({ id: st.id, title: st.title, page: start + lead + (d.worksheets!.startPages[i] ?? 0), lines: st.lines, ...(st.table ? { table: st.table } : {}) })),
       } : {}),
       fieldsFilled: fields.length,
       fields,
+      // A statement-only document (a broker's consolidated statement): its sections and tables.
+      ...(d.generatedStatements ? {
+        statementPages: d.generatedStatements.pagesAdded,
+        statements: d.generatedStatements.statements.map((st, i) => ({ id: st.id, title: st.title, page: start + (d.generatedStatements!.startPages[i] ?? 0), lines: st.lines, ...(st.table ? { table: st.table } : {}) })),
+      } : {}),
       // Schedules K-1: the attached statements, each with its packet page and every line's effect.
       ...(d.k1Statements?.statements.statements.length ? {
         statementPages: d.k1Statements.pagesAdded,

@@ -18,9 +18,9 @@ import { BLANK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 const source = (t: FakeTaxpayer) => t.document?.source ?? t;
 const moneyOrBlank = (n: number | undefined) => (n == null || n === 0 ? BLANK : money(n));
 
-/** Sales that come with a Form 1099-B, in Form 8949 row order. */
+/** Sales that come with their own Form 1099-B, in Form 8949 row order (not those on a consolidated statement). */
 export const reportedSales = (t: FakeTaxpayer): Form8949Row[] =>
-  computeReturn(t).capital.rows.filter((r) => r.sale.reporting !== "noForm1099B");
+  computeReturn(t).capital.rows.filter((r) => r.sale.reporting !== "noForm1099B" && !r.sale.consolidated);
 
 type Value = (row: Form8949Row, t: FakeTaxpayer) => string;
 

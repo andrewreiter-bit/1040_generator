@@ -96,9 +96,40 @@ export interface Form8949Part { box: Form8949Box; rows: Form8949Row[] }
 export interface Form8949Copy { short?: Form8949Part; long?: Form8949Part }
 
 /** Rows that need Form 8949, grouped into copies (one box per part, 11 rows per part). */
-export function form8949Copies(t: FakeTaxpayer): Form8949Copy[] {
+/** Rows in one box above which Form 8949 is filed in summary form (with statements on). */
+export const SUMMARY_8949_ROWS = 3;
+
+/**
+ * Form 8949 in summary form (Exception 2 in the instructions): with statements on (`fill --worksheets`,
+ * WORKSHEETS=1) and more than SUMMARY_8949_ROWS rows in any one box, each box shows one "See attached
+ * statement" row with the box's totals and its adjustment codes, and the transactions go on an attached
+ * statement. (Each Form 8949 part holds one box, so it's the rows per box that matter.)
+ */
+export function form8949Summary(t: FakeTaxpayer): boolean {
+  if (process.env.WORKSHEETS !== "1") return false;
   const rows = computeReturn(t).capital.rows.filter((r) => !r.directToScheduleD);
+  return (["A", "B", "C", "D", "E", "F"] as const).some((b) => rows.filter((r) => r.box === b).length > SUMMARY_8949_ROWS);
+}
+
+/** One summary row for a box: totals of its rows, codes combined, "VARIOUS" dates. */
+export function summaryRow(rows: Form8949Row[]): Form8949Row {
+  const sum = (pick: (r: Form8949Row) => number) => Math.round(rows.reduce((a, r) => a + pick(r), 0) * 100) / 100;
+  const codes = [...new Set(rows.flatMap((r) => r.codes.split("")))].filter(Boolean).sort().join("");
+  const first = rows[0];
+  return {
+    ...first,
+    sale: { ...first.sale, description: "See attached statement", dateAcquired: "VARIOUS", dateSold: "VARIOUS" },
+    proceeds: sum((r) => r.proceeds), basis: sum((r) => r.basis), adjustment: sum((r) => r.adjustment), gain: sum((r) => r.gain),
+    marketDiscount: sum((r) => r.marketDiscount), codes,
+  };
+}
+
+export function form8949Copies(t: FakeTaxpayer): Form8949Copy[] {
+  const all = computeReturn(t).capital.rows.filter((r) => !r.directToScheduleD);
+  const summary = form8949Summary(t);
   const per = form8949Rows(t.taxYear);
+  const boxesOf = (bs: Form8949Box[]) => bs.filter((b) => all.some((r) => r.box === b));
+  const rows = summary ? [...boxesOf(["A", "B", "C", "D", "E", "F"])].map((b) => summaryRow(all.filter((r) => r.box === b))) : all;
   const parts = (boxes: Form8949Box[]): Form8949Part[] => boxes.flatMap((box) => {
     const rs = rows.filter((r) => r.box === box);
     const out: Form8949Part[] = [];

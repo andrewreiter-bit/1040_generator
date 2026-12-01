@@ -115,6 +115,13 @@ test("fill:k1: an investor packet with cover letters keeps every answer-key page
   }
   const copies = (id: string) => key.documents.filter((d: { formId: string }) => d.formId === id).length;
   assert.ok(copies("f1040se") >= 3, `${copies("f1040se")} Schedule E copies`);
+  // Trades come on consolidated broker statements, not a 1099-B each.
+  const statements = key.documents.filter((d: { formId: string }) => d.formId === "f1099bc");
+  assert.ok(statements.length >= 1 && copies("f1099b") === 0, `${statements.length} consolidated statements, ${copies("f1099b")} 1099-Bs`);
+  for (const d of statements) {
+    assert.equal(d.statements[0].page, d.pages.start, `${d.document}: summary first`);
+    for (const st of d.statements) assert.ok(st.page >= d.pages.start && st.page <= d.pages.end, `${d.document} ${st.id}`);
+  }
   // k1_investor is a large preset: worksheets behind Form 1040 / Schedule 8812 and the summary in front.
   const f1040 = key.documents.find((d: { formId: string }) => d.formId === "f1040");
   assert.equal(key.returnSummary?.page, f1040.pages.start, "the return summary opens Form 1040");
