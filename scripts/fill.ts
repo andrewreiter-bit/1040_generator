@@ -31,6 +31,8 @@ import { parseErrors, injectErrors, flattenPdf, InjectedError } from "../src/pac
 import { parseScan, scanPdf, ScanInfo } from "../src/packet/scan";
 import { appendK1Statements, k1Statements, prependK1Letter } from "../src/packet/k1-statements";
 import { includedK1s } from "../src/tax/k1";
+import { addStatementPages } from "../src/packet/statement-pages";
+import { returnSummary, worksheetHeader, worksheetsFor } from "../src/packet/worksheets";
 
 /**
  * IRS assembly order priority:
@@ -69,6 +71,7 @@ program
   .option("--error-seed <n>",      "Vary which errors are injected without changing the households (default 0)", process.env.ERROR_SEED || "0")
   .option("--scan <preset>",       "Make the merged packet look scanned: light, office or fax (image-only; needs python3 with pypdfium2, Pillow, numpy) (env SCAN)", process.env.SCAN || "off")
   .option("--no-k1-statements",    "Don't append the supplemental statements (§ 199A, box detail, capital account, footnotes) to each K-1")
+  .option("--worksheets",          "Print the computation worksheets behind the forms they support and a return summary in front of Form 1040 (on for the k1_investor profile; env WORKSHEETS=1, WORKSHEETS=0 turns them off)")
   .option("--k1-letters",          "Put the entity's cover letter in front of each K-1")
   .option("--copies <which>",      "Information-return copies to keep: 'all', or copy letters like 'B' or 'B,C' (env COPIES)", process.env.COPIES || "all")
   .parse(process.argv);
@@ -144,6 +147,33 @@ const opts = program.opts();
     }
   }
 
+  // ── Worksheets and the return summary (tax-consistent returns only) ────────
+  // Large presets get them by default (the k1_investor profile); others with --worksheets.
+  const worksheetsOn = !result.sameTaxpayer && process.env.WORKSHEETS !== "0"
+    && (opts.worksheets || process.env.WORKSHEETS === "1" || profile === "k1_investor");
+  let worksheetPages = 0;
+  if (worksheetsOn) {
+    for (const r of result.results) {
+      if (!["f1040", "f1040s1", "f1040s8"].includes(r.formId) || r.docIndex !== 1) continue;
+      const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
+      if (!h) continue;
+      const ws = worksheetsFor(r.formId, h);
+      if (ws.length) {
+        const added = await addStatementPages(r.outputPath, worksheetHeader(h, `Form 1040 ${taxYear} — Worksheets`), ws);
+        r.worksheets = { statements: ws, ...added };
+        worksheetPages += added.pagesAdded;
+      }
+      if (r.formId === "f1040") {
+        // Inserted in front, after the worksheets were appended (their page numbers shift by leadingPages).
+        const summary = returnSummary(h);
+        const added = await addStatementPages(r.outputPath, worksheetHeader(h, `${taxYear} Federal Return Summary`), summary, "prepend");
+        r.returnSummary = { statements: summary, pagesAdded: added.pagesAdded };
+        r.leadingPages = (r.leadingPages ?? 0) + added.pagesAdded;
+        worksheetPages += added.pagesAdded;
+      }
+    }
+  }
+
   // ── Copies ─────────────────────────────────────────────────────────────────
   // W-2/1099/1098 PDFs carry every copy (A, 1, B, C, 2, D) plus instructions; keep only the requested ones.
   let trimmedPages = 0;
@@ -164,6 +194,7 @@ const opts = program.opts();
     console.log(chalk.magenta(`  ✓ ${injected.length} labelled error(s) injected:`));
     injected.forEach((e) => console.log(chalk.magenta(`    ${e.id} [${e.type}] ${e.description}`)));
   }
+  if (worksheetPages) console.log(chalk.green(`  ✓ Worksheets and return summary: ${worksheetPages} page(s)`));
   if (statementPages) console.log(chalk.green(`  ✓ K-1 statements: ${statementPages} page(s) attached`));
   if (copies) console.log(chalk.green(`  ✓ Copy ${copies.join(", ")} only: dropped ${trimmedPages.toLocaleString()} pages of other copies and instructions`));
   if (result.noDocuments.length > 0) {

@@ -215,6 +215,12 @@ export interface ReturnLines {
   form8995?: Form8995Lines;
   /** Above the § 199A threshold: Form 8995-A (with Schedules A / C as needed). */
   form8995A?: Form8995ALines;
+  /** Computation worksheets the return used (printed by `fill --worksheets`). */
+  worksheets: {
+    qdcg?: QdcgWorksheetLines;
+    studentLoan?: StudentLoanWorksheetLines;
+    creditLimitA?: CreditLimitWorksheetALines;
+  };
   /** Schedule 8812 Part I (lines 4–14). */
   schedule8812: {
     ctcChildren: number; otherDependents: number; maxCredit: number; threshold: number;
@@ -227,8 +233,23 @@ export interface ReturnLines {
 }
 
 
+/** Qualified Dividends and Capital Gain Tax Worksheet (Form 1040 line 16), lines 1–25. */
+export interface QdcgWorksheetLines {
+  line1: number; line2: number; line3: number; line4: number; line5: number; line6: number; line7: number; line8: number;
+  line9: number; line10: number; line11: number; line12: number; line13: number; line14: number; line15: number; line16: number;
+  line17: number; line18: number; line19: number; line20: number; line21: number; line22: number; line23: number; line24: number; line25: number;
+}
+
+/** Student Loan Interest Deduction Worksheet (Schedule 1 line 21), lines 1–9. */
+export interface StudentLoanWorksheetLines {
+  line1: number; line2: number; line3: number; line4: number; line5: number; line6: number; line7: number; line8: number; line9: number;
+}
+
+/** Credit Limit Worksheet A (Schedule 8812 line 13): line 18 less the Schedule 3 credits taken before it. */
+export interface CreditLimitWorksheetALines { line1: number; line2: number; line3: number }
+
 /** Qualified Dividends and Capital Gain Tax Worksheet (Form 1040 line 16), 2023–2025 layout. */
-function qdcgTax(taxable: number, qualDiv: number, netCapGain: number, t: FakeTaxpayer, R: Rounder): number {
+function qdcgWorksheet(taxable: number, qualDiv: number, netCapGain: number, t: FakeTaxpayer, R: Rounder): QdcgWorksheetLines {
   const { zeroMax, fifteenMax } = capitalGainsThresholds(t.taxYear, t.filingStatus);
   const l1 = taxable;
   const l4 = qualDiv + Math.max(0, netCapGain);
@@ -248,7 +269,11 @@ function qdcgTax(taxable: number, qualDiv: number, netCapGain: number, t: FakeTa
   const l22 = R(taxOnIncome(l5, t.taxYear, t.filingStatus));
   const l23 = R(l18 + l21 + l22);
   const l24 = R(taxOnIncome(l1, t.taxYear, t.filingStatus));
-  return Math.min(l23, l24);
+  return {
+    line1: l1, line2: qualDiv, line3: Math.max(0, netCapGain), line4: l4, line5: l5, line6: zeroMax, line7: l7, line8: l8, line9: l9,
+    line10: l10, line11: l9, line12: l12, line13: fifteenMax, line14: l14, line15: l15, line16: l16, line17: l17, line18: l18,
+    line19: R(l9 + l17), line20: l20, line21: l21, line22: l22, line23: l23, line24: l24, line25: Math.min(l23, l24),
+  };
 }
 
 const memo = new WeakMap<FakeTaxpayer, ReturnLines>();
@@ -423,6 +448,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
 
   // Student Loan Interest Deduction Worksheet (not allowed on MFS).
   let studentLoanInterest = 0;
+  let studentLoanWs: StudentLoanWorksheetLines | undefined;
   if ((t.studentLoanInterestPaid ?? 0) > 0 && t.filingStatus !== "MFS") {
     const w1 = Math.min(t.studentLoanInterestPaid!, STUDENT_LOAN_INTEREST.max);
     const w4 = round2(totalIncome - (otherAdjustments + iraDeductionAmount));
@@ -430,6 +456,12 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
     const range = joint ? STUDENT_LOAN_INTEREST.phaseoutRange.joint : STUDENT_LOAN_INTEREST.phaseoutRange.other;
     const w6 = Math.min(1, Math.round((Math.max(0, w4 - start) / range) * 1000) / 1000);
     studentLoanInterest = round2(w1 - round2(w1 * w6));
+    // Worksheet lines: 2 = 1040 line 9, 3 = the other adjustments, 4 = MAGI, 6 = over the start,
+    // 7 = line 6 ÷ the phase-out range (3 places, at most 1), 8 = line 1 × line 7, 9 = the deduction.
+    studentLoanWs = {
+      line1: w1, line2: totalIncome, line3: round2(otherAdjustments + iraDeductionAmount), line4: w4, line5: start,
+      line6: Math.max(0, round2(w4 - start)), line7: w6, line8: round2(w1 * w6), line9: studentLoanInterest,
+    };
   }
   const adjustments = sum([educatorExpenses, hsaDeduction, seTaxDeduction, healthInsurance, earlyWithdrawalPenalty, iraDeductionAmount, studentLoanInterest]);
   const schedule1: Schedule1Lines = {
@@ -586,9 +618,8 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   // ── Tax ───────────────────────────────────────────────────────────────────
   // Form 8995/8995-A net capital gain isn't reduced by Form 4952 line 4g: Reg. 1.199A-1(b)(3) takes
   // § 1222(11) net capital gain plus qualified dividends; § 1(h)(2)'s reduction is for § 1(h) only.
-  const tax = prefDividends > 0 || prefGain > 0
-    ? qdcgTax(taxableIncome, prefDividends, prefGain, t, R)
-    : R(taxOnIncome(taxableIncome, t.taxYear, t.filingStatus));
+  const qdcg = prefDividends > 0 || prefGain > 0 ? qdcgWorksheet(taxableIncome, prefDividends, prefGain, t, R) : undefined;
+  const tax = qdcg ? qdcg.line25 : R(taxOnIncome(taxableIncome, t.taxYear, t.filingStatus));
   // Schedule 2 Part I: the excess advance PTC repayment (Form 8962 line 29); AMT isn't modelled.
   const f8962 = form8962(t, agi, socialSecurity, R);
   if (f8962) unsupported.push(...f8962.unsupported);
@@ -754,6 +785,11 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
     scheduleC: scheduleCs, scheduleSE: scheduleSEs, businessDeductions: bizDed,
     schedule1, schedule2, schedule3, form8959: f8959, form8960: f8960, form8995: qbi, form8995A: f8995a,
     schedule8812, eic,
+    worksheets: {
+      qdcg, studentLoan: studentLoanWs,
+      // Line 2: Schedule 3 lines 1–4, 6d (the credits the model takes before the child tax credit).
+      creditLimitA: maxCredit > 0 ? { line1: taxBeforeCredits, line2: round2(foreignTaxCredit + dependentCareCredit + educationCredit + saversCredit + elderlyCredit), line3: ctcTaxLimit } : undefined,
+    },
     unsupported,
   };
   memo.set(t, result);

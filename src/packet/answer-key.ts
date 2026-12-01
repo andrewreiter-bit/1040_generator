@@ -12,6 +12,10 @@
  *   statements   on each K-1 document: its supplemental statements (§ 199A information, box detail, capital
  *                account, footnotes), each with its packet page; every line has flowsTo (where it goes on
  *                the return) or informational: true. statementPages counts the pages added.
+ *   worksheets   fill --worksheets: on Form 1040, Schedule 1 and Schedule 8812, the computation worksheets
+ *                behind them (Qualified Dividends and Capital Gain Tax, Social Security Benefits, Student
+ *                Loan Interest, Credit Limit Worksheet A), each with its packet page; returnSummary (top
+ *                level) is the summary page in front of Form 1040.
  *   errors       fill --errors: each injected error with its type, document, line, expected and actual
  *                values, description and packet pages; a removed document has inPacket false and its
  *                amounts. Affected fields carry `error` and `expected`. `households[].return` stays correct.
@@ -161,7 +165,14 @@ export async function buildAnswerKey(args: {
       document: d.docLabel,
       copy: sameTaxpayer ? d.docIndex : undefined,
       pages: { start, end: nextPage - 1 },
-      ...(lead ? { coverLetterPage: start } : {}),
+      ...(lead && !d.returnSummary ? { coverLetterPage: start } : {}),
+      ...(d.returnSummary ? { returnSummaryPage: start } : {}),
+      // Computation worksheets behind the form: each with its packet page; every line says where it comes
+      // from (`from`) and where its result goes (`flowsTo`).
+      ...(d.worksheets?.statements.length ? {
+        worksheetPages: d.worksheets.pagesAdded,
+        worksheets: d.worksheets.statements.map((st, i) => ({ id: st.id, title: st.title, page: start + lead + (d.worksheets!.startPages[i] ?? 0), lines: st.lines })),
+      } : {}),
       fieldsFilled: fields.length,
       fields,
       // Schedules K-1: the attached statements, each with its packet page and every line's effect.
@@ -194,6 +205,12 @@ export async function buildAnswerKey(args: {
       const s = r ? { ...summary(r), filingStatus: h.taxpayer.filingStatus } : undefined;
       return { household: sameTaxpayer ? 0 : h.submission, seed: h.seed, taxpayer: h.taxpayer, summary: s, return: r };
     }),
+    // fill --worksheets: the federal return summary in front of Form 1040.
+    ...(() => {
+      const f = docsOut.find((x) => x.returnSummaryPage !== undefined);
+      const src = documents.find((x) => x.returnSummary);
+      return f && src ? { returnSummary: { page: f.returnSummaryPage, pages: src.returnSummary!.pagesAdded, sections: src.returnSummary!.statements } } : {};
+    })(),
     errors: (errors ?? []).map((e) => ({
       id: e.id, type: e.type, household: e.household, formId: e.formId, document: e.document,
       line: e.line ?? e.key, expected: e.expected, actual: e.actual, description: e.description,

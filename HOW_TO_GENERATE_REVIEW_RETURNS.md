@@ -84,6 +84,7 @@ Every merged packet gets a JSON answer key with the same name beside it, so test
     - `page`: the page in the merged PDF
     - `rect`: `[x0, y0, x1, y1]` in PDF points, origin bottom-left; `pageSizes` gives each page's size in the same units
   - for a K-1, its `statements`: each with its packet `page`, and every line's amount or text, plus where it goes on the return (`flowsTo`) or `informational: true`
+  - with worksheets (see below), the `worksheets` behind Form 1040, Schedule 1 and Schedule 8812, with the same line detail plus `from` (where a value is taken from); and at the top level, `returnSummary` (its page and sections)
 
 Notes:
 
@@ -96,7 +97,7 @@ The manifest lists every packet in a folder, one row each, so a set can be filte
 
 - **Columns:**
   - which packet: file, answer-key file, generation time, git commit, profile, tax year and seeds
-  - its flags: `taxConsistent` and `itemizedForced`, and `copies`, `errors` and `scan` (`errors` lists the injected error types, `scan` the scan preset), and `k1Count` and `k1StatementPages` (the last two columns)
+  - its flags: `taxConsistent` and `itemizedForced`, and `copies`, `errors` and `scan` (`errors` lists the injected error types, `scan` the scan preset), `k1Count` and `k1StatementPages`, and `worksheetPages` (the last column)
   - its size: page count, file size and number of documents
   - its forms, in packet order (`;`-separated)
   - its key 1040 numbers: filing status, AGI, taxable income, total tax, and refund or amount owed (blank for page-tier packets)
@@ -192,6 +193,20 @@ Notes:
 - **Same seed, same scan.** The tilt and noise come from the packet's seed, so a run can be repeated exactly.
 - **Needs Python.** It needs python3 with pypdfium2, Pillow and numpy, which this machine has. Set `PYTHON` to use another interpreter.
 - **Combining.** It works with `COPIES=B`, `ERRORS=2` and `FORCE_ITEMIZE=1`, and with any `fill` command that merges, for example `npm run fill:100pg -- --scan fax`. Scanning takes about 20 seconds for a 65-page packet.
+
+## Worksheets and the return summary
+
+Tax software prints its computation worksheets with the return, and a summary page in front. Add `WORKSHEETS=1` in front of the commands, or `--worksheets` to a `fill` command, to include them. The `k1_investor` profile and `npm run fill:k1` include them by default.
+
+| Page | Where | Ties to |
+|---|---|---|
+| Federal return summary: filing information, income, deductions, tax and payments, the result, the effective rate | in front of Form 1040 | the Form 1040 lines it lists |
+| Qualified Dividends and Capital Gain Tax Worksheet (lines 1–25) | behind Form 1040, when it's used | line 25 = Form 1040 line 16 |
+| Social Security Benefits Worksheet (lines 1–18) | behind Form 1040, with benefits | line 1 = line 6a, line 18 = line 6b |
+| Student Loan Interest Deduction Worksheet (lines 1–9) | behind Schedule 1 | line 9 = Schedule 1 line 21 (no profile draws student loans yet) |
+| Credit Limit Worksheet A (lines 1–3) | behind Schedule 8812 | line 3 = Schedule 8812 line 13 |
+
+Every amount comes from the same calculation as the forms, so each worksheet ties out. In the answer key, each worksheet line has its line number, amount, where it comes from on the return (`from`), and, for the result line, where it goes (`flowsTo`). The page-tier presets (`fill:Npg`) never get worksheets, because their forms aren't tax-consistent. `WORKSHEETS=0` turns them off, including for `k1_investor`.
 
 ## Options
 
