@@ -285,6 +285,7 @@ All flags work the same way on `npm run dev` and `npm run fill`.
 | `--merge-name <name>` | timestamped | Output filename for the merged PDF |
 | `--errors <n\|types>` | `0` (or `$ERRORS`) | Inject labelled errors into each return: a count of different random types, or a list of types (`math`, `transposition`, `source-mismatch`, `ssn-mismatch`, `missing-document`, `missing-schedule`). Each one is listed in the packet's answer key. Not with `--same-taxpayer` |
 | `--error-seed <n>` | `0` | Pick different errors for the same households |
+| `--scan <preset>` | `off` (or `$SCAN`) | Make the merged packet look scanned: `light` (200 dpi colour), `office` (150 dpi grayscale, tilted, soft) or `fax` (200 dpi black-and-white, more tilt, speckles). The result is image-only, with no text layer. Needs python3 with pypdfium2, Pillow and numpy (`PYTHON` picks the interpreter) |
 | `--copies <which>` | `all` (or `$COPIES`) | Information-return copies to keep. `B` keeps only Copy B of each W-2, W-2G, 1099, 1098, 3921 and 5498 (the copy the taxpayer files with the return), dropping Copies A, 1, C, 2 and D and the instruction pages. Takes a list such as `B,C`. Forms without copies are always kept whole |
 | `--download-only` | off | Download PDFs only; skip analyze and fill |
 | `--analyze-only` | off | Download and build templates; skip fill |
