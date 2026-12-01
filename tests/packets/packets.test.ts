@@ -77,6 +77,28 @@ test("--scan fax makes an image-only packet with moved rectangles", { skip: skip
   assert.ok(f.rectUnscanned && f.rect.join() !== f.rectUnscanned.join());
 });
 
+test("K-1s carry their statements, and the answer key places them", { skip }, async () => {
+  // The first random-profile household with K-1s (found here, so a change in the draws can't break it).
+  const { loadProfile } = await import("../../src/faker/profiles");
+  const create = loadProfile(undefined);
+  let seed = 1;
+  while (!create(seed, 2025).k1s?.length) seed++;
+  execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(ROOT, "scripts", "fill.ts"),
+    "--forms", COMMON, "-y", "2025", "--seed", String(seed), "--merge", "--clean", "--merge-name", "k1.pdf"], {
+    cwd: ROOT, env: { ...process.env, OUTPUT_DIR: out, FORMS_DIR: "", TEMPLATES_DIR: "", COPIES: "", ERRORS: "", SCAN: "", K1S: "" }, stdio: "pipe",
+  });
+  const key = JSON.parse(fs.readFileSync(path.join(out, "k1.json"), "utf8"));
+  const k1Docs = key.documents.filter((d: { formId: string }) => /sk1$/.test(d.formId));
+  assert.ok(k1Docs.length > 0, `seed ${seed}: no K-1 documents`);
+  for (const d of k1Docs) {
+    for (const st of d.statements ?? []) assert.ok(st.page >= d.pages.start && st.page <= d.pages.end, `${d.formId} statement ${st.id} page ${st.page}`);
+    // A K-1 with a § 199A statement points to it from the box ("STMT").
+    if (d.statements?.some((x: { id: string }) => x.id === "A")) assert.ok(d.fields.some((f: { value: string }) => f.value === "STMT"), `${d.formId}: § 199A box should read STMT`);
+  }
+  const row = fs.readFileSync(path.join(out, "manifest.csv"), "utf8").trim().split("\n").pop()!.split(",");
+  assert.equal(Number(row[row.length - 2]), k1Docs.length, "manifest k1Count");
+});
+
 test("the validator passes for jordan_single 2025", { skip }, () => {
   execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(ROOT, "scripts", "validate.ts"),
     "--profiles", "jordan_single", "--years", "2025", "--base-seed", "100", "--gate", "3"], { cwd: ROOT, stdio: "pipe" });

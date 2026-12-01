@@ -290,6 +290,7 @@ All flags work the same way on `npm run dev` and `npm run fill`.
 | `--errors <n\|types>` | `0` (or `$ERRORS`) | Inject labelled errors into each return: a count of different random types, or a list of types (`math`, `transposition`, `source-mismatch`, `ssn-mismatch`, `missing-document`, `missing-schedule`). Each one is listed in the packet's answer key. Not with `--same-taxpayer` |
 | `--error-seed <n>` | `0` | Pick different errors for the same households |
 | `--scan <preset>` | `off` (or `$SCAN`) | Make the merged packet look scanned: `light` (200 dpi colour), `office` (150 dpi grayscale, tilted, soft) or `fax` (200 dpi black-and-white, more tilt, speckles). The result is image-only, with no text layer. Needs python3 with pypdfium2, Pillow and numpy (`PYTHON` picks the interpreter) |
+| `--no-k1-statements` | off | Don't append the supplemental statements (§ 199A information, box detail, capital account, footnotes) to each K-1 |
 | `--copies <which>` | `all` (or `$COPIES`) | Information-return copies to keep. `B` keeps only Copy B of each W-2, W-2G, 1099, 1098, 3921 and 5498 (the copy the taxpayer files with the return), dropping Copies A, 1, C, 2 and D and the instruction pages. Takes a list such as `B,C`. Forms without copies are always kept whole |
 | `--download-only` | off | Download PDFs only; skip analyze and fill |
 | `--analyze-only` | off | Download and build templates; skip fill |
@@ -709,7 +710,14 @@ No Form 8582 when the exception applies (line-1 activities only, loss ≤ $25,00
   - They use the household's own seeded stream. Only the random profile gets them: about 10% of households with wages over $150,000 get 1–3 K-1s.
   - The persona profiles and 2023/2024 returns get none, and `K1S=0` turns them off.
   - Losses stay inside basis, and foreign taxes stay within the election (none for S corporations, whose K-1 has no foreign-tax box since 2021).
-- **Not modelled yet:** basis- or at-risk-suspended losses, debt basis, § 1231, sales of an interest, Form 1116, the supplemental statements real K-1s carry, and more than five passive activities on a Form 8582 worksheet.
+- **Supplemental statements** (`src/packet/k1-statements.ts`). Each K-1 gets the pages a real one carries, appended after the form:
+  - **Statement A: § 199A information.** QBI, W-2 wages, UBIA and SSTB. The K-1 box (20 Z, 17 V or 14 I) reads "STMT", so these amounts are only on the statement.
+  - **Statement B: box detail.** Cash gifts, investment interest, distributions and foreign taxes.
+  - **Statement C: capital account and liabilities** (partnerships).
+  - **Footnotes:** 0–3 per K-1, drawn from the household seed. They cover the K-3 domestic filing exception, passive grouping, participation, state apportionment, § 704(c) and at-risk notes, and are all information only.
+  - **In the answer key,** each statement has its packet page, and every line says where it goes on the return (`flowsTo`) or that it's `informational`.
+  - `--no-k1-statements` leaves them out.
+- **Not modelled yet:** basis- or at-risk-suspended losses, debt basis, § 1231, sales of an interest, Form 1116, and more than five passive activities on a Form 8582 worksheet.
 
 **Tax year 2026 (engine only).** `computeReturn` and every profile support 2026; the PDFs don't yet. IRS hasn't published the final 2026 Form 1040 or its schedules (irs.gov still serves 2025), so `fill`, `fill:common` and `npm run validate` refuse 2026 with a clear error (`FORM_TAX_YEARS`, `assertFormYear` in `src/config/tax-year.ts`) rather than filling 2025 layouts. The forms get mapped once the finals post. The 2026 draft instructions already show new layouts: a new Schedule 3-A for the refundable credits, line 12f for the charitable deduction, lines 13a/13b swapped, Form 1040 lines 24a and 32a, a reorganized Schedule 2, Schedule C line 16b for vehicle loan interest, and Form 8995 lines 16–17 for the minimum deduction.
 - *Amounts* (sources in the `tax-year.ts` header): Rev. Proc. 2025-32 § 4 (brackets, standard deduction $16,100 / $32,200 / $24,150, capital gains breakpoints, CTC $2,200 / $1,700 refundable, EIC, AMT exemptions, educator $350, QBI threshold, student loan phase-out); Rev. Proc. 2025-19 (HSA $4,400 / $8,750); Notice 2025-67 (IRA $7,500 + $1,100 catch-up, IRA phase-outs, Saver's credit, 401(k) $24,500); Rev. Proc. 2025-25 (PTC table); Pub. 15 (wage base $184,500); Alaska PFD $1,200. The QBI threshold differs for separate filers ($201,775 vs $201,750 single).

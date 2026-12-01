@@ -26,6 +26,8 @@ export interface FillResult {
   warnings: string[];
   /** pdfFieldName → value written ("Yes"/"Off" for checkboxes). */
   fieldValues: Record<string, string>;
+  /** Schedules K-1: the supplemental statements appended after the form (set by `fill`). */
+  k1Statements?: { statements: import("../packet/k1-statements").K1Statements; startPages: number[]; pagesAdded: number };
   /** Set by `fill --copies`: the blank form's 0-based pages kept in outputPath (all pages when absent). */
   keptPages?: number[];
 }
