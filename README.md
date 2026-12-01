@@ -283,6 +283,7 @@ All flags work the same way on `npm run dev` and `npm run fill`.
 | `-j, --concurrency <n>` | `3` | Max parallel operations |
 | `-m, --merge` | off | Merge all generated PDFs into a single bundled PDF |
 | `--merge-name <name>` | timestamped | Output filename for the merged PDF |
+| `--copies <which>` | `all` (or `$COPIES`) | Information-return copies to keep. `B` keeps only Copy B of each W-2, W-2G, 1099, 1098, 3921 and 5498 (the copy the taxpayer files with the return), dropping Copies A, 1, C, 2 and D and the instruction pages. Takes a list such as `B,C`. Forms without copies are always kept whole |
 | `--download-only` | off | Download PDFs only; skip analyze and fill |
 | `--analyze-only` | off | Download and build templates; skip fill |
 | `--force-reanalyze` | off | Rebuild templates even if they already exist |

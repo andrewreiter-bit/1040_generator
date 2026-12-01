@@ -10,6 +10,7 @@
  *   npx ts-node scripts/fill.ts --seed 42 --count 3           # reproducible batch
  *   npx ts-node scripts/fill.ts --forms f1040,fw2 --merge     # merge all output into one PDF
  *   npx ts-node scripts/fill.ts --forms f1040:1,fw2:20 --same-taxpayer --merge --clean
+ *   npx ts-node scripts/fill.ts --forms f1040,fw2,f1099int --merge --copies B   # W-2/1099: Copy B page only
  */
 import { Command } from "commander";
 import chalk from "chalk";
@@ -21,6 +22,7 @@ import { mergePdfs } from "../src/merger/index";
 import { outputDir } from "../src/config/paths";
 import { buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
 import { appendManifest, manifestRow } from "../src/packet/manifest";
+import { parseCopies, pagesForCopies, keepPages } from "../src/packet/copies";
 
 /**
  * IRS assembly order priority:
@@ -54,6 +56,7 @@ program
   .option("--no-answer-key",       "Don't write the <packet>.json answer key beside a merged PDF")
   .option("--no-manifest",         "Don't append the packet to manifest.csv / manifest.jsonl beside it")
   .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
+  .option("--copies <which>",      "Information-return copies to keep: 'all', or copy letters like 'B' or 'B,C' (env COPIES)", process.env.COPIES || "all")
   .parse(process.argv);
 
 const opts = program.opts();
@@ -66,18 +69,35 @@ const opts = program.opts();
   const forms        = opts.forms ? parseFormSpecs(opts.forms) : undefined;
   const sameTaxpayer = Boolean(opts.sameTaxpayer);
   const clean        = Boolean(opts.clean);
+  let copies: string[] | null;
+  try { copies = parseCopies(opts.copies); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
 
   const hasPerFormCounts = forms?.some((f) => f.count !== undefined);
   const desc = hasPerFormCounts
     ? forms!.map((f) => `${f.formId}×${f.count ?? count}`).join(", ")
     : `${count} submission(s)`;
 
-  console.log(chalk.blue(`\nGenerating ${desc}${sameTaxpayer ? " (same taxpayer)" : ""}...\n`));
+  console.log(chalk.blue(`\nGenerating ${desc}${sameTaxpayer ? " (same taxpayer)" : ""}${copies ? ` (Copy ${copies.join(", ")} only)` : ""}...\n`));
 
   const result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer });
 
+  // ── Copies ─────────────────────────────────────────────────────────────────
+  // W-2/1099/1098 PDFs carry every copy (A, 1, B, C, 2, D) plus instructions; keep only the requested ones.
+  let trimmedPages = 0;
+  if (copies) {
+    for (const r of result.results) {
+      const keep = await pagesForCopies(r.formId, copies);
+      if (!keep) continue;
+      const before = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount();
+      await keepPages(r.outputPath, keep);
+      r.keptPages = keep;
+      trimmedPages += before - keep.length;
+    }
+  }
+
   console.log(chalk.bold("\nSummary:"));
   console.log(chalk.green(`  ✓ ${result.totalSucceeded} PDFs filled`));
+  if (copies) console.log(chalk.green(`  ✓ Copy ${copies.join(", ")} only: dropped ${trimmedPages.toLocaleString()} pages of other copies and instructions`));
   if (result.noDocuments.length > 0) {
     const ids = [...new Set(result.noDocuments.map((n) => n.formId))].join(", ");
     console.log(chalk.gray(`  – no document needed for: ${ids} (household has no matching records)`));
@@ -122,6 +142,7 @@ const opts = program.opts();
       if (opts.answerKey !== false || opts.manifest !== false) {
         const key = await buildAnswerKey({
           packetPath: merged, documents: sorted, households: result.households, taxYear, sameTaxpayer: result.sameTaxpayer,
+          copies,
         });
         let keyFile: string | null = null;
         if (opts.answerKey !== false) {

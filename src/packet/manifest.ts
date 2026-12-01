@@ -19,6 +19,8 @@ export interface ManifestRow {
   seeds: string;
   taxConsistent: boolean;
   itemizedForced: boolean;
+  /** Information-return copies in the packet: "all", or e.g. "B" (fill --copies B). */
+  copies: string;
   pageCount: number;
   sizeBytes: number | null;
   documentCount: number;
@@ -35,6 +37,7 @@ export interface ManifestRow {
 export const MANIFEST_COLUMNS: Array<keyof ManifestRow> = [
   "packet", "answerKey", "generatedAt", "gitCommit", "profile", "taxYear", "seeds", "taxConsistent", "itemizedForced",
   "pageCount", "sizeBytes", "documentCount", "forms", "filingStatus", "agi", "taxableIncome", "totalTax", "refund", "amountOwed",
+  "copies",
 ];
 
 /** A manifest row (and the per-form counts for the JSONL) from an answer-key object. */
@@ -55,6 +58,7 @@ export function manifestRow(key: any, answerKeyFile: string | null, packetPath?:
     seeds: (key.packet.seeds ?? []).join(";"),
     taxConsistent: !!key.flags?.taxConsistent,
     itemizedForced: !!key.flags?.itemizedForced,
+    copies: key.flags?.copies ?? "all",
     pageCount: key.packet.pageCount,
     sizeBytes,
     documentCount: docs.length,
@@ -78,7 +82,14 @@ const csvLine = (row: ManifestRow) => MANIFEST_COLUMNS.map((c) => csvCell(row[c]
 /** Append one packet to `<dir>/manifest.csv` and `<dir>/manifest.jsonl` (writing the CSV header first if new). */
 export async function appendManifest(dir: string, entry: { row: ManifestRow; formCounts: Record<string, number> }): Promise<string> {
   const csv = path.join(dir, "manifest.csv");
-  if (!(await fs.pathExists(csv))) await fs.writeFile(csv, MANIFEST_COLUMNS.join(",") + "\n");
+  const header = MANIFEST_COLUMNS.join(",");
+  if (!(await fs.pathExists(csv))) await fs.writeFile(csv, header + "\n");
+  else {
+    // A manifest started before a column was added: update the header (older rows just lack the new trailing cells).
+    const text = await fs.readFile(csv, "utf8");
+    const nl = text.indexOf("\n");
+    if (nl >= 0 && text.slice(0, nl) !== header) await fs.writeFile(csv, header + text.slice(nl));
+  }
   await fs.appendFile(csv, csvLine(entry.row) + "\n");
   await fs.appendFile(path.join(dir, "manifest.jsonl"), JSON.stringify({ ...entry.row, formCounts: entry.formCounts }) + "\n");
   return csv;

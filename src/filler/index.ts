@@ -26,6 +26,8 @@ export interface FillResult {
   warnings: string[];
   /** pdfFieldName → value written ("Yes"/"Off" for checkboxes). */
   fieldValues: Record<string, string>;
+  /** Set by `fill --copies`: the blank form's 0-based pages kept in outputPath (all pages when absent). */
+  keptPages?: number[];
 }
 
 const SEPARATED_ID = /^[\d\s()\-]+$/;

@@ -4,7 +4,9 @@
  *
  *   packet       file name, page count, tax year, profile, seeds, git commit, generation time
  *   flags        taxConsistent (false for --same-taxpayer page-tier packets: their W-2/1099 amounts come
- *                from per-copy payers and don't flow to the 1040), itemizedForced (FORCE_ITEMIZE=1)
+ *                from per-copy payers and don't flow to the 1040), itemizedForced (FORCE_ITEMIZE=1),
+ *                copies ("all", or e.g. "B" with --copies B: information returns hold only those copies'
+ *                pages, and only those copies' fields are listed)
  *   households   the household's input facts and, when tax-consistent, the computed return (every line
  *                the engine produces) plus a short summary of the key Form 1040 lines
  *   documents    each document in packet order: form, title, which household, its 1-based page range in
@@ -94,8 +96,10 @@ export async function buildAnswerKey(args: {
   households: Array<{ submission: number; seed: number; taxpayer: FakeTaxpayer }>;
   taxYear: number;
   sameTaxpayer: boolean;
+  /** `fill --copies`: the information-return copies kept, or null/undefined for all. */
+  copies?: string[] | null;
 }): Promise<Record<string, unknown>> {
-  const { packetPath, documents, households, taxYear, sameTaxpayer } = args;
+  const { packetPath, documents, households, taxYear, sameTaxpayer, copies } = args;
   const pageSizes: Array<[number, number]> = [];
   const docsOut: Array<Record<string, unknown>> = [];
   let nextPage = 1;
@@ -110,8 +114,11 @@ export async function buildAnswerKey(args: {
     let template: Awaited<ReturnType<typeof loadTemplate>> | undefined;
     try { template = await loadTemplate(d.formId); } catch { template = undefined; }
     const defs = new Map((template?.fields ?? []).map((f) => [f.pdfFieldName, f]));
+    // With --copies, keep only fields on the kept pages and renumber their pages within the document.
+    const kept = d.keptPages;
     const fields = Object.entries(d.fieldValues)
       .filter(([, v]) => v !== "" && v !== "Off")
+      .filter(([name]) => { const g = geometry.get(name); return !kept || !g || kept.includes(g.page); })
       .map(([name, value]) => {
         const g = geometry.get(name);
         const def = defs.get(name);
@@ -122,7 +129,7 @@ export async function buildAnswerKey(args: {
           label: def?.labelHint,
           type: def?.fieldType,
           value,
-          page: g ? start + g.page : undefined,
+          page: g ? start + (kept ? kept.indexOf(g.page) : g.page) : undefined,
           rect: g?.rect,
         };
       });
@@ -149,7 +156,7 @@ export async function buildAnswerKey(args: {
       generatedAt: new Date().toISOString(),
       units: "rect = PDF points [x0, y0, x1, y1], origin at the page's bottom-left; pageSizes[i] = [width, height] of packet page i + 1",
     },
-    flags: { taxConsistent: !sameTaxpayer, itemizedForced: process.env.FORCE_ITEMIZE === "1" },
+    flags: { taxConsistent: !sameTaxpayer, itemizedForced: process.env.FORCE_ITEMIZE === "1", copies: copies?.length ? copies.join(",") : "all" },
     households: households.map((h) => {
       const r = sameTaxpayer ? undefined : computeReturn(h.taxpayer);
       const s = r ? { ...summary(r), filingStatus: h.taxpayer.filingStatus } : undefined;

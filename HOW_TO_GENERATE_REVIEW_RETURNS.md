@@ -73,6 +73,7 @@ Every merged packet gets a JSON answer key with the same name beside it, so test
 - **`flags`:**
   - `taxConsistent`: `false` for the `fill:Npg` page-tier packets, whose W-2 and 1099 amounts come from separate made-up payers and don't flow to the 1040. Use those for volume and layout testing only.
   - `itemizedForced`: `true` when made with `FORCE_ITEMIZE=1`.
+  - `copies`: `"all"`, or `"B"` when made with Copy B only (see below).
 - **`households`:**
   - the household's input data
   - for tax-consistent packets, the full computed return, plus a `summary` of the key 1040 lines (AGI, taxable income, total tax, refund or amount owed)
@@ -95,7 +96,7 @@ The manifest lists every packet in a folder, one row each, so a set can be filte
 
 - **Columns:**
   - which packet: file, answer-key file, generation time, git commit, profile, tax year and seeds
-  - its flags: `taxConsistent` and `itemizedForced`
+  - its flags: `taxConsistent` and `itemizedForced`, and `copies` (last column)
   - its size: page count, file size and number of documents
   - its forms, in packet order (`;`-separated)
   - its key 1040 numbers: filing status, AGI, taxable income, total tax, and refund or amount owed (blank for page-tier packets)
@@ -119,6 +120,21 @@ Then restore the project as in step 4. Notes:
 - **Schedule A–related forms.** Because these households now itemize, some also get the related forms that come with itemizing, such as Form 4952 for investment interest, Form 8283 for noncash gifts and Form 4684 for disaster losses.
 - **`retired_single` is left out.** A small-pension retiree wouldn't itemize, so the switch has no effect on that profile.
 - **Without the generator script,** `npm run fill:common:itemized` fills the same forms as `npm run fill:common` with itemizing switched on. `fill:common` itself is unchanged.
+
+## Copy B only
+
+The IRS PDFs for W-2s, 1099s and 1098s hold every copy of the form (Copy A for the IRS, Copy 1 for the state, Copy B for the taxpayer, Copies C, 2 and D) plus cover and instruction pages, so a W-2 adds 11 pages to a packet. A real return carries only Copy B. Put `COPIES=B` in front of the commands to keep just that page of each one. The files are named `…_copyB_return.pdf`.
+
+```bash
+for p in original_random jordan_single rivera_mfj retired_single; do COPIES=B ./generate_returns.sh $p 100 && npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_20[0-9][0-9]_copyB_return.{pdf,json} output/review/; done
+```
+
+Then restore the project as in step 4. Notes:
+
+- **Same returns, fewer pages.** The households and every number are the same as the normal set; only the extra copies are gone. A typical 2025 packet goes from about 65 pages to about 23.
+- **The answer key follows.** Page ranges and field pages match the shorter packet, and each W-2 or 1099 lists only its Copy B fields.
+- **Untouched forms.** The 1040, its schedules and forms, Form 1095-A, K-1s and Form W-4 have no copies and are kept whole.
+- **Combining.** It works with `FORCE_ITEMIZE=1` (files named `…_itemized_copyB_return.pdf`) and with any `fill` command: add `--copies B`, for example `npm run fill:common -- --merge --copies B` or `npm run fill:100pg -- --copies B`. The page tiers then come out shorter than their names.
 
 ## Options
 
