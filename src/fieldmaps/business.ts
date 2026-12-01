@@ -173,7 +173,8 @@ function buildScheduleSE(taxYear: number): FieldMap {
   add(`${P1}c1_1[0]`, "partI.minister", () => OFF);
   add(`${P1}f1_3[0]`, "line1a", () => BLANK);
   add(`${P1}f1_4[0]`, "line1b", () => BLANK);
-  add(`${P1}f1_5[0]`, "line2", (s) => money(s.netProfit));
+  // Line 2: Schedule C line 31 plus Schedule K-1 (Form 1065) box 14 code A.
+  add(`${P1}f1_5[0]`, "line2", (s) => money(s.netProfit + (s.partnershipEarnings ?? 0)));
   add(`${P1}f1_6[0]`, "line3", (s) => money(s.combined));
   add(`${P1}f1_7[0]`, "line4a", (s) => money(s.combined > 0 ? s.netEarnings : s.combined));
   add(`${P1}f1_8[0]`, "line4b", () => BLANK);

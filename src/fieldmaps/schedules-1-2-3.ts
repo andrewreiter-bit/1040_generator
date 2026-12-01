@@ -142,6 +142,8 @@ function schedule3(taxYear: number): FieldMap {
   const { add, build } = mapBuilder("f1040s3", taxYear);
   add(F("P1.f1_01"), "names", names);
   add(F("P1.f1_02"), "ssn", ssn);
+  // Line 1: foreign tax credit without Form 1116 (K-1 foreign taxes, 2025 on).
+  if (taxYear >= 2025) add(F("P1.f1_03"), "line1", (x) => moneyOrBlank(x.schedule3.foreignTaxCredit));
   add(F(L.line2), "line2", (x) => moneyOrBlank(x.schedule3.dependentCareCredit));
   add(F(L.line3), "line3", (x) => moneyOrBlank(x.schedule3.educationCredit));
   add(F(L.line4), "line4", (x) => moneyOrBlank(x.schedule3.saversCredit));

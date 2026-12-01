@@ -28,7 +28,7 @@ import { loadProfile } from "../src/faker/profiles";
 import { getFieldMap, fieldNameForKey, FieldMap } from "../src/fieldmaps";
 import { deductionAmount } from "../src/fieldmaps/f1040";
 import { w4ChildrenAmount, w4OtherDependentsAmount } from "../src/fieldmaps/fw4";
-import { scheduleBDividendTotal, scheduleBInterestRows, scheduleBInterestTotal } from "../src/fieldmaps/f1040sb";
+import { scheduleBDividendRows, scheduleBDividendTotal, scheduleBInterestRows, scheduleBInterestTotal } from "../src/fieldmaps/f1040sb";
 import { form8949Copies } from "../src/fieldmaps/capital";
 import { scheduleEicChildren } from "../src/fieldmaps/credits";
 import { computeReturn } from "../src/tax/compute";
@@ -36,12 +36,15 @@ import { documentsFor, neededSchedules, scheduleGaps } from "../src/tax/document
 import { EXPENSE_LINES } from "../src/tax/business";
 import { eicChildren, includedW2s, isQualifyingChild, qualifiesForChildTaxCredit } from "../src/tax/household";
 import { zipMatchesState } from "../src/faker/zip";
+import { includedK1s } from "../src/tax/k1";
+import { ScheduleK1 } from "../src/faker/taxpayer";
+import { scheduleECopies } from "../src/fieldmaps/schedules-ae";
 import { ADOPTION, AMT, assertFormYear, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, IRA_CONTRIBUTION_LIMIT, IRA_PHASEOUT_END, PTC_POVERTY_LINE, PTC_REPAYMENT_LIMIT, saversCreditRate } from "../src/config/tax-year";
 
 const COMMON_FORMS = [
   "f1040", "f1040s1", "f1040s1a", "f1040s2", "f1040s3", "f1040sa", "f1040sb", "f1040sc", "f1040sd", "f1040se", "f1040sse", "f8995",
-  "f8959", "f8960", "f8949", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f8283", "f8839", "fw2g", "f8995a", "f8995aa", "f8995ac", "f1040s8", "f1040sei",
-  "fw2", "f1099int", "f1099div", "f1099b", "f1099r", "f1098t", "f1095a", "f3921", "f1099sa", "fw4",
+  "f8959", "f8960", "f8949", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f8283", "f8839", "f7203", "fw2g", "f8995a", "f8995aa", "f8995ac", "f1040s8", "f1040sei",
+  "fw2", "f1099int", "f1099div", "f1099b", "f1099r", "f1098t", "f1095a", "f3921", "f1099sa", "f1065sk1", "f1120ssk1", "f1041sk1", "fw4",
 ];
 const DEFAULT_PROFILES = ["jordan_single", "rivera_mfj", "retired_single"];
 
@@ -221,9 +224,11 @@ function f1040Checks(t: FakeTaxpayer, runs: Record<string, FormRun>): Check[] {
   const w2s = includedW2s(t);
   const fedWithheld = w2s.reduce((s, w) => s + w.federalWithheld, 0);
   eq(1, "1040-1a-wages", k("line1a"), w2s.reduce((s, w) => s + w.wages, 0));
-  eq(1, "1040-2b-interest", k("line2b"), t.totalInterest);
-  eq(1, "1040-3a-qualified-div", k("line3a"), t.totalQualifiedDividends);
-  eq(1, "1040-3b-ordinary-div", k("line3b"), t.totalDividends);
+  // Plus each K-1's interest and dividends (Schedule B lists them under the entity).
+  const k1Sum = (pick: (k: ScheduleK1) => number) => round2(includedK1s(t).reduce((a, k) => a + pick(k), 0));
+  eq(1, "1040-2b-interest", k("line2b"), t.totalInterest + k1Sum((x) => x.interest));
+  eq(1, "1040-3a-qualified-div", k("line3a"), t.totalQualifiedDividends + k1Sum((x) => x.qualifiedDividends));
+  eq(1, "1040-3b-ordinary-div", k("line3b"), t.totalDividends + k1Sum((x) => x.ordinaryDividends));
   eq(1, "1040-25a-withholding", k("line25a"), fedWithheld);
   eq(1, "1040-12-deduction", k("line12"), deductionAmount(t));
 
@@ -359,8 +364,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     }).map((r) => r.label);
     checks.push({ phase: 1, id: "1099int-recipient-is-taxpayer", ok: !badRecipient.length, detail: badRecipient.join(", ") || undefined });
     const box1 = sumBy(intDocs, (r) => firstByLabel(r, /^1\. Interest income/));
-    // Line 2b also carries accrued market discount recognized on sales (Schedule B, no 1099-INT).
-    const lessDiscount = round2(n0(line("line2b")) - computeReturn(t).capital.marketDiscountInterest);
+    // Line 2b also carries accrued market discount recognized on sales and K-1 interest (Schedule B, no 1099-INT).
+    const lessDiscount = round2(n0(line("line2b")) - computeReturn(t).capital.marketDiscountInterest - includedK1s(t).reduce((a, k) => a + k.interest, 0));
     checks.push({ phase: 1, id: "1099int-box1-total-equals-1040-2b", ok: near(box1, lessDiscount), detail: `Σ ${money(box1)} vs ${line("line2b")}` });
     const badPayer = intDocs.filter((r, i) => (firstByLabel(r, /PAYER.S name/i) ?? "") !== t.interest1099s[i]?.payerName).map((r) => r.label);
     checks.push({ phase: 2, id: "1099int-payers-match-records", ok: !badPayer.length, detail: badPayer.join(", ") || undefined });
@@ -373,7 +378,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     const badPayer = divDocs.filter((r, i) => (firstByLabel(r, /PAYER.S name/i) ?? "") !== t.dividend1099s[i]?.payerName).map((r) => r.label);
     checks.push({ phase: 1, id: "1099div-payers-match-records", ok: !badPayer.length, detail: badPayer.join(", ") || undefined });
     const box1a = sumBy(divDocs, (r) => firstByLine(r, "1a"));
-    checks.push({ phase: 1, id: "1099div-box1a-total-equals-1040-3b", ok: near(box1a, n0(line("line3b"))), detail: `Σ ${money(box1a)} vs ${line("line3b")}` });
+    const k1Div = round2(includedK1s(t).reduce((a, k) => a + k.ordinaryDividends, 0));
+    checks.push({ phase: 1, id: "1099div-box1a-total-equals-1040-3b", ok: near(round2(box1a + k1Div), n0(line("line3b"))), detail: `Σ ${money(box1a)} + K-1 ${money(k1Div)} vs ${line("line3b")}` });
     const box2a = sumBy(divDocs, (r) => firstByLine(r, "2a"));
     const distributions = t.dividend1099s.reduce((s, d) => s + d.totalCapitalGain, 0);
     checks.push({ phase: 2, id: "1099div-box2a-total-equals-distributions", ok: near(box2a, round2(distributions)), detail: `Σ ${money(box2a)} vs ${money(distributions)}` });
@@ -390,9 +396,10 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     const rowProblems: string[] = [];
     const intRows = scheduleBInterestRows(t);
     intRows.forEach((p, i) => { if (kb(`int${i + 1}.payer`) !== p.payer || !near(num(kb(`int${i + 1}.amount`)), p.amount)) rowProblems.push(`interest row ${i + 1}`); });
-    t.dividend1099s.forEach((p, i) => { if (kb(`div${i + 1}.payer`) !== p.payerName || !near(num(kb(`div${i + 1}.amount`)), p.ordinaryDividends)) rowProblems.push(`dividend row ${i + 1}`); });
+    const divRows = scheduleBDividendRows(t);
+    divRows.forEach((p, i) => { if (kb(`div${i + 1}.payer`) !== p.payer || !near(num(kb(`div${i + 1}.amount`)), p.amount)) rowProblems.push(`dividend row ${i + 1}`); });
     if (kb(`int${intRows.length + 1}.payer`)) rowProblems.push("extra interest row");
-    if (kb(`div${t.dividend1099s.length + 1}.payer`)) rowProblems.push("extra dividend row");
+    if (kb(`div${divRows.length + 1}.payer`)) rowProblems.push("extra dividend row");
     checks.push({ phase: 2, id: "schB-payer-rows", ok: !rowProblems.length, detail: rowProblems.join(", ") || undefined });
   }
 
@@ -972,8 +979,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     const toLine7 = l16 > 0 ? l16 : -n0(sd("line21"));
     tie(2, "schD-16-or-21-equals-1040-7", toLine7, n0(line("line7")), "Schedule D line 16 / 21 vs 1040 line 7");
     tie(2, "schD-13-equals-1099div-2a", n0(sd("line13")), t.dividend1099s.reduce((a, d) => a + d.totalCapitalGain, 0), "Schedule D line 13 vs Σ 1099-DIV 2a");
-    const l7 = round2(["line1a", "line1b", "line2", "line3"].reduce((a, x) => a + n0(sd(`${x}.h`)), 0) - n0(sd("line6")));
-    const l15 = round2(["line8a", "line8b", "line9", "line10"].reduce((a, x) => a + n0(sd(`${x}.h`)), 0) + n0(sd("line13")) - n0(sd("line14")));
+    const l7 = round2(["line1a", "line1b", "line2", "line3"].reduce((a, x) => a + n0(sd(`${x}.h`)), 0) + n0(sd("line5")) - n0(sd("line6")));
+    const l15 = round2(["line8a", "line8b", "line9", "line10"].reduce((a, x) => a + n0(sd(`${x}.h`)), 0) + n0(sd("line12")) + n0(sd("line13")) - n0(sd("line14")));
     checks.push({ phase: 2, id: "schD-lines-tie-out", ok: near(n0(sd("line7")), l7) && near(n0(sd("line15")), l15) && near(l16, round2(l7 + l15)),
       detail: `7 ${sd("line7")} (Σ ${money(l7)}), 15 ${sd("line15")} (Σ ${money(l15)}), 16 ${sd("line16")}` });
     // Form 8949 copies add up to the Schedule D line for each box.
@@ -1017,7 +1024,9 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     const sum17 = round2(["line4", "line7", "line10", "line14"].reduce((a, x) => a + n0(sa(x)), 0));
     tie(2, "schA-17-adds-up", n0(sa("line17")), sum17, "Schedule A 17 vs 4 + 7 + 10 + 14");
     if (t.itemizedDeductionTotal != null) {
-      tie(2, "schA-17-equals-profile-rule", n0(sa("line17")), Math.max(t.itemizedDeductionTotal, r.scheduleA.line5e), "Schedule A 17 vs max(profile total, capped SALT)");
+      // K-1 cash gifts (1065 box 13 code A, 1120-S box 12 code A) join line 11.
+      const k1Gifts = round2(includedK1s(t).filter((x) => x.type !== "trust").reduce((a, x) => a + x.charitableCash, 0));
+      tie(2, "schA-17-equals-profile-rule", n0(sa("line17")), Math.max(round2(t.itemizedDeductionTotal + k1Gifts), r.scheduleA.line5e), "Schedule A 17 vs max(profile total + K-1 gifts, capped SALT)");
     }
   }
   checks.push({ phase: 2, id: "itemizes-only-when-larger", ok: !r.itemizes || r.deduction > r.standardDeductionAmount,
@@ -1025,18 +1034,21 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   const seRun = docs.f1040se?.[0];
   if (seRun && r.scheduleE) {
     const se = keyed(seRun, "f1040se");
-    tie(2, "schE-26-equals-sch1-5", n0(se("line26")), n0(s1("line5")), "Schedule E line 26 vs Schedule 1 line 5");
+    // With Parts II–III (K-1s), line 41 (26 + 32 + 37) goes to Schedule 1 line 5 instead of line 26.
+    const toSch1 = r.k1 ? "line41" : "line26";
+    tie(2, "schE-26-equals-sch1-5", n0(se(toSch1)), n0(s1("line5")), `Schedule E ${toSch1.replace("line", "line ")} vs Schedule 1 line 5`);
     if (t.rentalIncome != null) tie(2, "schE-21-equals-profile-net", round2(["A", "B", "C"].reduce((a, k) => a + n0(se(`line21.${k}`)), 0)), t.rentalIncome, "Σ Schedule E line 21 vs profile rentalIncome");
     const colBad = ["A", "B", "C"].filter((k) => {
       const exp = round2(Array.from({ length: 15 }, (_, i) => n0(se(`line${i + 5}.${k}`))).reduce((a, b) => a + b, 0));
       return !near(n0(se(`line20.${k}`)), exp) || !near(n0(se(`line21.${k}`)), round2(n0(se(`line3.${k}`)) + n0(se(`line4.${k}`)) - n0(se(`line20.${k}`))));
     });
     checks.push({ phase: 2, id: "schE-columns-tie-out", ok: !colBad.length, detail: colBad.length ? `column(s) ${colBad.join(", ")}` : undefined });
-    if (docs.f8960?.length) tie(2, "8960-4a-equals-schE-26", n0(m60("line4a")), n0(se("line26")), "Form 8960 line 4a vs Schedule E line 26");
+    if (docs.f8960?.length) tie(2, "8960-4a-equals-schE-26", n0(m60("line4a")), n0(se(toSch1)), `Form 8960 line 4a vs Schedule E ${toSch1.replace("line", "line ")}`);
     // Schedule E line 22 = the loss allowed after the passive limits (Form 8582 Part VIII, or all of it).
     // Line 22 is completed for rental columns only (royalty results stay on line 21).
     const line22 = round2(["A", "B", "C"].reduce((a, k) => a + n0(se(`line22.${k}`)), 0));
-    const rentalCol = (i: number) => r.scheduleE!.columns[i]?.property.propertyType !== 6;
+    // Form 8582 activities after the rental columns are K-1 activities (Schedule E page 2), not line 22.
+    const rentalCol = (i: number) => i < r.scheduleE!.columns.length && r.scheduleE!.columns[i].property.propertyType !== 6;
     const allowed = r.form8582 ? round2(r.form8582.activities.reduce((a, x, i) => a + (rentalCol(i) ? x.allowed : 0), 0)) : 0;
     const passiveLine22 = r.form8582 ? round2(r.form8582.activities.reduce((a, x, i) => a + (rentalCol(i) && x.cls !== "nonpassive" ? x.allowed : 0), 0)) : 0;
     tie(2, "schE-22-equals-allowed-loss", line22, allowed, "Σ Schedule E line 22 (in parentheses) vs allowed loss");
@@ -1055,8 +1067,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   const s8 = keyed(docs.f1040s8?.[0], "f1040s8");
   if (docs.f1040s8?.length) {
     tie(2, "sch8812-14-equals-1040-19", n0(s8("line14")), n0(line("line19")), "Schedule 8812 line 14 vs 1040 line 19");
-    // Credit Limit Worksheet A: line 18 less Schedule 3 line 4 (the only Schedule 3 credit modelled).
-    if (s8("line13")) tie(2, "sch8812-13-is-18-less-sch3-2-4", n0(s8("line13")), Math.max(0, round2(n0(line("line18")) - n0(s3("line2")) - n0(s3("line3")) - n0(s3("line4")))), "Schedule 8812 line 13 vs 1040 line 18 − Schedule 3 lines 2, 3 and 4");
+    // Credit Limit Worksheet A: line 18 less Schedule 3 lines 1 (foreign tax credit), 2, 3 and 4.
+    if (s8("line13")) tie(2, "sch8812-13-is-18-less-sch3-2-4", n0(s8("line13")), Math.max(0, round2(n0(line("line18")) - n0(s3("line1")) - n0(s3("line2")) - n0(s3("line3")) - n0(s3("line4")))), "Schedule 8812 line 13 vs 1040 line 18 − Schedule 3 lines 1–4");
     tie(2, "sch8812-27-equals-1040-28", n0(s8("line27")), n0(line("line28")), "Schedule 8812 line 27 vs 1040 line 28");
   }
   const sei = keyed(docs.f1040sei?.[0], "f1040sei");
@@ -1080,11 +1092,107 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     if (t.taxYear >= 2025) checks.push({ phase: 2, id: "1040-separated-spouse-box", ok: (line("separatedSpouse") === "Yes") === sep, detail: `box ${line("separatedSpouse") || "(blank)"}, separated ${sep}` });
   }
 
+  // ── Schedules K-1, Schedule E page 2 and Form 7203 (2025 on) ──
+  if (r.k1) {
+    const ks = includedK1s(t);
+    const kinds: Array<[string, ScheduleK1["type"], Array<[string, (k: ScheduleK1) => number]>]> = [
+      ["f1065sk1", "partnership", [["box1", (k) => k.ordinaryIncome], ["box2", (k) => k.rentalRealEstate], ["box4c", (k) => k.guaranteedPayments], ["box5", (k) => k.interest],
+        ["box6a", (k) => k.ordinaryDividends], ["box6b", (k) => k.qualifiedDividends], ["box8", (k) => k.shortTermGain], ["box9a", (k) => k.longTermGain], ["box21", (k) => k.foreignTaxPaid]]],
+      ["f1120ssk1", "sCorp", [["box1", (k) => k.ordinaryIncome], ["box2", (k) => k.rentalRealEstate], ["box4", (k) => k.interest], ["box5a", (k) => k.ordinaryDividends],
+        ["box5b", (k) => k.qualifiedDividends], ["box7", (k) => k.shortTermGain], ["box8a", (k) => k.longTermGain]]],
+      ["f1041sk1", "trust", [["box1", (k) => k.interest], ["box2a", (k) => k.ordinaryDividends], ["box2b", (k) => k.qualifiedDividends], ["box3", (k) => k.shortTermGain],
+        ["box4a", (k) => k.longTermGain], ["box6", (k) => k.ordinaryIncome], ["box7", (k) => k.rentalRealEstate]]],
+    ];
+    const boxBad: string[] = [];
+    const filed: Record<string, number> = { st: 0, lt: 0, interest: 0, dividends: 0 };
+    for (const [formId, type, boxes] of kinds) {
+      const runs = docs[formId] ?? [];
+      const want = ks.filter((k) => k.type === type).length;
+      checks.push({ phase: 2, id: `${formId}-one-per-k1`, ok: runs.length === want, detail: `${runs.length} document(s), return has ${want} ${type} K-1(s)` });
+      runs.forEach((run) => {
+        const k = ks[run.view.document?.k1Index ?? -1];
+        if (!k) { boxBad.push(`${run.label}: no K-1`); return; }
+        const kk = keyed(run, formId);
+        for (const [box, pick] of boxes) if (!near(n0(kk(box)), round2(pick(k)))) boxBad.push(`${run.label} ${box} ${kk(box) || "(blank)"} vs ${money(pick(k))}`);
+        const ein = kk("A.ein");
+        if (ein !== k.ein) boxBad.push(`${run.label} EIN ${ein}`);
+        filed.st += n0(kk(type === "trust" ? "box3" : type === "sCorp" ? "box7" : "box8"));
+        filed.lt += n0(kk(type === "trust" ? "box4a" : type === "sCorp" ? "box8a" : "box9a"));
+        filed.interest += n0(kk(type === "trust" ? "box1" : type === "sCorp" ? "box4" : "box5"));
+        filed.dividends += n0(kk(type === "trust" ? "box2a" : type === "sCorp" ? "box5a" : "box6a"));
+      });
+    }
+    checks.push({ phase: 2, id: "k1-boxes-from-household", ok: !boxBad.length, detail: boxBad.slice(0, 4).join("; ") || `${ks.length} K-1(s)` });
+    // K-1 amounts reach the return: Schedule D lines 5 and 12, and Schedule B (interest and dividends listed under the entity).
+    const sd = keyed(docs.f1040sd?.[0], "f1040sd");
+    tie(2, "schD-5-equals-k1-short-term", n0(sd("line5")), round2(filed.st), "Schedule D line 5 vs the K-1s' short-term gains");
+    tie(2, "schD-12-equals-k1-long-term", n0(sd("line12")), round2(filed.lt), "Schedule D line 12 vs the K-1s' long-term gains");
+    const sb = keyed(docs.f1040sb?.[0], "f1040sb");
+    const listed = (prefix: "int" | "div") => round2(Array.from({ length: 15 }, (_, i) => sb(`${prefix}${i + 1}.payer`)?.endsWith("(Schedule K-1)") ? n0(sb(`${prefix}${i + 1}.amount`)) : 0).reduce((a, b) => a + b, 0));
+    if (docs.f1040sb?.length) {
+      tie(2, "schB-lists-k1-interest", listed("int"), round2(filed.interest), "Schedule B K-1 interest rows vs the K-1s");
+      tie(2, "schB-lists-k1-dividends", listed("div"), round2(filed.dividends), "Schedule B K-1 dividend rows vs the K-1s");
+    }
+    // Schedule SE line 2 includes box 14 code A.
+    const seBad: string[] = [];
+    (docs.f1040sse ?? []).forEach((run) => {
+      const se = r.scheduleSE.find((x) => x.owner === (run.view.document?.person ?? "primary"));
+      if (se && !near(n0(keyed(run, "f1040sse")("line2")), round2(se.netProfit + se.partnershipEarnings))) seBad.push(`${run.label} line 2`);
+    });
+    checks.push({ phase: 2, id: "schSE-2-includes-k1-box14", ok: !seBad.length, detail: seBad.join("; ") || undefined });
+    // Schedule E page 2: one row per K-1 across the copies, columns that add up, line 41 → Schedule 1 line 5.
+    const eRuns = docs.f1040se ?? [];
+    checks.push({ phase: 2, id: "schE-copies-for-k1s", ok: eRuns.length === scheduleECopies(r), detail: `${eRuns.length} Schedule E(s), expected ${scheduleECopies(r)}` });
+    const rowsII: Array<Record<string, number | string>> = [], rowsIII: Array<Record<string, number | string>> = [];
+    eRuns.forEach((run) => {
+      const e = keyed(run, "f1040se");
+      for (const row of ["A", "B", "C", "D"]) if (e(`line28.${row}.a`)) rowsII.push({ name: e(`line28.${row}.a`)!, g: n0(e(`line28.${row}.g`)), h: n0(e(`line28.${row}.h`)), i: n0(e(`line28.${row}.i`)), k: n0(e(`line28.${row}.k`)) });
+      for (const row of ["A", "B"]) if (e(`line33.${row}.a`)) rowsIII.push({ name: e(`line33.${row}.a`)!, c: n0(e(`line33.${row}.c`)), d: n0(e(`line33.${row}.d`)), e: n0(e(`line33.${row}.e`)), f: n0(e(`line33.${row}.f`)) });
+    });
+    const namesII = ks.filter((k) => k.type !== "trust").map((k) => k.entityName), namesIII = ks.filter((k) => k.type === "trust").map((k) => k.entityName);
+    checks.push({ phase: 2, id: "schE-28-one-row-per-k1", ok: rowsII.map((x) => x.name).join("|") === namesII.join("|") && rowsIII.map((x) => x.name).join("|") === namesIII.join("|"), detail: `Part II ${rowsII.length}/${namesII.length}, Part III ${rowsIII.length}/${namesIII.length}` });
+    const e1 = keyed(eRuns[0], "f1040se");
+    const col = (rows: Array<Record<string, number | string>>, c: string) => round2(rows.reduce((a, x) => a + Number(x[c]), 0));
+    if (rowsII.length) {
+      tie(2, "schE-29a-h", n0(e1("line29a.h")), col(rowsII, "h"), "Schedule E 29a (h) vs Σ line 28 (h)");
+      tie(2, "schE-29a-k", n0(e1("line29a.k")), col(rowsII, "k"), "Schedule E 29a (k) vs Σ line 28 (k)");
+      tie(2, "schE-29b-g", n0(e1("line29b.g")), col(rowsII, "g"), "Schedule E 29b (g) vs Σ line 28 (g)");
+      tie(2, "schE-29b-i", n0(e1("line29b.i")), col(rowsII, "i"), "Schedule E 29b (i) vs Σ line 28 (i)");
+      tie(2, "schE-32-equals-30-31", n0(e1("line32")), round2(n0(e1("line30")) - n0(e1("line31"))), "Schedule E line 32 vs 30 − 31");
+    }
+    if (rowsIII.length) tie(2, "schE-37-equals-35-36", n0(e1("line37")), round2(col(rowsIII, "d") + col(rowsIII, "f") - col(rowsIII, "c") - col(rowsIII, "e")), "Schedule E line 37 vs Σ line 33");
+    tie(2, "schE-41-equals-26-32-37", n0(e1("line41")), round2(n0(e1("line26")) + n0(e1("line32")) + n0(e1("line37"))), "Schedule E line 41 vs 26 + 32 + 37");
+    tie(2, "schE-41-equals-sch1-5", n0(e1("line41")), n0(s1("line5")), "Schedule E line 41 vs Schedule 1 line 5");
+    // Form 7203: one per S corporation that needs it; Part I adds up.
+    const fRuns = docs.f7203 ?? [];
+    checks.push({ phase: 2, id: "7203-one-per-s-corp", ok: fRuns.length === r.k1.forms7203.length, detail: `${fRuns.length} Form(s) 7203, expected ${r.k1.forms7203.length}` });
+    const f7Bad: string[] = [];
+    fRuns.forEach((run) => {
+      const f = keyed(run, "f7203");
+      const L = (x: string) => n0(f(`line${x}`));
+      if (!near(L("4"), round2(L("3a") + L("3b") + L("3d") + L("3e") + L("3g")))) f7Bad.push(`${run.label} line 4`);
+      if (!near(L("5"), round2(L("1") + L("2") + L("4")))) f7Bad.push(`${run.label} line 5`);
+      if (!near(L("7"), Math.max(0, round2(L("5") - L("6"))))) f7Bad.push(`${run.label} line 7`);
+      if (!near(L("15"), Math.max(0, round2(L("10") - L("14"))))) f7Bad.push(`${run.label} line 15`);
+    });
+    checks.push({ phase: 2, id: "7203-part-I-adds-up", ok: !f7Bad.length, detail: f7Bad.join("; ") || undefined });
+    // Each partner's capital account (item L) reconciles.
+    const lBad = (docs.f1065sk1 ?? []).filter((run) => {
+      const kk = keyed(run, "f1065sk1");
+      const n = (x: string) => n0(kk(`L.${x}`));
+      return !near(n("ending"), round2(n("beginning") + n("contributed") + n("currentYear") - n("withdrawals")));
+    }).map((run) => run.label);
+    checks.push({ phase: 2, id: "1065k1-capital-account-reconciles", ok: !lBad.length, detail: lBad.join("; ") || undefined });
+    // Form 8582's worksheets have five rows per part; more passive activities need continuation pages (not modelled).
+    const passiveActs = (r.form8582?.activities ?? []).filter((a) => a.cls !== "nonpassive");
+    checks.push({ phase: 4, id: "8582-fits-worksheet-rows", ok: passiveActs.filter((a) => a.cls === "line1").length <= 5 && passiveActs.filter((a) => a.cls === "line2").length <= 5, detail: `${passiveActs.length} passive activities` });
+  }
+
   // ── Form selection (Phase 3): only include schedules the household needs ──
   const included = (id: string) => (docs[id]?.length ?? 0) > 0;
   const needed = neededSchedules(t);
   const needs: Array<[string, boolean]> = [
-    ...["f1040s1", "f1040s1a", "f1040s2", "f1040s3", "f1040sa", "f1040sc", "f1040sd", "f1040se", "f8949", "f1040sse", "f8995", "f8995a", "f8995aa", "f8995ac", "f8959", "f8960", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f8283", "f8839", "f1040s8", "f1040sei"]
+    ...["f1040s1", "f1040s1a", "f1040s2", "f1040s3", "f1040sa", "f1040sc", "f1040sd", "f1040se", "f8949", "f1040sse", "f8995", "f8995a", "f8995aa", "f8995ac", "f8959", "f8960", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f8283", "f8839", "f7203", "f1040s8", "f1040sei"]
       .filter((id) => !gaps.includes(id))
       .map((id): [string, boolean] => [id, needed.includes(id)]),
   ];

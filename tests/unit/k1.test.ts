@@ -24,7 +24,9 @@ function cases(): Array<{ at: string; plain: FakeTaxpayer; withK1: FakeTaxpayer 
       const n = 1 + (seed % 8);
       const withK1 = create(seed, year);
       withK1.k1s = drawK1s(withK1, n);
-      out.push({ at: `${profile} ${year} seed ${seed} (${n} K-1s, ${withK1.filingStatus})`, plain: create(seed, year), withK1 });
+      const plain = create(seed, year);
+      plain.k1s = undefined;   // the random profile draws its own K-1s; the baseline has none
+      out.push({ at: `${profile} ${year} seed ${seed} (${n} K-1s, ${withK1.filingStatus})`, plain, withK1 });
     }
   }
   return out;
@@ -132,29 +134,29 @@ test("K-1 households: the 1040 adds up and nothing falls outside the model", () 
   }
 });
 
-test("K-1 draws: same seed, same K-1s; off unless switched on; 2025 and later", () => {
+test("K-1 draws: same seed, same K-1s; on by default, K1S=0 turns them off; 2025 and later", () => {
   const create = loadProfile("original_random");
   const a = create(7, 2025), b = create(7, 2025);
   assert.deepEqual(drawK1s(a, 5), drawK1s(b, 5));
   const prev = process.env.K1S;
   try {
-    delete process.env.K1S;
+    process.env.K1S = "0";
     const off = create(7, 2025);
     addK1s(off);
     assert.equal(off.k1s, undefined);
-    process.env.K1S = "1";
+    delete process.env.K1S;
     let got = 0, highEarners = 0;
     for (let seed = 1; seed <= 400; seed++) {
       const t = create(seed, 2025);
       const wages = t.w2Records.reduce((s, w) => s + w.wages, 0);
-      addK1s(t);
       if (wages > 150000) highEarners++;
       if (t.k1s?.length) { got++; assert.ok(wages > 150000 && t.k1s.length <= 3); }
-      const old = create(seed, 2024);
-      addK1s(old);
-      assert.equal(old.k1s, undefined, "no K-1s before 2025");
+      assert.equal(create(seed, 2024).k1s, undefined, "no K-1s before 2025");
     }
     assert.ok(got > 0 && got < highEarners * 0.25, `${got} of ${highEarners} high earners got K-1s`);
+    for (const p of ["jordan_single", "rivera_mfj", "retired_single"]) {
+      for (let seed = 1; seed <= 60; seed++) assert.equal(loadProfile(p)(seed, 2025).k1s, undefined, `${p} gets no K-1s`);
+    }
   } finally {
     if (prev === undefined) delete process.env.K1S; else process.env.K1S = prev;
   }

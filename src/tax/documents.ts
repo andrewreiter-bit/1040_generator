@@ -6,6 +6,10 @@
  *   f1099int  one per interest payer (none → no document)
  *   f1099div  one per dividend payer (none → no document)
  *   f1040sc   one per business on the return (view.document.scheduleCIndex)
+ *   f1040se   one, plus a continuation copy per 4 more partnership / S corporation K-1s or 2 more
+ *             estate / trust K-1s (view.document.scheduleECopy)
+ *   f1065sk1 / f1120ssk1 / f1041sk1   one per K-1 of that kind (view.document.k1Index)
+ *   f7203     one per S corporation that needs it (view.document.form7203Index)
  *   f1040sse  one per person who owes SE tax (view.document.person)
  *   f1040s1 / s2 / s3 / sa / sd / se / f8995 / f8959 / f8960   one when the return needs it, otherwise none
  *   f1099b    one per sale reported on a 1099-B (Form 8949 box A/B/D/E)
@@ -29,6 +33,8 @@ import { hsaDistributionPeople } from "../fieldmaps/hsa";
 import { includedW2gs } from "../fieldmaps/w2g";
 import { computeReturn } from "./compute";
 import { includedW2s } from "./household";
+import { includedK1s } from "./k1";
+import { scheduleECopies } from "../fieldmaps/schedules-ae";
 
 export interface DocumentSpec {
   /** 1-based index among this form's documents. */
@@ -48,7 +54,8 @@ export function neededSchedules(t: FakeTaxpayer): string[] {
   const r = computeReturn(t);
   const out: string[] = [];
   if (r.itemizes && r.scheduleA) out.push("f1040sa");
-  if (r.scheduleE) out.push("f1040se");
+  if (r.scheduleE || r.k1) out.push("f1040se");
+  if (r.k1?.forms7203.length) out.push("f7203");
   if (r.form8582?.required) out.push("f8582");
   if (r.capital.scheduleD) out.push("f1040sd");
   if (r.capital.rows.some((x) => !x.directToScheduleD)) out.push("f8949");
@@ -106,7 +113,29 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
     case "f8995ac": return single(formId, t, "Schedule C (Form 8995-A)");
     case "f1040sd": return single(formId, t, "Schedule D");
     case "f1040sa": return single(formId, t, "Schedule A");
-    case "f1040se": return single(formId, t, "Schedule E");
+    case "f1040se": {
+      if (!neededSchedules(t).includes("f1040se") || !getFieldMap("f1040se", t.taxYear)) return [];
+      const n = scheduleECopies(computeReturn(t));
+      return Array.from({ length: n }, (_, i) => ({
+        index: i + 1, count: n, label: n > 1 ? `Schedule E #${i + 1}${i ? " (continuation)" : ""}` : "Schedule E",
+        view: { ...t, document: { source: t, scheduleECopy: i } },
+      }));
+    }
+    case "f1065sk1": case "f1120ssk1": case "f1041sk1": {
+      if (!getFieldMap(formId, t.taxYear)) return [];
+      const type = formId === "f1065sk1" ? "partnership" : formId === "f1120ssk1" ? "sCorp" : "trust";
+      const what = formId === "f1065sk1" ? "1065" : formId === "f1120ssk1" ? "1120-S" : "1041";
+      const ks = includedK1s(t).map((k, i) => ({ k, i })).filter((x) => x.k.type === type);
+      return ks.map(({ k, i }, n) => ({
+        index: n + 1, count: ks.length, label: `K-1 (${what}) #${n + 1} (${k.owner ?? "primary"}, ${k.entityName})`,
+        view: { ...t, document: { source: t, k1Index: i } },
+      }));
+    }
+    case "f7203": {
+      if (!neededSchedules(t).includes("f7203") || !getFieldMap("f7203", t.taxYear)) return [];
+      const fs = computeReturn(t).k1!.forms7203;
+      return fs.map((f, i) => ({ index: i + 1, count: fs.length, label: `Form 7203 #${i + 1} (${f.entityName})`, view: { ...t, document: { source: t, form7203Index: i } } }));
+    }
     case "f8582":   return single(formId, t, "Form 8582");
     case "f8880":   return single(formId, t, "Form 8880");
     case "f2441":   return single(formId, t, "Form 2441");

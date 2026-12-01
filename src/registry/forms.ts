@@ -881,15 +881,14 @@ export const FORM_REGISTRY: FormEntry[] = [
     "k1",
     "Partner's Share of Income, Deductions, Credits, etc.",
   ),
-  // K-1 (1120-S) not found at expected IRS slug — embedded in 1120-S package
+  // irs.gov publishes the K-1 (1120-S) as f1120ssk.pdf; it's stored here as f1120ssk1.pdf.
   {
     id: "f1120ssk1",
     displayName: "Schedule K-1 (Form 1120-S)",
     category: "k1",
     source: "irs",
-    url: `${IRS_BASE}/f1120ssk1.pdf`,
+    url: `${IRS_BASE}/f1120ssk.pdf`,
     description: "Shareholder's Share of Income, Deductions, Credits, etc.",
-    pdfAvailable: false,
   },
   irs(
     "f1041sk1",

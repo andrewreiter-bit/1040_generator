@@ -694,13 +694,22 @@ No Form 8582 when the exception applies (line-1 activities only, loss ≤ $25,00
 - *Validator.* `mfs-eic-only-separated-spouse` recomputes the test; `schEIC-separated-spouse-box` (2023/2024) and `1040-separated-spouse-box` (2025) check the boxes.
 - *Answer key.* TY2025's `livedWithSpouse6Mos` ("Did you and your spouse have the same principal residence for the last 6 months") and `legallySeparated` map to the two fields. EIC no longer puts a separated filer out of scope.
 
-**Schedules K-1 (engine only, off by default).** `src/tax/k1.ts` carries partnership (Form 1065), S corporation (Form 1120-S) and estate or trust (Form 1041) K-1s through the return for 2025 and later:
-- **Schedule E.** Part II, line 28 columns (g)–(k), and Part III, line 33, then line 41 to Schedule 1 line 5. Passive activities go through Form 8582 with the rentals; material participation makes a business nonpassive, and a limited partner can't actively participate.
-- **Portfolio items.** Interest and dividends add to lines 2b, 3a and 3b. Capital gains go to Schedule D lines 5 and 12.
-- **Other items.** Box 14 code A goes to Schedule SE line 2. Cash gifts go to Schedule A (and the 2026 line 12f). Investment interest goes to Form 4952. The § 199A statement adds rows to Form 8995 or 8995-A. Foreign taxes go to Schedule 3 line 1, within the $300 / $600 election.
-- **Form 7203.** Figured for each S corporation K-1.
-
-Draws (`src/faker/k1.ts`) use the household's own seeded stream, and only the random profile gets them: about 10% of households with wages over $150,000 get 1–3 K-1s. They stay **off** until the K-1 forms and Schedule E page 2 are mapped, so packets stay consistent; `K1S=1` switches them on for development. Not modelled yet: basis- or at-risk-suspended losses, debt basis, § 1231, sales of an interest, and Form 1116.
+**Schedules K-1 (2025 and later).** Partnership (Form 1065), S corporation (Form 1120-S) and estate or trust (Form 1041) K-1s are carried through the return (`src/tax/k1.ts`) and filled (`src/fieldmaps/k1.ts`, 2025 PDFs).
+- **Engine.**
+  - Schedule E Part II (line 28, columns (g)–(k)) and Part III (line 33), then line 41 to Schedule 1 line 5.
+  - Passive activities go through Form 8582 with the rentals. Material participation makes a business nonpassive, and a limited partner can't actively participate.
+  - Interest and dividends add to lines 2b, 3a and 3b and appear on Schedule B under the entity's name. Capital gains go to Schedule D lines 5 and 12.
+  - Box 14 code A goes to Schedule SE line 2. Cash gifts go to Schedule A (and the 2026 line 12f). Investment interest goes to Form 4952. The § 199A amounts add rows to Form 8995 or 8995-A. Foreign taxes go to Schedule 3 line 1, within the $300 / $600 election.
+- **Documents.**
+  - One K-1 per entity: `f1065sk1`, `f1120ssk1` and `f1041sk1`. irs.gov publishes the 1120-S K-1 as `f1120ssk.pdf`.
+  - Form 7203 for each S corporation with a loss, deduction or distribution.
+  - Schedule E page 2. More than four partnership or S corporation K-1s, or more than two trust K-1s, add continuation copies of Schedule E, with totals on the first copy only.
+  - `fill:common` includes all of these.
+- **Draws** (`src/faker/k1.ts`).
+  - They use the household's own seeded stream. Only the random profile gets them: about 10% of households with wages over $150,000 get 1–3 K-1s.
+  - The persona profiles and 2023/2024 returns get none, and `K1S=0` turns them off.
+  - Losses stay inside basis, and foreign taxes stay within the election (none for S corporations, whose K-1 has no foreign-tax box since 2021).
+- **Not modelled yet:** basis- or at-risk-suspended losses, debt basis, § 1231, sales of an interest, Form 1116, the supplemental statements real K-1s carry, and more than five passive activities on a Form 8582 worksheet.
 
 **Tax year 2026 (engine only).** `computeReturn` and every profile support 2026; the PDFs don't yet. IRS hasn't published the final 2026 Form 1040 or its schedules (irs.gov still serves 2025), so `fill`, `fill:common` and `npm run validate` refuse 2026 with a clear error (`FORM_TAX_YEARS`, `assertFormYear` in `src/config/tax-year.ts`) rather than filling 2025 layouts. The forms get mapped once the finals post. The 2026 draft instructions already show new layouts: a new Schedule 3-A for the refundable credits, line 12f for the charitable deduction, lines 13a/13b swapped, Form 1040 lines 24a and 32a, a reorganized Schedule 2, Schedule C line 16b for vehicle loan interest, and Form 8995 lines 16–17 for the minimum deduction.
 - *Amounts* (sources in the `tax-year.ts` header): Rev. Proc. 2025-32 § 4 (brackets, standard deduction $16,100 / $32,200 / $24,150, capital gains breakpoints, CTC $2,200 / $1,700 refundable, EIC, AMT exemptions, educator $350, QBI threshold, student loan phase-out); Rev. Proc. 2025-19 (HSA $4,400 / $8,750); Notice 2025-67 (IRA $7,500 + $1,100 catch-up, IRA phase-outs, Saver's credit, 401(k) $24,500); Rev. Proc. 2025-25 (PTC table); Pub. 15 (wage base $184,500); Alaska PFD $1,200. The QBI threshold differs for separate filers ($201,775 vs $201,750 single).

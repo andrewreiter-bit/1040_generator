@@ -18,12 +18,13 @@ import { F8582_INDEX, shortFieldName } from "./f8582.index";
 
 const source = (t: FakeTaxpayer) => t.document?.source ?? t;
 const moneyOrBlank = (n: number | undefined) => (n == null || n === 0 ? BLANK : money(n));
-type Value = (r: ReturnLines, t: FakeTaxpayer) => string;
+/** `view` is the document's own taxpayer view (for which copy it is); `t` is the household. */
+type Value = (r: ReturnLines, t: FakeTaxpayer, view: FakeTaxpayer) => string;
 
 function builder(formId: string, taxYear: number) {
   const fields: Record<string, MappedField> = {};
   const add = (name: string, key: string, value: Value, text = false) => {
-    fields[name] = { key, value: (t) => value(computeReturn(source(t)), source(t)), ...(text ? { text } : {}) };
+    fields[name] = { key, value: (t) => value(computeReturn(source(t)), source(t), t), ...(text ? { text } : {}) };
   };
   return { add, build: (): FieldMap => ({ formId, taxYear, strict: true, fields }) };
 }
@@ -90,15 +91,24 @@ function scheduleA(taxYear: number): FieldMap {
 
 // ── Schedule E ────────────────────────────────────────────────────────────────
 
+/** Schedule E copies: Part II holds 4 K-1s (rows A–D) and Part III 2 (rows A–B) per copy. */
+export function scheduleECopies(r: ReturnLines): number {
+  return Math.max(1, Math.ceil((r.k1?.partII.length ?? 0) / 4), Math.ceil((r.k1?.partIII.length ?? 0) / 2));
+}
+const copyOf = (view: FakeTaxpayer) => view.document?.scheduleECopy ?? 0;
+
 function scheduleE(taxYear: number): FieldMap {
   const P1 = "topmostSubform[0].Page1[0].";
-  const { add, build } = builder("f1040se", taxYear);
+  const { add: addAny, build } = builder("f1040se", taxYear);
+  // Part I and every total go on the first copy only; later copies continue Parts II and III.
+  const add = (name: string, key: string, value: Value, text = false) =>
+    addAny(name, key, (r, t, view) => { const v = value(r, t, view); return copyOf(view) === 0 ? v : v === "Yes" || v === OFF ? OFF : BLANK; }, text);
   const f = (n: number) => `f1_${n}[0]`;
   const col = (r: ReturnLines, c: number): RentalColumn | undefined => r.scheduleE?.columns[c];
   const COL = ["A", "B", "C"];
 
-  add(`${P1}f1_1[0]`, "names", (_r, t) => namesOnReturn(t));
-  add(`${P1}f1_2[0]`, "ssn", (_r, t) => t.ssn);
+  addAny(`${P1}f1_1[0]`, "names", (_r, t) => namesOnReturn(t));
+  addAny(`${P1}f1_2[0]`, "ssn", (_r, t) => t.ssn);
   // A: payments requiring Forms 1099 → No (B then not answered).
   // A: payments requiring Forms 1099; B (only after "Yes"): were they all filed?
   const req = (t: FakeTaxpayer) => t.scheduleE1099?.required === true;
@@ -140,7 +150,77 @@ function scheduleE(taxYear: number): FieldMap {
   add(`${P1}${f(84)}`, "line26", (r) => (e(r) ? money(e(r)!.line26) : BLANK));
   // Page 2, line 43: a real estate professional's net from materially participated rentals.
   add("topmostSubform[0].Page2[0].f2_80[0]", "line43", (r) => (e(r)?.line43 != null ? money(e(r)!.line43!) : BLANK));
+  if (taxYear >= 2025) scheduleEPage2(addAny, add);
   return build();
+}
+
+type Adder = (name: string, key: string, value: Value, text?: boolean) => void;
+
+/**
+ * Schedule E page 2 (2025): Part II (partnerships and S corporations, line 28 rows A–D) and Part III
+ * (estates and trusts, line 33 rows A–B) with each copy's rows; line 27 and the totals (29a–32,
+ * 34a–37, 41) on the first copy only. Losses in columns (g), (i), (c) and (e) and lines 31 and 36
+ * are entered as positive amounts (the form prints them in parentheses).
+ */
+function scheduleEPage2(addAny: Adder, addFirst: Adder) {
+  const P2 = "topmostSubform[0].Page2[0].";
+  const k1 = (r: ReturnLines) => r.k1;
+  const amt = (x: number | undefined) => (!x ? BLANK : money(x));
+  // Page 2's name line only when page 2 is used (K-1s); a rentals-only return leaves it blank as before.
+  addAny(`${P2}f2_1[0]`, "page2.names", (r, t) => (r.k1 ? namesOnReturn(t) : BLANK));
+  addAny(`${P2}f2_2[0]`, "page2.ssn", (r, t) => (r.k1 ? t.ssn : BLANK));
+  addFirst(`${P2}c2_1[0]`, "line27.yes", () => OFF);
+  addFirst(`${P2}c2_1[1]`, "line27.no", (r) => checkIf(!!k1(r)?.partII.length || !!k1(r)?.partIII.length));
+  ["A", "B", "C", "D"].forEach((row, i) => {
+    const pick = (r: ReturnLines, view: FakeTaxpayer) => k1(r)?.partII[copyOf(view) * 4 + i];
+    const a = `${P2}Table_Line28a-f[0].Row${row}[0].`;
+    const f0 = 3 + i * 3, c0 = 2 + i * 3;
+    addAny(`${a}f2_${f0}[0]`, `line28.${row}.a`, (r, _t, v) => pick(r, v)?.name ?? BLANK, true);
+    addAny(`${a}f2_${f0 + 1}[0]`, `line28.${row}.b`, (r, _t, v) => pick(r, v)?.type ?? BLANK, true);
+    addAny(`${a}c2_${c0}[0]`, `line28.${row}.c`, (r, _t, v) => checkIf(!!pick(r, v)?.foreign));
+    addAny(`${a}f2_${f0 + 2}[0]`, `line28.${row}.d`, (r, _t, v) => pick(r, v)?.ein ?? BLANK, true);
+    addAny(`${a}c2_${c0 + 1}[0]`, `line28.${row}.e`, (r, _t, v) => checkIf(!!pick(r, v)?.basisRequired));
+    addAny(`${a}c2_${c0 + 2}[0]`, `line28.${row}.f`, (r, _t, v) => checkIf(!!pick(r, v)?.notAtRisk));
+    const g = `${P2}Table_Line28g-k[0].Row${row}[0].`;
+    const n0 = 15 + i * 5;
+    addAny(`${g}f2_${n0}[0]`, `line28.${row}.g`, (r, _t, v) => amt(pick(r, v)?.passiveLossAllowed));
+    addAny(`${g}f2_${n0 + 1}[0]`, `line28.${row}.h`, (r, _t, v) => amt(pick(r, v)?.passiveIncome));
+    addAny(`${g}f2_${n0 + 2}[0]`, `line28.${row}.i`, (r, _t, v) => amt(pick(r, v)?.nonpassiveLoss));
+    addAny(`${g}f2_${n0 + 3}[0]`, `line28.${row}.j`, (r, _t, v) => amt(pick(r, v)?.section179));
+    addAny(`${g}f2_${n0 + 4}[0]`, `line28.${row}.k`, (r, _t, v) => amt(pick(r, v)?.nonpassiveIncome));
+  });
+  const has2 = (r: ReturnLines) => !!k1(r)?.partII.length;
+  const has3 = (r: ReturnLines) => !!k1(r)?.partIII.length;
+  // Column totals are left blank when zero (lines 30, 32, 35, 37 and 41 always print).
+  const tot = (key: string, field: string, v: (r: ReturnLines) => number, when: (r: ReturnLines) => boolean, always = false) =>
+    addFirst(`${P2}${field}[0]`, key, (r) => (when(r) && (always || v(r) !== 0) ? money(v(r)) : BLANK));
+  tot("line29a.h", "f2_36", (r) => k1(r)!.line29a.h, has2);
+  tot("line29a.k", "f2_39", (r) => k1(r)!.line29a.k, has2);
+  tot("line29b.g", "f2_40", (r) => k1(r)!.line29b.g, has2);
+  tot("line29b.i", "f2_42", (r) => k1(r)!.line29b.i, has2);
+  tot("line29b.j", "f2_43", (r) => k1(r)!.line29b.j, has2);
+  tot("line30", "f2_45", (r) => k1(r)!.line30, has2, true);
+  tot("line31", "f2_46", (r) => k1(r)!.line31, has2);
+  tot("line32", "f2_47", (r) => k1(r)!.line32, has2, true);
+  ["A", "B"].forEach((row, i) => {
+    const pick = (r: ReturnLines, view: FakeTaxpayer) => k1(r)?.partIII[copyOf(view) * 2 + i];
+    addAny(`${P2}Table_Line33a-b[0].Row${row}[0].f2_${48 + i * 2}[0]`, `line33.${row}.a`, (r, _t, v) => pick(r, v)?.name ?? BLANK, true);
+    addAny(`${P2}Table_Line33a-b[0].Row${row}[0].f2_${49 + i * 2}[0]`, `line33.${row}.b`, (r, _t, v) => pick(r, v)?.ein ?? BLANK, true);
+    const c = `${P2}Table_Line33c-f[0].Row${row}[0].`, n0 = 52 + i * 4;
+    addAny(`${c}f2_${n0}[0]`, `line33.${row}.c`, (r, _t, v) => amt(pick(r, v)?.passiveLossAllowed));
+    addAny(`${c}f2_${n0 + 1}[0]`, `line33.${row}.d`, (r, _t, v) => amt(pick(r, v)?.passiveIncome));
+    addAny(`${c}f2_${n0 + 2}[0]`, `line33.${row}.e`, (r, _t, v) => amt(pick(r, v)?.nonpassiveLoss));
+    addAny(`${c}f2_${n0 + 3}[0]`, `line33.${row}.f`, (r, _t, v) => amt(pick(r, v)?.otherIncome));
+  });
+  tot("line34a.d", "f2_61", (r) => k1(r)!.line34a.d, has3);
+  tot("line34a.f", "f2_63", (r) => k1(r)!.line34a.f, has3);
+  tot("line34b.c", "f2_64", (r) => k1(r)!.line34b.c, has3);
+  tot("line34b.e", "f2_66", (r) => k1(r)!.line34b.e, has3);
+  tot("line35", "f2_68", (r) => k1(r)!.line35, has3, true);
+  tot("line36", "f2_69", (r) => k1(r)!.line36, has3);
+  tot("line37", "f2_70", (r) => k1(r)!.line37, has3, true);
+  // Line 41 = 26 + 32 + 37 + 39 + 40 → Schedule 1 line 5 (filled only with Parts II–V; otherwise line 26 goes there).
+  tot("line41", "f2_78", (r) => r.schedule1.rentalIncome, (r) => !!k1(r), true);
 }
 
 export const SCHEDULE_A_E_MAPS: FieldMap[] = [2023, 2024, 2025].flatMap((y) => [scheduleA(y), scheduleE(y)]);
@@ -167,13 +247,24 @@ function form8582_2025(): FieldMap {
     (when(r) && pick(f(r)!) != null ? money(pick(f(r)!)!) : BLANK);
   const n1 = (n: number) => `${P1}f1_${String(n).padStart(2, "0")}[0]`;
   const n2 = (n: number) => `${P2}f2_${String(n).padStart(2, "0")}[0]`;
+  // Activities after the Schedule E rental columns are K-1 activities (r.k1.activities, same order).
+  const k1Activity = (r: ReturnLines, i: number) => {
+    const a = r.k1?.activities[i - (r.scheduleE?.columns.length ?? 0)];
+    return a ? { a, k: r.k1!.k1s[a.k1] } : undefined;
+  };
   const name = (r: ReturnLines, i: number) => {
+    const k1 = k1Activity(r, i);
+    if (k1) return `${k1.k.entityName}${k1.a.kind === "rental" ? " (rental real estate)" : ""}`;
     const c = r.scheduleE?.columns[i];
     if (!c) return BLANK;
     return c.property.propertyType === 6 ? `Royalties${c.property.address ? `: ${c.property.address.split(",")[0]}` : ""}` : `Rental: ${c.property.address.split(",")[0]}`;
   };
   // Schedule E line 22 isn't completed for royalty properties (their result stays on line 21).
-  const formLine = (r: ReturnLines, i: number) => (r.scheduleE?.columns[i]?.property.propertyType === 6 ? "Sch E, line 21" : "Sch E, line 22");
+  const formLine = (r: ReturnLines, i: number) => {
+    const k1 = k1Activity(r, i);
+    if (k1) return k1.k.type === "trust" ? "Sch E, line 33" : "Sch E, line 28";
+    return r.scheduleE?.columns[i]?.property.propertyType === 6 ? "Sch E, line 21" : "Sch E, line 22";
+  };
   const listed = (r: ReturnLines, cls: "line1" | "line2") => (f(r)?.activities ?? []).map((a, i) => ({ ...a, i })).filter((a) => a.cls === cls);
   const losses = (r: ReturnLines) => (f(r)?.activities ?? []).map((a, i) => ({ ...a, i })).filter((a) => a.cls !== "nonpassive" && a.loss > 0);
   const line1Losses = (r: ReturnLines) => losses(r).filter((a) => a.cls === "line1");
