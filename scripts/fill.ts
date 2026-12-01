@@ -19,7 +19,8 @@ import { PDFDocument } from "pdf-lib";
 import { runBatch, parseFormSpecs } from "../src/pipeline/batch";
 import { mergePdfs } from "../src/merger/index";
 import { outputDir } from "../src/config/paths";
-import { writeAnswerKey } from "../src/packet/answer-key";
+import { buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
+import { appendManifest, manifestRow } from "../src/packet/manifest";
 
 /**
  * IRS assembly order priority:
@@ -51,6 +52,7 @@ program
   .option("--merge-name <name>",   "Output filename for the merged PDF (default: merged_<timestamp>.pdf)")
   .option("--clean",               "Delete individual PDFs after a successful --merge")
   .option("--no-answer-key",       "Don't write the <packet>.json answer key beside a merged PDF")
+  .option("--no-manifest",         "Don't append the packet to manifest.csv / manifest.jsonl beside it")
   .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
   .parse(process.argv);
 
@@ -116,12 +118,20 @@ const opts = program.opts();
         chalk.green(`  ✓ Merged → ${path.basename(merged)} (${pageCount.toLocaleString()} pages, ${sizeMb} MB)`)
       );
 
-      // Answer key beside the packet (before --clean removes the individual PDFs it reads).
-      if (opts.answerKey !== false) {
-        const keyPath = await writeAnswerKey({
+      // Answer key and manifest row (before --clean removes the individual PDFs the key reads).
+      if (opts.answerKey !== false || opts.manifest !== false) {
+        const key = await buildAnswerKey({
           packetPath: merged, documents: sorted, households: result.households, taxYear, sameTaxpayer: result.sameTaxpayer,
         });
-        console.log(chalk.green(`  ✓ Answer key → ${path.basename(keyPath)}${result.sameTaxpayer ? " (not tax-consistent: --same-taxpayer)" : ""}`));
+        let keyFile: string | null = null;
+        if (opts.answerKey !== false) {
+          keyFile = path.basename(await saveAnswerKey(merged, key));
+          console.log(chalk.green(`  ✓ Answer key → ${keyFile}${result.sameTaxpayer ? " (not tax-consistent: --same-taxpayer)" : ""}`));
+        }
+        if (opts.manifest !== false) {
+          const csv = await appendManifest(path.dirname(merged), manifestRow(key, keyFile, merged));
+          console.log(chalk.green(`  ✓ Manifest → ${path.basename(csv)} (+1 row)`));
+        }
       }
 
       if (clean) {

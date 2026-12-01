@@ -99,6 +99,9 @@ All functionality is available through `npm run` commands. Pass additional flags
 | `npm run fill:common` | Fill the 10 most common forms (1040, W-2, Schedules A–SE, 1099s) |
 | `npm run fill:merge` | Fill all forms and merge output into one PDF |
 | `npm run forms` | List all available form IDs and display names |
+| `npm run fill:common:itemized` | Same forms as `fill:common`, with every household itemizing (Schedule A) |
+| `npm run fill:10pg` … `fill:2000pg`, `fill:all-tiers` | Large single-taxpayer packets for volume testing (not tax-consistent) |
+| `npm run manifest -- <folder>` | Rebuild `manifest.csv` / `manifest.jsonl` from the packet answer keys in a folder |
 | `npm run validate` | Fill the common forms for each profile × year (2023–2025) and check household/cross-form consistency |
 | `npm run build` | Compile TypeScript to `/dist/` |
 | `npm run start` | Run the compiled build |
