@@ -5,7 +5,7 @@
  *
  * A line can carry a worksheet line number, an amount or a short text value, where it comes from on
  * the return (`from`, e.g. "Form 1040 line 15") and where it goes (`flowsTo`). Those are recorded in
- * the answer key; `from` is also printed, small, under the label.
+ * the answer key, and printed small under the label as "(from » flowsTo)".
  */
 import fs from "fs-extra";
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
@@ -122,7 +122,10 @@ export async function addStatementPages(pdfPath: string, header: PageHeader, sec
     st.lines.forEach((ln, i) => {
       const text = st.footnotes ? `${i + 1}. ${ln.label}` : ln.label;
       const rows = wrap(text, font, 9, st.footnotes ? PAGE[0] - 2 * M : labelW);
-      const extra = ln.from && !st.footnotes ? 10 : 0;
+      // A small note under the label: where the value comes from and/or where it goes.
+      // (WinAnsi, the standard fonts' encoding, has no "→"; "»" is the closest it has.)
+      const note = st.footnotes ? "" : [ln.from, ln.flowsTo ? `» ${ln.flowsTo}` : ""].filter(Boolean).join(" ");
+      const extra = note ? 10 : 0;
       if (y - rows.length * 12 - extra < M) newPage();
       if (ln.line) page.drawText(ln.line, { x: M, y, size: 9, font: bold, color: ink });
       rows.forEach((row, r) => {
@@ -133,7 +136,7 @@ export async function addStatementPages(pdfPath: string, header: PageHeader, sec
         }
         y -= 12;
       });
-      if (extra) { page.drawText(`(${ln.from})`, { x: labelX, y: y + 2, size: 7, font, color: grey }); y -= extra; }
+      if (extra) { page.drawText(`(${note})`, { x: labelX, y: y + 2, size: 7, font, color: grey }); y -= extra; }
       y -= 3;
     });
     if (st.table) {
