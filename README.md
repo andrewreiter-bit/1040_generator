@@ -279,10 +279,11 @@ All flags work the same way on `npm run dev` and `npm run fill`.
 | `-c, --count <n>` | `1` | Global number of unique submissions per form |
 | `-f, --forms <ids>` | all | Forms to fill. Use `id` or `id:N` for per-form counts |
 | `-s, --seed <n>` | random | Base seed for reproducible output |
-| `-y, --year <n>` | `2025` | Tax year |
+| `-y, --year <n>` | `2025` | Tax year. Forms and templates come from `forms_<year>/` and `templates_<year>/` when those exist (unless `FORMS_DIR` / `TEMPLATES_DIR` are set), so no folders are swapped |
 | `-j, --concurrency <n>` | `3` | Max parallel operations |
 | `-m, --merge` | off | Merge all generated PDFs into a single bundled PDF |
 | `--merge-name <name>` | timestamped | Output filename for the merged PDF |
+| `-p, --profile <name>` | built-in random | Household profile from `profiles/factory_<name>.ts` (`jordan_single`, `rivera_mfj`, `retired_single`, `original_random`). Recorded in the answer key and manifest |
 | `--errors <n\|types>` | `0` (or `$ERRORS`) | Inject labelled errors into each return: a count of different random types, or a list of types (`math`, `transposition`, `source-mismatch`, `ssn-mismatch`, `missing-document`, `missing-schedule`). Each one is listed in the packet's answer key. Not with `--same-taxpayer` |
 | `--error-seed <n>` | `0` | Pick different errors for the same households |
 | `--scan <preset>` | `off` (or `$SCAN`) | Make the merged packet look scanned: `light` (200 dpi colour), `office` (150 dpi grayscale, tilted, soft) or `fax` (200 dpi black-and-white, more tilt, speckles). The result is image-only, with no text layer. Needs python3 with pypdfium2, Pillow and numpy (`PYTHON` picks the interpreter) |

@@ -38,8 +38,6 @@ CLEAN_NAME="${CLEAN_NAME#factory_}"
 CLEAN_NAME="${CLEAN_NAME%.ts}"
 
 PROFILE_FILE="profiles/factory_${CLEAN_NAME}.ts"
-
-# Pre-flight safety checks before modifying active folders
 if [ ! -f "$PROFILE_FILE" ]; then
   echo "Error: Profile not found at '$PROFILE_FILE'"
   exit 1
@@ -48,17 +46,13 @@ fi
 YEARS=(2023 2024 2025)
 for YEAR in "${YEARS[@]}"; do
   if [ ! -d "forms_${YEAR}" ] || [ ! -d "templates_${YEAR}" ]; then
-    echo "Error: Missing backup folder 'forms_${YEAR}' or 'templates_${YEAR}'."
-    echo "Make sure all three year backups exist before running this script."
+    echo "Error: Missing year folder 'forms_${YEAR}' or 'templates_${YEAR}'."
     exit 1
   fi
 done
 
-echo "Activating profile: $PROFILE_FILE"
-# Recorded in each packet's answer key (output/<name>.json).
-export PACKET_PROFILE="$CLEAN_NAME"
-cp "$PROFILE_FILE" src/faker/factory.ts
-
+# fill loads the profile by name (--profile) and reads forms_<year>/templates_<year> in place, so
+# nothing in src/, forms/ or templates/ is copied or swapped.
 INDEX=1
 for YEAR in "${YEARS[@]}"; do
   YEAR_SEED=$((BASE_SEED + INDEX))
@@ -68,19 +62,10 @@ for YEAR in "${YEARS[@]}"; do
   echo "Generating ${YEAR} return for '${CLEAN_NAME}' (seed: ${YEAR_SEED})..."
   echo "------------------------------------------------------------"
 
-  rm -rf forms templates
-  cp -R "forms_${YEAR}" forms
-  cp -R "templates_${YEAR}" templates
-
-  npm run fill:common -- -y "$YEAR" --seed "$YEAR_SEED" --merge --merge-name "$OUT_FILE"
+  npm run fill:common -- --profile "$CLEAN_NAME" -y "$YEAR" --seed "$YEAR_SEED" --merge --clean --merge-name "$OUT_FILE"
 
   INDEX=$((INDEX + 1))
 done
-
-# Restore 2025 as the active default
-rm -rf forms templates
-cp -R forms_2025 forms
-cp -R templates_2025 templates
 
 echo "============================================================"
 echo "Done! Created 3 merged returns in output/:"

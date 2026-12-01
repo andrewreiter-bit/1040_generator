@@ -24,6 +24,7 @@ import { FakeTaxpayer } from "../src/faker/taxpayer";
 import { FormTemplate, FieldDefinition } from "../src/templates/schema";
 import { loadTemplate } from "../src/templates/store";
 import { fillForm, FillResult } from "../src/filler/index";
+import { loadProfile } from "../src/faker/profiles";
 import { getFieldMap, fieldNameForKey, FieldMap } from "../src/fieldmaps";
 import { deductionAmount } from "../src/fieldmaps/f1040";
 import { w4ChildrenAmount, w4OtherDependentsAmount } from "../src/fieldmaps/fw4";
@@ -87,12 +88,7 @@ function byKey(run: FormRun, map: FieldMap, key: string): string | undefined {
   return name ? run.result.fieldValues[name] : undefined;
 }
 
-function loadProfile(name: string): (seed?: number, year?: number) => FakeTaxpayer {
-  const file = path.resolve(process.cwd(), "profiles", `factory_${name}.ts`);
-  if (!fs.existsSync(file)) throw new Error(`Profile not found: ${file}`);
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  return require(file).createTaxpayer;
-}
+
 
 /** Fields that must hold numbers: dollar fields and every line a formula reads. */
 function numericFields(template: FormTemplate): FieldDefinition[] {
