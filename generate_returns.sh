@@ -44,6 +44,8 @@ for YEAR in "${YEARS[@]}"; do
 done
 
 echo "Activating profile: $PROFILE_FILE"
+# Recorded in each packet's answer key (output/<name>.json).
+export PACKET_PROFILE="$CLEAN_NAME"
 cp "$PROFILE_FILE" src/faker/factory.ts
 
 INDEX=1

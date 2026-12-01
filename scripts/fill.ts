@@ -19,6 +19,7 @@ import { PDFDocument } from "pdf-lib";
 import { runBatch, parseFormSpecs } from "../src/pipeline/batch";
 import { mergePdfs } from "../src/merger/index";
 import { outputDir } from "../src/config/paths";
+import { writeAnswerKey } from "../src/packet/answer-key";
 
 /**
  * IRS assembly order priority:
@@ -49,6 +50,7 @@ program
   .option("-m, --merge",           "Merge all generated PDFs into a single bundled PDF")
   .option("--merge-name <name>",   "Output filename for the merged PDF (default: merged_<timestamp>.pdf)")
   .option("--clean",               "Delete individual PDFs after a successful --merge")
+  .option("--no-answer-key",       "Don't write the <packet>.json answer key beside a merged PDF")
   .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
   .parse(process.argv);
 
@@ -113,6 +115,14 @@ const opts = program.opts();
       console.log(
         chalk.green(`  ✓ Merged → ${path.basename(merged)} (${pageCount.toLocaleString()} pages, ${sizeMb} MB)`)
       );
+
+      // Answer key beside the packet (before --clean removes the individual PDFs it reads).
+      if (opts.answerKey !== false) {
+        const keyPath = await writeAnswerKey({
+          packetPath: merged, documents: sorted, households: result.households, taxYear, sameTaxpayer: result.sameTaxpayer,
+        });
+        console.log(chalk.green(`  ✓ Answer key → ${path.basename(keyPath)}${result.sameTaxpayer ? " (not tax-consistent: --same-taxpayer)" : ""}`));
+      }
 
       if (clean) {
         let removed = 0;

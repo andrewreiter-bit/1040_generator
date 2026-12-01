@@ -34,7 +34,7 @@ rm -rf output && mkdir -p output/review
 **3. Generate, check and collect each profile.** The number after the profile name is the *seed*. Seed 100 produces the same returns every time; use a different number to get different households.
 
 ```bash
-for p in original_random jordan_single rivera_mfj retired_single; do ./generate_returns.sh $p 100 && npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_return.pdf output/review/; done
+for p in original_random jordan_single rivera_mfj retired_single; do ./generate_returns.sh $p 100 && npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_return.{pdf,json} output/review/; done
 ```
 
 Each profile should end with `✓ all gated checks passed`. That line means the validator re-checked the same returns (same seeds) and found the forms consistent with each other and with the household's data. If a profile prints `✗`, don't send its returns; see "If something fails" below.
@@ -45,7 +45,7 @@ Each profile should end with `✓ all gated checks passed`. That line means the 
 git checkout -- src/faker/factory.ts
 ```
 
-**5. Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`. Send only these: the other files in `output/` are the individual forms they were built from.
+**5. Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`, each with its answer key (`rivera_mfj_2025_return.json`, see below). Send only these: the other files in `output/` are the individual forms they were built from.
 
 ## What the reviewers will see
 
@@ -57,12 +57,38 @@ git checkout -- src/faker/factory.ts
   - Schedule 1-A tips use W-2 box 7. The five tipped-occupation names are illustrative, not from Treasury's official list.
   - On Schedule C, vehicle loan interest goes on line 16b and personal property tax on line 23, as the Schedule C instructions direct (some tax software puts both on line 9).
 
+## Answer key (`<packet>.json`)
+
+Every merged packet gets a JSON answer key with the same name beside it, so test and data-science teams can score extraction without reading the PDFs. It contains:
+
+- **`packet`:**
+  - the file name, page count, tax year and profile
+  - the seeds and git commit, which together reproduce it exactly
+- **`flags`:**
+  - `taxConsistent`: `false` for the `fill:Npg` page-tier packets, whose W-2 and 1099 amounts come from separate made-up payers and don't flow to the 1040. Use those for volume and layout testing only.
+  - `itemizedForced`: `true` when made with `FORCE_ITEMIZE=1`.
+- **`households`:**
+  - the household's input data
+  - for tax-consistent packets, the full computed return, plus a `summary` of the key 1040 lines (AGI, taxable income, total tax, refund or amount owed)
+- **`documents`,** in packet order, each with:
+  - the form, title and page range (1-based, in the merged PDF)
+  - every filled field (checkboxes only when checked), with:
+    - `key`: the project's name for the line, such as `line11`, when the form has a field map
+    - `line`, `label` and `value`
+    - `page`: the page in the merged PDF
+    - `rect`: `[x0, y0, x1, y1]` in PDF points, origin bottom-left; `pageSizes` gives each page's size in the same units
+
+Notes:
+
+- **Comb-box fields.** SSNs, EINs and account numbers in comb boxes are stored without separators, but the PDF prints them one digit per box, so a plain text extract shows spaces between the digits.
+- **No answer key:** add `--no-answer-key` to a `fill` command.
+
 ## Returns with Schedule A (itemized)
 
 Only about 1 in 7 households itemizes, so most returns have no Schedule A. To get a set where **every** return itemizes and includes Schedule A, put `FORCE_ITEMIZE=1` in front of the same commands. The files are named `…_itemized_return.pdf`, so they don't overwrite the standard set.
 
 ```bash
-for p in original_random jordan_single rivera_mfj; do FORCE_ITEMIZE=1 ./generate_returns.sh $p 100 && FORCE_ITEMIZE=1 npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_itemized_return.pdf output/review/; done
+for p in original_random jordan_single rivera_mfj; do FORCE_ITEMIZE=1 ./generate_returns.sh $p 100 && FORCE_ITEMIZE=1 npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_itemized_return.{pdf,json} output/review/; done
 ```
 
 Then restore the project as in step 4. Notes:

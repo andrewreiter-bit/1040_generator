@@ -1,0 +1,169 @@
+/**
+ * Answer-key sidecar for a merged return packet: one JSON file beside the PDF that says what's in it,
+ * so test and data-science teams can score extraction automatically.
+ *
+ *   packet       file name, page count, tax year, profile, seeds, git commit, generation time
+ *   flags        taxConsistent (false for --same-taxpayer page-tier packets: their W-2/1099 amounts come
+ *                from per-copy payers and don't flow to the 1040), itemizedForced (FORCE_ITEMIZE=1)
+ *   households   the household's input facts and, when tax-consistent, the computed return (every line
+ *                the engine produces) plus a short summary of the key Form 1040 lines
+ *   documents    each document in packet order: form, title, which household, its 1-based page range in
+ *                the merged PDF, and every field that was filled (checkboxes only when checked) with its
+ *                field-map key, IRS line, label, value, packet page and rectangle
+ *
+ * Rectangles are PDF points [x0, y0, x1, y1] with the origin at the page's bottom-left; `pageSizes`
+ * gives each packet page's width and height in the same units. Geometry is read from the blank form
+ * (forms/<id>.pdf), whose widgets sit where the merged (flattened) values are drawn.
+ */
+import fs from "fs-extra";
+import path from "path";
+import { execSync } from "child_process";
+import { PDFDocument, PDFDict, PDFRef } from "pdf-lib";
+import { FakeTaxpayer } from "../faker/taxpayer";
+import { computeReturn } from "../tax/compute";
+import { getFieldMap } from "../fieldmaps";
+import { loadTemplate } from "../templates/store";
+import { formsDir } from "../config/paths";
+import { FillResult } from "../filler/index";
+
+export const ANSWER_KEY_SCHEMA_VERSION = 1;
+
+export interface PacketDocument extends FillResult {
+  submission: number;
+  seed: number;
+  docIndex: number;
+  docCount: number;
+  docLabel: string;
+}
+
+interface FieldGeometry { page: number; rect: [number, number, number, number] }
+
+const geometryCache = new Map<string, Promise<Map<string, FieldGeometry>>>();
+
+/** Field name → page index and rectangle of its first widget, from the blank form PDF. */
+function formGeometry(formId: string): Promise<Map<string, FieldGeometry>> {
+  const key = path.join(formsDir(), `${formId}.pdf`);
+  if (!geometryCache.has(key)) {
+    geometryCache.set(key, (async () => {
+      const out = new Map<string, FieldGeometry>();
+      if (!(await fs.pathExists(key))) return out;
+      const doc = await PDFDocument.load(await fs.readFile(key), { ignoreEncryption: true });
+      // Widget dictionary → page index, from each page's /Annots.
+      const pageOf = new Map<PDFDict, number>();
+      doc.getPages().forEach((page, i) => {
+        const annots = page.node.Annots();
+        if (!annots) return;
+        for (let k = 0; k < annots.size(); k++) {
+          const ref = annots.get(k);
+          const dict = ref instanceof PDFRef ? doc.context.lookup(ref, PDFDict) : ref;
+          if (dict instanceof PDFDict) pageOf.set(dict, i);
+        }
+      });
+      for (const field of doc.getForm().getFields()) {
+        const widget = field.acroField.getWidgets()[0];
+        if (!widget) continue;
+        const r = widget.getRectangle();
+        const round = (n: number) => Math.round(n * 100) / 100;
+        out.set(field.getName(), { page: pageOf.get(widget.dict) ?? 0, rect: [round(r.x), round(r.y), round(r.x + r.width), round(r.y + r.height)] });
+      }
+      return out;
+    })());
+  }
+  return geometryCache.get(key)!;
+}
+
+function gitCommit(): string | undefined {
+  try { return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return undefined; }
+}
+
+/** The key Form 1040 lines, for a quick look without walking the whole return. */
+function summary(r: ReturnType<typeof computeReturn>) {
+  return {
+    filingStatus: undefined as string | undefined,
+    wages: r.wages, totalIncome: r.totalIncome, agi: r.agi, deduction: r.deduction, itemizes: r.itemizes,
+    qbiDeduction: r.qbiDeduction, additionalDeductions: r.additionalDeductions, taxableIncome: r.taxableIncome,
+    tax: r.tax, totalCredits: r.totalCredits, otherTaxes: r.otherTaxes, totalTax: r.totalTax,
+    totalWithholding: r.totalWithholding, refundableCredits: r.refundableCredits, totalPayments: r.totalPayments,
+    refund: r.refund, amountOwed: r.amountOwed,
+  };
+}
+
+export async function buildAnswerKey(args: {
+  packetPath: string;
+  documents: PacketDocument[];          // in merge order
+  households: Array<{ submission: number; seed: number; taxpayer: FakeTaxpayer }>;
+  taxYear: number;
+  sameTaxpayer: boolean;
+}): Promise<Record<string, unknown>> {
+  const { packetPath, documents, households, taxYear, sameTaxpayer } = args;
+  const pageSizes: Array<[number, number]> = [];
+  const docsOut: Array<Record<string, unknown>> = [];
+  let nextPage = 1;
+  for (const d of documents) {
+    const pdf = await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true });
+    const pages = pdf.getPageCount();
+    pdf.getPages().forEach((p) => { const { width, height } = p.getSize(); pageSizes.push([Math.round(width * 100) / 100, Math.round(height * 100) / 100]); });
+    const start = nextPage;
+    nextPage += pages;
+    const geometry = await formGeometry(d.formId);
+    const map = getFieldMap(d.formId, taxYear);
+    let template: Awaited<ReturnType<typeof loadTemplate>> | undefined;
+    try { template = await loadTemplate(d.formId); } catch { template = undefined; }
+    const defs = new Map((template?.fields ?? []).map((f) => [f.pdfFieldName, f]));
+    const fields = Object.entries(d.fieldValues)
+      .filter(([, v]) => v !== "" && v !== "Off")
+      .map(([name, value]) => {
+        const g = geometry.get(name);
+        const def = defs.get(name);
+        return {
+          pdfField: name,
+          key: map?.fields[name]?.key,
+          line: def?.lineNumber,
+          label: def?.labelHint,
+          type: def?.fieldType,
+          value,
+          page: g ? start + g.page : undefined,
+          rect: g?.rect,
+        };
+      });
+    docsOut.push({
+      formId: d.formId,
+      title: template?.displayName,
+      household: sameTaxpayer ? 0 : d.submission,
+      document: d.docLabel,
+      copy: sameTaxpayer ? d.docIndex : undefined,
+      pages: { start, end: nextPage - 1 },
+      fieldsFilled: fields.length,
+      fields,
+    });
+  }
+  return {
+    schemaVersion: ANSWER_KEY_SCHEMA_VERSION,
+    packet: {
+      file: path.basename(packetPath),
+      pageCount: nextPage - 1,
+      taxYear,
+      profile: process.env.PACKET_PROFILE ?? null,
+      seeds: households.map((h) => h.seed),
+      gitCommit: gitCommit() ?? null,
+      generatedAt: new Date().toISOString(),
+      units: "rect = PDF points [x0, y0, x1, y1], origin at the page's bottom-left; pageSizes[i] = [width, height] of packet page i + 1",
+    },
+    flags: { taxConsistent: !sameTaxpayer, itemizedForced: process.env.FORCE_ITEMIZE === "1" },
+    households: households.map((h) => {
+      const r = sameTaxpayer ? undefined : computeReturn(h.taxpayer);
+      const s = r ? { ...summary(r), filingStatus: h.taxpayer.filingStatus } : undefined;
+      return { household: sameTaxpayer ? 0 : h.submission, seed: h.seed, taxpayer: h.taxpayer, summary: s, return: r };
+    }),
+    pageSizes,
+    documents: docsOut,
+  };
+}
+
+/** Write `<packet>.json` beside the merged PDF; returns its path. */
+export async function writeAnswerKey(args: Parameters<typeof buildAnswerKey>[0]): Promise<string> {
+  const key = await buildAnswerKey(args);
+  const out = args.packetPath.replace(/\.pdf$/i, "") + ".json";
+  await fs.writeFile(out, JSON.stringify(key, null, 1));
+  return out;
+}

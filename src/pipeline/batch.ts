@@ -3,6 +3,7 @@ import { runForm } from "./runner";
 import { createTaxpayer } from "../faker/factory";
 import { createPayer, FakePayer } from "../faker/payer";
 import { FillResult } from "../filler/index";
+import { FakeTaxpayer } from "../faker/taxpayer";
 import { FORM_REGISTRY, FormEntry, getForm } from "../registry/forms";
 import { documentsFor, scheduleGaps } from "../tax/documents";
 import { assertFormYear } from "../config/tax-year";
@@ -61,6 +62,10 @@ export interface BatchResult {
   errors: Array<{ formId: string; submission: number; error: string }>;
   noDocuments: Array<{ formId: string; submission: number }>;
   missingSchedules: Array<{ formId: string; submission: number; taxYear: number }>;
+  /** The households behind the results (one shared household in --same-taxpayer mode), for the answer key. */
+  households: Array<{ submission: number; seed: number; taxpayer: FakeTaxpayer }>;
+  /** --same-taxpayer: per-copy payers, so the packet isn't tax-consistent. */
+  sameTaxpayer: boolean;
 }
 
 /** Normalise the `forms` / `formIds` option into a list of FormSpecs. */
@@ -244,6 +249,10 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
     errors,
     noDocuments,
     missingSchedules,
+    households: sharedTaxpayer
+      ? [{ submission: 0, seed: sharedTaxpayer.seed, taxpayer: sharedTaxpayer }]
+      : taxpayers.map(({ index, taxpayer }) => ({ submission: index, seed: taxpayer.seed, taxpayer })),
+    sameTaxpayer: !!sharedTaxpayer,
   };
 }
 
