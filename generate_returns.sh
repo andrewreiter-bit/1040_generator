@@ -14,7 +14,7 @@ if [ $# -lt 1 ]; then
   echo "Labelled errors (2 per return, listed in the answer key): ERRORS=2 ./generate_returns.sh jordan_single 100"
   echo ""
   echo "Available profiles:"
-  ls -1 profiles/factory_*.ts 2>/dev/null | sed "s|^profiles/||" | sed 's/^factory_//; s/\.ts$//' | sed 's/^/  - /' || echo "  (none found in profiles/)"
+  ls -1 profiles/factory_*.ts profiles/*.json 2>/dev/null | sed "s|^profiles/||" | sed 's/^factory_//; s/\.ts$//; s/\.json$//' | sed 's/^/  - /' || echo "  (none found in profiles/)"
   exit 1
 fi
 
@@ -37,9 +37,9 @@ CLEAN_NAME="${RAW_NAME##*/}"
 CLEAN_NAME="${CLEAN_NAME#factory_}"
 CLEAN_NAME="${CLEAN_NAME%.ts}"
 
-PROFILE_FILE="profiles/factory_${CLEAN_NAME}.ts"
-if [ ! -f "$PROFILE_FILE" ]; then
-  echo "Error: Profile not found at '$PROFILE_FILE'"
+# A TypeScript profile (profiles/factory_<name>.ts) or a JSON spec (profiles/<name>.json).
+if [ ! -f "profiles/factory_${CLEAN_NAME}.ts" ] && [ ! -f "profiles/${CLEAN_NAME}.json" ]; then
+  echo "Error: no profile '${CLEAN_NAME}' (looked for profiles/factory_${CLEAN_NAME}.ts and profiles/${CLEAN_NAME}.json)"
   exit 1
 fi
 

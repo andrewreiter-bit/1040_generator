@@ -1,0 +1,12 @@
+{
+  "name": "young_family",
+  "description": "A married couple filing jointly in their 30s with two or three children and a W-2 income of $90,000–$200,000; they itemize.",
+  "match": {
+    "filingStatus": "MFJ",
+    "children": [2, 3],
+    "age": [28, 42],
+    "wages": [90000, 200000]
+  },
+  "identity": { "lastName": "Nguyen" },
+  "add": { "itemize": true }
+}
