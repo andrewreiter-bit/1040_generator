@@ -1,6 +1,6 @@
 import pLimit from "p-limit";
 import { runForm } from "./runner";
-import { createTaxpayer } from "../faker/factory";
+import { loadProfile } from "../faker/profiles";
 import { createPayer, FakePayer } from "../faker/payer";
 import { FillResult } from "../filler/index";
 import { FakeTaxpayer } from "../faker/taxpayer";
@@ -44,6 +44,8 @@ export interface BatchOptions {
   forceReanalyze?: boolean;
   /** Reuse one taxpayer across all forms while generating distinct payers per W-2/1099/K-1. */
   sameTaxpayer?: boolean;
+  /** Household profile (profiles/factory_<name>.ts). Default: the built-in random households. */
+  profile?: string;
   /** false leaves filled PDFs editable (fill --errors flattens them after injecting). Default true. */
   flatten?: boolean;
 }
@@ -96,6 +98,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
   } = opts;
 
   assertFormYear(taxYear);
+  const createTaxpayer = loadProfile(opts.profile);
   const formSpecs = resolveFormSpecs(opts);
   const limit = pLimit(concurrency);
   const results: BatchResult["results"] = [];

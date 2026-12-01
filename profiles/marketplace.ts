@@ -1,3 +1,2 @@
-// Lets profile files import "./marketplace" both from profiles/ and after
-// generate_returns.sh copies them to src/faker/factory.ts.
+// Lets profile files (loaded by `fill --profile`) import "./marketplace" from profiles/.
 export * from "../src/faker/marketplace";

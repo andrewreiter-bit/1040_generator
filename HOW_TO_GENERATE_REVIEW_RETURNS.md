@@ -39,19 +39,13 @@ for p in original_random jordan_single rivera_mfj retired_single; do ./generate_
 
 Each profile should end with `✓ all gated checks passed`. That line means the validator re-checked the same returns (same seeds) and found the forms consistent with each other and with the household's data. If a profile prints `✗`, don't send its returns; see "If something fails" below.
 
-**4. Put the project back to its default state.** The generator temporarily swaps in the chosen profile; this undoes that:
-
-```bash
-git checkout -- src/faker/factory.ts
-```
-
-**5. Write the manifest for the set,** then send the folder:
+**4. Write the manifest for the set,** then send the folder:
 
 ```bash
 npm run manifest -- output/review
 ```
 
-**Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`, each with its answer key (`rivera_mfj_2025_return.json`, see below). Send only these: the other files in `output/` are the individual forms they were built from.
+**Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`, each with its answer key (`rivera_mfj_2025_return.json`, see below). Send only these: `output/` also holds the packets' manifest and any earlier runs.
 
 ## What the reviewers will see
 
@@ -104,7 +98,7 @@ The manifest lists every packet in a folder, one row each, so a set can be filte
   - its key 1040 numbers: filing status, AGI, taxable income, total tax, and refund or amount owed (blank for page-tier packets)
 - **The `.jsonl` version** has the same rows plus a count for each form.
 - **Automatic.** Every `fill` run that merges a packet adds its row to `output/manifest.csv` and `output/manifest.jsonl`. Clearing `output/` (step 2) starts a new manifest.
-- **Rebuilding.** `npm run manifest -- <folder>` writes a fresh manifest from the answer keys in any folder. That's how step 5 makes one for just the review set.
+- **Rebuilding.** `npm run manifest -- <folder>` writes a fresh manifest from the answer keys in any folder. That's how step 4 makes one for just the review set.
 - **Blank profile.** The profile column is filled when the packet comes from `generate_returns.sh`, and blank when `fill` is run directly.
 - **Skipping it.** Add `--no-manifest` to a `fill` command.
 
@@ -116,7 +110,7 @@ Only about 1 in 7 households itemizes, so most returns have no Schedule A. To ge
 for p in original_random jordan_single rivera_mfj; do FORCE_ITEMIZE=1 ./generate_returns.sh $p 100 && FORCE_ITEMIZE=1 npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_*_itemized_return.{pdf,json} output/review/; done
 ```
 
-Then restore the project as in step 4. Notes:
+Notes:
 
 - **Same households.** Each one is the same as in the normal set (same seed): same people, wages and dependents. A household that took the standard deduction gets Schedule A detail (state and local taxes, mortgage interest and gifts to charity) totalling 1.15–1.8 times its standard deduction, so itemizing is the right choice. The validator checks those returns the same way.
 - **Schedule A–related forms.** Because these households now itemize, some also get the related forms that come with itemizing, such as Form 4952 for investment interest, Form 8283 for noncash gifts and Form 4684 for disaster losses.
@@ -131,7 +125,7 @@ The IRS PDFs for W-2s, 1099s and 1098s hold every copy of the form (Copy A for t
 for p in original_random jordan_single rivera_mfj retired_single; do COPIES=B ./generate_returns.sh $p 100 && npm run -s validate -- --profiles $p --base-seed 100 --gate 3 && cp output/${p}_20[0-9][0-9]_copyB_return.{pdf,json} output/review/; done
 ```
 
-Then restore the project as in step 4. Notes:
+Notes:
 
 - **Same returns, fewer pages.** The households and every number are the same as the normal set; only the extra copies are gone. A typical 2025 packet goes from about 65 pages to about 23.
 - **The answer key follows.** Page ranges and field pages match the shorter packet, and each W-2 or 1099 lists only its Copy B fields.
@@ -146,7 +140,7 @@ To test whether a tool catches mistakes, put `ERRORS=2` in front of the commands
 for p in original_random jordan_single rivera_mfj retired_single; do ERRORS=2 ./generate_returns.sh $p 100 && cp output/${p}_20[0-9][0-9]_errors_return.{pdf,json} output/review/; done
 ```
 
-Then restore the project as in step 4. The validator is left out on purpose: it checks that a return is correct, and these aren't.
+The validator is left out on purpose: it checks that a return is correct, and these aren't.
 
 **Error types:**
 
@@ -179,7 +173,7 @@ To test extraction on returns that look scanned rather than printed from softwar
 for p in original_random jordan_single rivera_mfj retired_single; do SCAN=office ./generate_returns.sh $p 100 && cp output/${p}_20[0-9][0-9]_scan-office_return.{pdf,json} output/review/; done
 ```
 
-Then restore the project as in step 4. The validator isn't needed here, because the returns are the same as the normal set.
+The validator isn't needed here, because the returns are the same as the normal set.
 
 | Preset | Looks like | Size per page |
 |---|---|---|
@@ -198,10 +192,11 @@ Notes:
 ## Options
 
 - **Different households:** change the seed, for example `./generate_returns.sh original_random 250`, and use the same number in the `validate` command.
+- **One year, or without the generator:** `fill` takes the profile directly, for example `npm run fill:common -- --profile rivera_mfj -y 2024 --seed 102 --merge --clean --merge-name rivera_2024.pdf`. It reads that year's forms from `forms_2024/` and `templates_2024/` in place. The generator uses seeds base+1, +2 and +3 for 2023, 2024 and 2025, so seed 102 is the 2024 return of the seed-100 set.
 - **More than one set:** run step 3 with several seeds, such as 100, 200 and 300. Copy each set into its own folder before the next run, since each run overwrites the files of the same name.
 
 ## If something fails
 
-- **`Error: Missing backup folder 'forms_2023'`** (or 2024/2025): the installed IRS forms are missing from the project folder. Ask whoever set up the project.
+- **`Error: Missing year folder 'forms_2023'`** (or 2024/2025): the installed IRS forms are missing from the project folder. Ask whoever set up the project.
 - **A `✗` from the validator:** the output names the failing check. Don't send those returns. Either try another seed, or save the output and pass it to the project's maintainer.
-- **`git status` shows `src/faker/factory.ts` as changed:** run step 4 again.
+- **`git status` shows `src/faker/factory.ts` as changed:** that was left by the generator before it took `--profile` (it used to copy the profile over that file). Run `git checkout -- src/faker/factory.ts` once.

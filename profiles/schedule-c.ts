@@ -1,3 +1,2 @@
-// Lets profile files import "./schedule-c" both from profiles/ and after
-// generate_returns.sh copies them to src/faker/factory.ts.
+// Lets profile files (loaded by `fill --profile`) import "./schedule-c" from profiles/.
 export * from "../src/faker/schedule-c";

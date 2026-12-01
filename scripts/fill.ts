@@ -13,6 +13,7 @@
  *   npx ts-node scripts/fill.ts --forms f1040,fw2,f1099int --merge --copies B   # W-2/1099: Copy B page only
  *   npx ts-node scripts/fill.ts --forms f1040,f1040sb,fw2,f1099int --merge --errors 2   # 2 labelled errors per return
  *   npx ts-node scripts/fill.ts --forms f1040,fw2 --merge --scan office   # scan-like, image-only packet
+ *   npx ts-node scripts/fill.ts --forms f1040,fw2 --profile rivera_mfj -y 2024 --seed 102 --merge   # a profile and year
  */
 import { Command } from "commander";
 import chalk from "chalk";
@@ -21,7 +22,8 @@ import fs from "fs-extra";
 import { PDFDocument } from "pdf-lib";
 import { runBatch, parseFormSpecs } from "../src/pipeline/batch";
 import { mergePdfs } from "../src/merger/index";
-import { outputDir } from "../src/config/paths";
+import { outputDir, useYearFolders } from "../src/config/paths";
+import { profileName } from "../src/faker/profiles";
 import { buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
 import { appendManifest, manifestRow } from "../src/packet/manifest";
 import { parseCopies, pagesForCopies, keepPages } from "../src/packet/copies";
@@ -59,6 +61,7 @@ program
   .option("--clean",               "Delete individual PDFs after a successful --merge")
   .option("--no-answer-key",       "Don't write the <packet>.json answer key beside a merged PDF")
   .option("--no-manifest",         "Don't append the packet to manifest.csv / manifest.jsonl beside it")
+  .option("-p, --profile <name>",   "Household profile from profiles/factory_<name>.ts (default: built-in random households)")
   .option("--same-taxpayer",       "Reuse one taxpayer across all forms with distinct payers per W-2/1099")
   .option("--errors <n|types>",     "Inject labelled errors per return: a count, or types (math,transposition,source-mismatch,ssn-mismatch,missing-document,missing-schedule) (env ERRORS)", process.env.ERRORS || "0")
   .option("--error-seed <n>",      "Vary which errors are injected without changing the households (default 0)", process.env.ERROR_SEED || "0")
@@ -76,6 +79,11 @@ const opts = program.opts();
   const forms        = opts.forms ? parseFormSpecs(opts.forms) : undefined;
   const sameTaxpayer = Boolean(opts.sameTaxpayer);
   const clean        = Boolean(opts.clean);
+  const profile      = opts.profile ? profileName(String(opts.profile)) : undefined;
+  // Recorded in the answer key and manifest.
+  if (profile) process.env.PACKET_PROFILE = profile;
+  // Use forms_<year> / templates_<year> in place (no folder swapping) unless FORMS_DIR / TEMPLATES_DIR are set.
+  const folders = useYearFolders(taxYear);
   let copies: string[] | null;
   try { copies = parseCopies(opts.copies); } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
   let scan: ReturnType<typeof parseScan>;
@@ -93,9 +101,13 @@ const opts = program.opts();
     ? forms!.map((f) => `${f.formId}×${f.count ?? count}`).join(", ")
     : `${count} submission(s)`;
 
+  console.log(chalk.gray(`\nTax year ${taxYear}: forms from ${folders.forms}/, templates from ${folders.templates}/${profile ? `, profile ${profile}` : ""}`));
   console.log(chalk.blue(`\nGenerating ${desc}${sameTaxpayer ? " (same taxpayer)" : ""}${copies ? ` (Copy ${copies.join(", ")} only)` : ""}...\n`));
 
-  const result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer, flatten: !errorSpec });
+  let result: Awaited<ReturnType<typeof runBatch>>;
+  try {
+    result = await runBatch({ forms, count, baseSeed, taxYear, concurrency, sameTaxpayer, profile, flatten: !errorSpec });
+  } catch (e) { console.error(chalk.red((e as Error).message)); process.exit(1); }
 
   // ── Errors ─────────────────────────────────────────────────────────────────
   // Filled PDFs were left editable: inject the labelled errors, then flatten everything.

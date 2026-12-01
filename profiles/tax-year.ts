@@ -1,3 +1,2 @@
-// Lets profile files import "./tax-year" both from profiles/ and after
-// generate_returns.sh copies them to src/faker/factory.ts.
+// Lets profile files (loaded by `fill --profile`) import "./tax-year" from profiles/.
 export * from "../src/config/tax-year";
