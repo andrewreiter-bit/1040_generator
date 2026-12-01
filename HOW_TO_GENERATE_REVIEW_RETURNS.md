@@ -15,7 +15,7 @@ All data is synthetic: names, SSNs, EINs, employers and addresses are generated.
 
 | `k1_investor` | The random household plus 10–25 Schedules K-1 (2025 only; earlier years have none): partnerships, S corporations and trusts, each with its statement page, plus a W-2 from each S corporation the household works in. Returns run about 150–250 pages. | Same seed, same household |
 
-The first three are the main review set; `retired_single` is optional. `young_family` is an example JSON profile spec. To describe your own kind of household without writing code, see [Profiles: describing a household in JSON](docs/profiles.md). For a K-1-heavy set, use `k1_investor`, and only its 2025 return: the generator also makes 2023 and 2024 returns, but they have no K-1s. Or fill one directly with `npm run fill:k1 -- --seed 101`, which also puts the entity's cover letter in front of each K-1.
+The first three are the main review set; `retired_single` is optional. `young_family` is an example JSON profile spec. To describe your own kind of household without writing code, run `npm run profile:new` (a short wizard), or see [Profiles: describing a household in JSON](docs/profiles.md). For a K-1-heavy set, use `k1_investor`, and only its 2025 return: the generator also makes 2023 and 2024 returns, but they have no K-1s. Or fill one directly with `npm run fill:k1 -- --seed 101`, which also puts the entity's cover letter in front of each K-1.
 
 ## Steps
 
