@@ -3,6 +3,7 @@ import fs from "fs-extra";
 import path from "path";
 import { FormTemplate, FieldDefinition } from "../templates/schema";
 import { FakeTaxpayer } from "../faker/taxpayer";
+import { FakePayer } from "../faker/payer";
 import { resolveField } from "../faker/resolver";
 import { buildLineIndex } from "../templates/line-index";
 import { evaluateFormula } from "./formula-evaluator";
@@ -34,17 +35,13 @@ const SEPARATED_ID = /^[\d\s()\-]+$/;
  *
  *   Pass 1 — per-year field map (if any), then non-calculated fields via the resolver
  *   Pass 2 — calculated fields evaluated from pass-1 values (retried for dependency chains)
- *
- * @param template  The parsed form template (field definitions)
- * @param taxpayer  The fake taxpayer whose data populates the fields
- * @param runId     Optional suffix for output filename (e.g. run index for batch mode)
- * @param docSuffix Optional suffix when a household has several documents of this form (e.g. "doc2")
  */
 export async function fillForm(
   template: FormTemplate,
   taxpayer: FakeTaxpayer,
   runId?: string | number,
-  docSuffix?: string
+  docSuffix?: string,
+  payer?: FakePayer
 ): Promise<FillResult> {
   const OUTPUT_DIR = outputDir();
   await fs.ensureDir(OUTPUT_DIR);
@@ -106,9 +103,6 @@ export async function fillForm(
         fieldValues[fieldDef.pdfFieldName] = text;
         text === "" ? blankCount++ : filledCount++;
         const num = parseFloat(text.replace(/,/g, ""));
-        // Always record a numeric value for formula-referenceable fields so
-        // downstream add_list/add_range operands don't defer when the value
-        // is legitimately blank (e.g. taxpayer has no capital gains → 0).
         if (!isNaN(num)) {
           filledValues.set(fieldDef.pdfFieldName, num);
         } else if (fieldDef.lineNumber) {
@@ -145,11 +139,11 @@ export async function fillForm(
 
   // ── Pass 1: mapped fields, then all non-calculated fields ───────────────────
   const pending: FieldDefinition[] = [];
-  const ctx = { formId: template.formId };
+  const ctx = { formId: template.formId, payer };
 
   for (const fieldDef of template.fields) {
     const mapped = fieldMap?.fields[fieldDef.pdfFieldName];
-    if (mapped?.value) {
+    if (mapped?.value && !payer) {
       const v = mapped.value(taxpayer);
       if (v !== undefined) {
         applyField(fieldDef, v);
@@ -163,7 +157,7 @@ export async function fillForm(
       continue;
     }
 
-    if (fieldMap?.strict && !mapped) {
+    if (fieldMap?.strict && !mapped && !payer) {
       applyField(fieldDef, fieldDef.fieldType === "checkbox" ? OFF : BLANK);
       continue;
     }

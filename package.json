@@ -17,6 +17,16 @@
     "fill:merge": "ts-node scripts/fill.ts --merge",
     "fill:common": "ts-node scripts/fill.ts --forms f1040,f1040s1,f1040s1a,f1040s2,f1040s3,f1040sa,f1040sb,f1040sc,f1040sd,f1040se,f1040sse,f8949,f8582,f2441,f8863,f8880,f8962,f6251,f8889,f4952,f1040sr,f8606,f4684,f8283,f8839,fw2g,f8995,f8995a,f8995aa,f8995ac,f8959,f8960,f1040s8,f1040sei,fw2,f1099int,f1099div,f1099b,f1099r,f1098t,f1095a,f3921,f1099sa,fw4",
     "fill:common:itemized": "FORCE_ITEMIZE=1 ts-node scripts/fill.ts --forms f1040,f1040s1,f1040s1a,f1040s2,f1040s3,f1040sa,f1040sb,f1040sc,f1040sd,f1040se,f1040sse,f8949,f8582,f2441,f8863,f8880,f8962,f6251,f8889,f4952,f1040sr,f8606,f4684,f8283,f8839,fw2g,f8995,f8995a,f8995aa,f8995ac,f8959,f8960,f1040s8,f1040sei,fw2,f1099int,f1099div,f1099b,f1099r,f1098t,f1095a,f3921,f1099sa,fw4",
+    "fill:10pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s3:1,f8812:1,fw2:1,f1099int:1 --same-taxpayer --merge --clean --merge-name return_10pg_child.pdf",
+    "fill:10pg:hsa": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s3:1,f8889:1,fw2:2,f1099int:1 --same-taxpayer --merge --clean --merge-name return_10pg_hsa.pdf",
+    "fill:50pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f1040sse:1,f4562:1,f8582:1,f8949:2,f8959:1,f8960:1,f8995:1,f6251:1,fw2:2,f1098:1,f1099int:2,f1099div:2,f1099nec:3 --same-taxpayer --merge --clean --merge-name return_50pg.pdf",
+    "fill:100pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f1040sse:1,f1116:1,f4797:1,f4952:1,f6251:1,f8283:1,f8582:1,f8938:1,f8959:1,f8960:1,f8995a:1,f1065sk1:5,f8949:10,f4562:3,fw2:2,f1098:1,f1099b:5,f1099div:5,f1099int:5,f1099nec:3 --same-taxpayer --merge --clean --merge-name return_100pg.pdf",
+    "fill:500pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f6251:1,f8959:1,f8960:1,f1116:1,f8938:1,f8995a:1,f8949:80,f1065sk1:25,f1041sk1:5,f4562:10,f1099b:25,f1099div:20,f1099int:20 --same-taxpayer --merge --clean --merge-name return_500pg.pdf",
+    "fill:1000pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f8949:150,f5471:15,f8621:30,f8865:10,f1065sk1:50,f1116:10,f1099b:50,f1099div:40,f1099int:40 --same-taxpayer --merge --clean --merge-name return_1000pg.pdf",
+    "fill:2000pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f8949:350,f5471:30,f8621:60,f8865:20,f3520:5,f1065sk1:100,f4562:25,f1099b:100,f1099div:75,f1099int:75 --same-taxpayer --merge --clean --merge-name return_2000pg.pdf",
+	"fill:all-tiers": "sh -c 'for t in 10pg 10pg:hsa 50pg 100pg 500pg 1000pg 2000pg; do npm run fill:$t -- \"$@\" || exit 1; done' --",
+
+
 
     "validate": "ts-node scripts/validate.ts",
     "answer-key": "ts-node scripts/answer-key.ts",

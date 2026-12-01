@@ -3,11 +3,13 @@ import { analyzeForm } from "../analyzer/index";
 import { buildTemplate, saveTemplate, loadTemplate, templateExists } from "../templates/store";
 import { fillForm, FillResult } from "../filler/index";
 import { FakeTaxpayer } from "../faker/taxpayer";
+import { FakePayer } from "../faker/payer";
 import { getForm } from "../registry/forms";
 
 export interface RunOptions {
   formId: string;
   taxpayer: FakeTaxpayer;
+  payer?: FakePayer;
   forceReanalyze?: boolean;
   runId?: string | number;
   /** Set when the household has several documents of this form (e.g. "doc2"). */
@@ -19,7 +21,7 @@ export interface RunOptions {
  *   download (cached) → analyze → build/load template → fill → write output
  */
 export async function runForm(opts: RunOptions): Promise<FillResult> {
-  const { formId, taxpayer, forceReanalyze, runId, docSuffix } = opts;
+  const { formId, taxpayer, payer, forceReanalyze, runId, docSuffix } = opts;
   const formEntry = getForm(formId);
 
   // 1. Download (uses cache if available)
@@ -37,5 +39,5 @@ export async function runForm(opts: RunOptions): Promise<FillResult> {
   const template = await loadTemplate(formId);
 
   // 4. Fill
-  return fillForm(template, taxpayer, runId, docSuffix);
+  return fillForm(template, taxpayer, runId, docSuffix, payer);
 }
