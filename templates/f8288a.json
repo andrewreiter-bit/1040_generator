@@ -3,7 +3,7 @@
   "displayName": "Form 8288-A",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f8288a.pdf",
-  "generatedAt": "2026-07-23T15:53:56.736Z",
+  "generatedAt": "2026-11-23T23:39:26.562Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].LeftCol[0].f1_01[0]",

@@ -1,0 +1,186 @@
+{
+  "formId": "f4952",
+  "displayName": "Form 4952",
+  "taxYear": 2025,
+  "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f4952.pdf",
+  "generatedAt": "2026-11-25T22:11:38.574Z",
+  "fields": [
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_01[0]",
+      "fieldType": "full_name",
+      "labelHint": "Page 1. Name(s) shown on return.",
+      "required": false
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_02[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Identifying number.",
+      "required": false,
+      "maxLength": 11
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_03[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Part I. Total Investment Interest Expense. 1. Investment interest expense paid or accrued in 2025 (s",
+      "required": false,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_04[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2. Disallowed investment interest expense from 2024 Form 4952, line 7.",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_05[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "3. Total investment interest expense. Add lines 1 and 2.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "1",
+            "2"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "3. Total investment interest expense. Add lines 1 and 2."
+      },
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Line4a_ReadOrder[0].f1_06[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Part I I. Net Investment Income. 4a. Gross income from property held for investment (excluding any n",
+      "required": false,
+      "lineNumber": "4a"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_07[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4b. Qualified dividends included on line 4a.",
+      "required": false,
+      "lineNumber": "4b"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_08[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4c. Subtract line 4b from line 4a.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "4a",
+          "subtrahend": "4b"
+        },
+        "floorAtZero": false,
+        "rawLabel": "4c. Subtract line 4b from line 4a."
+      },
+      "lineNumber": "4c"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_09[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4d. Net gain from the disposition of property held for investment.",
+      "required": false,
+      "lineNumber": "4d"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_10[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4e. Enter the smaller of line 4d or your net capital gain from the disposition of property held for ",
+      "required": false,
+      "lineNumber": "4e"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_11[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4f. Subtract line 4e from line 4d.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "4d",
+          "subtrahend": "4e"
+        },
+        "floorAtZero": false,
+        "rawLabel": "4f. Subtract line 4e from line 4d."
+      },
+      "lineNumber": "4f"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_12[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4g. Enter the amount from lines 4b and 4e that you elect to include in investment income. See instru",
+      "required": false,
+      "lineNumber": "4g"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_13[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4h. Investment income. Add lines 4c, 4f, and 4g.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "4c",
+            "4f",
+            "4g"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "4h. Investment income. Add lines 4c, 4f, and 4g."
+      },
+      "lineNumber": "4h"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_14[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "5. Investment expenses (see instructions).",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_15[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "6. Net investment income. Subtract line 5 from line 4h. If zero or less, enter 0.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "4h",
+          "subtrahend": "5"
+        },
+        "floorAtZero": true,
+        "rawLabel": "6. Net investment income. Subtract line 5 from line 4h. If zero or less, enter 0."
+      },
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_16[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Part I I I. Investment Interest Expense Deduction. 7. Disallowed investment interest expense to be c",
+      "required": false,
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_17[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "8. Investment interest expense deduction. Enter the smaller of line 3 or line 6. See instructions.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "min_two_lines",
+          "a": "3",
+          "b": "6"
+        },
+        "floorAtZero": false,
+        "rawLabel": "8. Investment interest expense deduction. Enter the smaller of line 3 or line 6. See instructions."
+      },
+      "lineNumber": "8"
+    }
+  ]
+}

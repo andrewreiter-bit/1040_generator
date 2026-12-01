@@ -3,7 +3,7 @@
   "displayName": "Form 1099-C",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1099c.pdf",
-  "generatedAt": "2026-07-23T15:53:55.552Z",
+  "generatedAt": "2026-11-23T23:39:25.340Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].FormHeader[0].c1_1[0]",

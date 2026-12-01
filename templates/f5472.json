@@ -3,7 +3,7 @@
   "displayName": "Form 5472",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f5472.pdf",
-  "generatedAt": "2026-07-23T15:53:56.642Z",
+  "generatedAt": "2026-11-23T23:39:26.470Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].Page1[0].Pg1Header[0].f1_1[0]",

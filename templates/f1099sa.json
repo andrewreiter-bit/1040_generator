@@ -3,7 +3,7 @@
   "displayName": "Form 1099-SA",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1099sa.pdf",
-  "generatedAt": "2026-07-23T15:53:55.862Z",
+  "generatedAt": "2026-11-25T19:09:15.134Z",
   "fields": [
     {
       "pdfFieldName": "Form1099-SA[0].CopyA[0].copyAheader[0].c1_1[0]",

@@ -3,7 +3,7 @@
   "displayName": "Schedule SE",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1040sse.pdf",
-  "generatedAt": "2026-07-23T15:53:51.312Z",
+  "generatedAt": "2026-11-23T23:39:20.891Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].Page1[0].f1_1[0]",

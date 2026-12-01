@@ -3,7 +3,7 @@
   "displayName": "Form 1040-NR",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1040nr.pdf",
-  "generatedAt": "2026-07-23T15:53:50.969Z",
+  "generatedAt": "2026-11-23T23:39:20.526Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].Page1[0].f1_01[0]",

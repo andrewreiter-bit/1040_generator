@@ -2,3 +2,17 @@ node_modules/
 dist/
 output/
 .env
+
+# macOS folder metadata
+.DS_Store
+
+# Download cache for irs.gov PDFs (npm run download); forms/ holds the copies in use.
+cache/
+
+# Per-year form snapshots: kept locally, not in git (see README, "Tests and CI").
+forms_[0-9][0-9][0-9][0-9]/
+templates_[0-9][0-9][0-9][0-9]/
+
+# Local notes
+HANDOFF_TO_CLAUDE.md
+PR_DESCRIPTION.md

@@ -3,7 +3,7 @@
   "displayName": "Schedule B",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1040sb.pdf",
-  "generatedAt": "2026-07-23T15:53:51.156Z",
+  "generatedAt": "2026-11-23T23:39:20.727Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].Page1[0].f1_01[0]",

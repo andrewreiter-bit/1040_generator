@@ -1,0 +1,707 @@
+{
+  "formId": "f8995aa",
+  "displayName": "Schedule A (Form 8995-A)",
+  "taxYear": 2025,
+  "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f8995aa.pdf",
+  "generatedAt": "2026-11-24T23:16:10.119Z",
+  "fields": [
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_1[0]",
+      "fieldType": "full_name",
+      "labelHint": "Page 1. Name(s) shown on return.",
+      "required": false
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_2[0]",
+      "fieldType": "ssn",
+      "labelHint": "Your taxpayer identification number.",
+      "required": false,
+      "maxLength": 11
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row1a[0].f1_3[0]",
+      "fieldType": "business_name",
+      "labelHint": "Complete Schedule A only if your trade or business is a specified service trade or business (see ins",
+      "required": false
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row1a[0].f1_4[0]",
+      "fieldType": "business_name",
+      "labelHint": "Row: 1a. Trade or business name. Column: B.",
+      "required": false,
+      "lineNumber": "1a"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row1a[0].f1_5[0]",
+      "fieldType": "business_name",
+      "labelHint": "Row: 1a. Trade or business name. Column: C.",
+      "required": false,
+      "lineNumber": "1a"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row1b[0].f1_6[0]",
+      "fieldType": "ssn",
+      "labelHint": "Row: 1b. Taxpayer identification number. Column: A.",
+      "required": false,
+      "maxLength": 11,
+      "lineNumber": "1b"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row1b[0].f1_7[0]",
+      "fieldType": "ssn",
+      "labelHint": "Row: 1b. Taxpayer identification number. Column: B.",
+      "required": false,
+      "maxLength": 11,
+      "lineNumber": "1b"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row1b[0].f1_8[0]",
+      "fieldType": "ssn",
+      "labelHint": "Row: 1b. Taxpayer identification number. Column: C.",
+      "required": false,
+      "maxLength": 11,
+      "lineNumber": "1b"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row2[0].f1_9[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Qualified business income or (loss) from the trade or business. Column: A.",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row2[0].f1_10[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Qualified business income or (loss) from the trade or business. Column: B.",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row2[0].f1_11[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Qualified business income or (loss) from the trade or business. Column: C.",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row3[0].f1_12[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Allocable share of W-2 wages from the trade or business. Column: A.",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row3[0].f1_13[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Allocable share of W-2 wages from the trade or business. Column: B.",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row3[0].f1_14[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Allocable share of W-2 wages from the trade or business. Column: C.",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row4[0].f1_15[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Allocable share of the unadjusted basis immediately after acquisition (U B I A) of all quali",
+      "required": false,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row4[0].f1_16[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Allocable share of the unadjusted basis immediately after acquisition (U B I A) of all quali",
+      "required": false,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row4[0].f1_17[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Allocable share of the unadjusted basis immediately after acquisition (U B I A) of all quali",
+      "required": false,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row5[0].Ln5[0].f1_18[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Taxable income before qualified business income deduction.",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row5[0].f1_19_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Taxable income before qualified business income deduction. Column: A.",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row5[0].f1_20_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Taxable income before qualified business income deduction. Column: B.",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row5[0].f1_21_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Taxable income before qualified business income deduction. Column: C.",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row6[0].Ln6[0].f1_22[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 6. Threshold. Enter $197,300 ($394,600 if married filing jointly).",
+      "required": false,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row6[0].f1_23_RO[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 6. Threshold. Enter $197,300 ($394,600 if married filing jointly). Column: A.",
+      "required": false,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row6[0].f1_24_RO[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 6. Threshold. Enter $197,300 ($394,600 if married filing jointly). Column B.",
+      "required": false,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row6[0].f1_25_RO[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 6. Threshold. Enter $197,300 ($394,600 if married filing jointly). Column: C.",
+      "required": false,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row7[0].Ln7[0].f1_26[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Subtract line 6 from line 5.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "5",
+          "subtrahend": "6"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 7. Subtract line 6 from line 5."
+      },
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row7[0].f1_27_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Subtract line 6 from line 5. Column: A.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "5",
+          "subtrahend": "6"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 7. Subtract line 6 from line 5. Column: A."
+      },
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row7[0].f1_28_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Subtract line 6 from line 5. Column: B.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "5",
+          "subtrahend": "6"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 7. Subtract line 6 from line 5. Column: B."
+      },
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row7[0].f1_29_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Subtract line 6 from line 5. Column: C.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "5",
+          "subtrahend": "6"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 7. Subtract line 6 from line 5. Column: C."
+      },
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row8[0].Ln8[0].f1_30[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 8. Phase-in range. Enter $50,000 ($100,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row8[0].f1_31_RO[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 8. Phase-in range. Enter $50,000 ($100,000 if married filing jointly). Column: A.",
+      "required": false,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row8[0].f1_32_RO[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 8. Phase-in range. Enter $50,000 ($100,000 if married filing jointly). Column: B.",
+      "required": false,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row8[0].f1_33_RO[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Row: 8. Phase-in range. Enter $50,000 ($100,000 if married filing jointly). Column: C.",
+      "required": false,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row9[0].Ln9[0].f1_34[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Divide line 7 by line 8.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "divide_two_lines",
+          "dividend": "7",
+          "divisor": "8"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 9. Divide line 7 by line 8."
+      },
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row9[0].f1_35_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Divide line 7 by line 8. Column: A.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "divide_two_lines",
+          "dividend": "7",
+          "divisor": "8"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 9. Divide line 7 by line 8. Column: A."
+      },
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row9[0].f1_36_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Divide line 7 by line 8. Column: B.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "divide_two_lines",
+          "dividend": "7",
+          "divisor": "8"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 9. Divide line 7 by line 8. Column: B."
+      },
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row9[0].f1_37_RO[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Divide line 7 by line 8. Column: C.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "divide_two_lines",
+          "dividend": "7",
+          "divisor": "8"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 9. Divide line 7 by line 8. Column: C."
+      },
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row10[0].Ln10[0].f1_38[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 10. Applicable percentage. Subtract line 9 from 100%. %.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "100",
+          "subtrahend": "9"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 10. Applicable percentage. Subtract line 9 from 100%. %."
+      },
+      "lineNumber": "10"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row10[0].f1_39_RO[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 10. Applicable percentage. Subtract line 9 from 100%. Column: A.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "100",
+          "subtrahend": "9"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 10. Applicable percentage. Subtract line 9 from 100%. Column: A."
+      },
+      "lineNumber": "10"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row10[0].f1_40_RO[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 10. Applicable percentage. Subtract line 9 from 100%. Column: B.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "100",
+          "subtrahend": "9"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 10. Applicable percentage. Subtract line 9 from 100%. Column: B."
+      },
+      "lineNumber": "10"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row10[0].f1_41_RO[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 10. Applicable percentage. Subtract line 9 from 100%. Column: C.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "100",
+          "subtrahend": "9"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 10. Applicable percentage. Subtract line 9 from 100%. Column: C."
+      },
+      "lineNumber": "10"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row11[0].f1_42[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 11. Applicable percentage of qualified business income or (loss). Multiply line 2 by line 10. E",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "2",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 11. Applicable percentage of qualified business income or (loss). Multiply line 2 by line 10. E"
+      },
+      "lineNumber": "11"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row11[0].f1_43[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 11. Applicable percentage of qualified business income or (loss). Multiply line 2 by line 10. E",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "2",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 11. Applicable percentage of qualified business income or (loss). Multiply line 2 by line 10. E"
+      },
+      "lineNumber": "11"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row11[0].f1_44[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 11. Applicable percentage of qualified business income or (loss). Multiply line 2 by line 10. E",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "2",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 11. Applicable percentage of qualified business income or (loss). Multiply line 2 by line 10. E"
+      },
+      "lineNumber": "11"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row12[0].f1_45[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 12. Applicable percentage of W-2 wages. Multiply line 3 by line 10. Enter this amount on Form 8",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "3",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 12. Applicable percentage of W-2 wages. Multiply line 3 by line 10. Enter this amount on Form 8"
+      },
+      "lineNumber": "12"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row12[0].f1_46[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 12. Applicable percentage of W-2 wages. Multiply line 3 by line 10. Enter this amount on Form 8",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "3",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 12. Applicable percentage of W-2 wages. Multiply line 3 by line 10. Enter this amount on Form 8"
+      },
+      "lineNumber": "12"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row12[0].f1_47[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 12. Applicable percentage of W-2 wages. Multiply line 3 by line 10. Enter this amount on Form 8",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "3",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 12. Applicable percentage of W-2 wages. Multiply line 3 by line 10. Enter this amount on Form 8"
+      },
+      "lineNumber": "12"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row13[0].f1_48[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 13. Applicable percentage of the U B I A of qualified property. Multiply line 4 by line 10. Ent",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "4",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 13. Applicable percentage of the U B I A of qualified property. Multiply line 4 by line 10. Ent"
+      },
+      "lineNumber": "13"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row13[0].f1_49[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 13. Applicable percentage of the U B I A of qualified property. Multiply line 4 by line 10. Ent",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "4",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 13. Applicable percentage of the U B I A of qualified property. Multiply line 4 by line 10. Ent"
+      },
+      "lineNumber": "13"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartI[0].Row13[0].f1_50[0]",
+      "fieldType": "percentage",
+      "labelHint": "Row: 13. Applicable percentage of the U B I A of qualified property. Multiply line 4 by line 10. Ent",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "4",
+          "multiplier": "10"
+        },
+        "floorAtZero": false,
+        "rawLabel": "Row: 13. Applicable percentage of the U B I A of qualified property. Multiply line 4 by line 10. Ent"
+      },
+      "lineNumber": "13"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row14[0].f1_51[0]",
+      "fieldType": "business_name",
+      "labelHint": "Part I I. Publicly Traded Partnership. Row: 14. Trade or business name. Column: A.",
+      "required": false,
+      "lineNumber": "14"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row14[0].f1_52[0]",
+      "fieldType": "business_name",
+      "labelHint": "Row: 14. Trade or business name. Column: B.",
+      "required": false,
+      "lineNumber": "14"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row14[0].f1_53[0]",
+      "fieldType": "business_name",
+      "labelHint": "Row: 14. Trade or business name. Column: C.",
+      "required": false,
+      "lineNumber": "14"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row15[0].f1_54[0]",
+      "fieldType": "ssn",
+      "labelHint": "Row: 15. Taxpayer identification number. Column: A.",
+      "required": false,
+      "maxLength": 11,
+      "lineNumber": "15"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row15[0].f1_55[0]",
+      "fieldType": "ssn",
+      "labelHint": "Row: 15. Taxpayer identification number. Column: B.",
+      "required": false,
+      "maxLength": 11,
+      "lineNumber": "15"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row15[0].f1_56[0]",
+      "fieldType": "ssn",
+      "labelHint": "Row: 15. Taxpayer identification number. Column: C.",
+      "required": false,
+      "maxLength": 11,
+      "lineNumber": "15"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row16[0].f1_57[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 16. Qualified P T P income or (loss). Column: A.",
+      "required": false,
+      "lineNumber": "16"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row16[0].f1_58[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 16. Qualified P T P income or (loss). Column: B.",
+      "required": false,
+      "lineNumber": "16"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_PartII[0].Row16[0].f1_59[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 16. Qualified P T P income or (loss). Column: C.",
+      "required": false,
+      "lineNumber": "16"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_60[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "17. Total P T P specified service trade or business (S S T B) income or (loss). Combine all amounts ",
+      "required": false,
+      "lineNumber": "17"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_61[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "18. Taxable income before qualified business income deduction.",
+      "required": false,
+      "lineNumber": "18"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_62[0]",
+      "fieldType": "filing_status",
+      "labelHint": "19. Threshold. Threshold. Enter $197,300 ($394,600 if married filing jointly).",
+      "required": false,
+      "lineNumber": "19"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_63[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "20. Subtract line 19 from line 18.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "18",
+          "subtrahend": "19"
+        },
+        "floorAtZero": false,
+        "rawLabel": "20. Subtract line 19 from line 18."
+      },
+      "lineNumber": "20"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_64[0]",
+      "fieldType": "filing_status",
+      "labelHint": "21. Phase-in range. Enter $50,000 ($100,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "21"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_65[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "22. Divide line 20 by line 21.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "divide_two_lines",
+          "dividend": "20",
+          "divisor": "21"
+        },
+        "floorAtZero": false,
+        "rawLabel": "22. Divide line 20 by line 21."
+      },
+      "lineNumber": "22"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_66[0]",
+      "fieldType": "percentage",
+      "labelHint": "23. Applicable percentage. Subtract line 22 from 100%. %.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "100",
+          "subtrahend": "22"
+        },
+        "floorAtZero": false,
+        "rawLabel": "23. Applicable percentage. Subtract line 22 from 100%. %."
+      },
+      "lineNumber": "23"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_67[0]",
+      "fieldType": "percentage",
+      "labelHint": "24. Applicable percentage of qualified P T P income or (loss). Multiply line 17 by line 23. Include ",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply_two_lines",
+          "multiplicand": "17",
+          "multiplier": "23"
+        },
+        "floorAtZero": false,
+        "rawLabel": "24. Applicable percentage of qualified P T P income or (loss). Multiply line 17 by line 23. Include "
+      },
+      "lineNumber": "24"
+    }
+  ]
+}

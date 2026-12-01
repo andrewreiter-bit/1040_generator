@@ -1,0 +1,564 @@
+{
+  "formId": "f1040s1a",
+  "displayName": "Schedule 1-A",
+  "taxYear": 2025,
+  "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1040s1a.pdf",
+  "generatedAt": "2026-11-24T22:36:16.935Z",
+  "fields": [
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_01[0]",
+      "fieldType": "full_name",
+      "labelHint": "Page 1. Name(s) shown on Form 1040, 1040-S R, or 1040-N R.",
+      "required": false
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_02[0]",
+      "fieldType": "ssn",
+      "labelHint": "Your social security number.",
+      "required": false,
+      "maxLength": 11
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_03[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Part I. Modified Adjusted Gross Income (M A G I) Amount. 1. Enter the amount from Form 1040, 1040-S ",
+      "required": false,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_04[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2a. Enter any income from Puerto Rico that you excluded.",
+      "required": false,
+      "lineNumber": "2a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_05[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2b. Enter the amount from Form 2555, line 45.",
+      "required": false,
+      "lineNumber": "2b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_06[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2c. Enter the amount from Form 2555, line 50.",
+      "required": false,
+      "lineNumber": "2c"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_07[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2d. Enter the amount from Form 4563, line 15.",
+      "required": false,
+      "lineNumber": "2d"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_08[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2e. Add lines 2a, 2b, 2c, and 2d.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "2a",
+            "2b",
+            "2c",
+            "2d"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "2e. Add lines 2a, 2b, 2c, and 2d."
+      },
+      "lineNumber": "2e"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_09[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "3. Add lines 1 and 2e.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "1",
+            "2e"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "3. Add lines 1 and 2e."
+      },
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_10[0]",
+      "fieldType": "ssn",
+      "labelHint": "Part I I. No Tax on Tips. Caution: Fill out Part I I only if you received qualified tips. These tips",
+      "required": false,
+      "lineNumber": "4a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_11[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4b. Qualified tips included on Form 4137, line 1, row A, column (c). If Form 4137 is not filed, ente",
+      "required": false,
+      "lineNumber": "4b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_12[0]",
+      "fieldType": "occupation",
+      "labelHint": "4c. If you only received qualified tips as an employee with respect to employment with one employer,",
+      "required": false,
+      "lineNumber": "4c"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_13[0]",
+      "fieldType": "occupation",
+      "labelHint": "5. Qualified tips received in the course of a trade or business. Qualified tip amount included in Fo",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_14[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "6. Add lines 4c and 5.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "4c",
+            "5"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "6. Add lines 4c and 5."
+      },
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_15[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "7. Enter the smaller of the amount on line 6 or $25,000.",
+      "required": false,
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_16[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "8. Enter the amount from line 3.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "reference",
+          "source": "3"
+        },
+        "floorAtZero": false,
+        "rawLabel": "8. Enter the amount from line 3."
+      },
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_17[0]",
+      "fieldType": "filing_status",
+      "labelHint": "9. Enter $150,000 ($300,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_18[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "10. Subtract line 9 from line 8. If zero or less, enter the amount from line 7 on line 13.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "8",
+          "subtrahend": "9"
+        },
+        "floorAtZero": false,
+        "rawLabel": "10. Subtract line 9 from line 8. If zero or less, enter the amount from line 7 on line 13."
+      },
+      "lineNumber": "10"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_19[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "11. Divide line 10 by $1,000. If the resulting number isn’t a whole number, decrease the result to t",
+      "required": false,
+      "lineNumber": "11"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_20[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "12. Multiply line 11 by $100.",
+      "required": false,
+      "lineNumber": "12"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_21[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "13. Qualified tips deduction. Subtract line 12 from line 7. If zero or less, enter 0.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "7",
+          "subtrahend": "12"
+        },
+        "floorAtZero": true,
+        "rawLabel": "13. Qualified tips deduction. Subtract line 12 from line 7. If zero or less, enter 0."
+      },
+      "lineNumber": "13"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_22[0]",
+      "fieldType": "ssn",
+      "labelHint": "Part I I I. No Tax on Overtime. Caution: Fill out Part I I I only if you received qualified overtime",
+      "required": false,
+      "lineNumber": "14a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_23[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "14b. Qualified overtime compensation included in Form 1099-N E C, box 1, or Form 1099-M I S C, box 3",
+      "required": false,
+      "lineNumber": "14b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_24[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "14c. Add lines 14a and 14b.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "14a",
+            "14b"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "14c. Add lines 14a and 14b."
+      },
+      "lineNumber": "14c"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_25[0]",
+      "fieldType": "filing_status",
+      "labelHint": "15. Enter the smaller of the amount on line 14c or $12,500 ($25,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "15"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_26[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "16. Enter the amount from line 3.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "reference",
+          "source": "3"
+        },
+        "floorAtZero": false,
+        "rawLabel": "16. Enter the amount from line 3."
+      },
+      "lineNumber": "16"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_27[0]",
+      "fieldType": "filing_status",
+      "labelHint": "17. Enter $150,000 ($300,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "17"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_28[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "18. Subtract line 17 from line 16. If zero or less, enter the amount from line 15 on line 21.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "16",
+          "subtrahend": "17"
+        },
+        "floorAtZero": false,
+        "rawLabel": "18. Subtract line 17 from line 16. If zero or less, enter the amount from line 15 on line 21."
+      },
+      "lineNumber": "18"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_29[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "19. Divide line 18 by $1,000. If the resulting number isn’t a whole number, decrease the result to t",
+      "required": false,
+      "lineNumber": "19"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_30[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "20. Multiply line 19 by $100.",
+      "required": false,
+      "lineNumber": "20"
+    },
+    {
+      "pdfFieldName": "form1[0].Page1[0].f1_31[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "21. Qualified overtime compensation deduction. Subtract line 20 from line 15. If zero or less, enter",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "15",
+          "subtrahend": "20"
+        },
+        "floorAtZero": false,
+        "rawLabel": "21. Qualified overtime compensation deduction. Subtract line 20 from line 15. If zero or less, enter"
+      },
+      "lineNumber": "21"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].Table_Line22[0].Line22a[0].VIN-1_Comb[0].f2_01[0]",
+      "fieldType": "filing_status",
+      "labelHint": "Page 2. Part I V. No Tax on Car Loan Interest. Caution: Fill out Part I V only if you, or your spous",
+      "required": false,
+      "maxLength": 17,
+      "lineNumber": "22a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].Table_Line22[0].Line22a[0].f2_02[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 22a. Column: Interest for this loan: (i i) Deducted on Schedule C, Schedule E, or Schedule F.",
+      "required": false,
+      "lineNumber": "22a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].Table_Line22[0].Line22a[0].f2_03[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 22a. Column: Interest for this loan: (i i i) Schedule 1-A.",
+      "required": false,
+      "lineNumber": "22a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].Table_Line22[0].Line22b[0].VIN-2_Comb[0].f2_04[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 22b. Column: (i) Vehicle identification number (V I N).",
+      "required": false,
+      "maxLength": 17,
+      "lineNumber": "22b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].Table_Line22[0].Line22b[0].f2_05[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 22b. Column: Interest for this loan: (i i) Deducted on Schedule C, Schedule E, or Schedule F.",
+      "required": false,
+      "lineNumber": "22b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].Table_Line22[0].Line22b[0].f2_06[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 22b. Column: Interest for this loan: (i i i) Schedule 1-A.",
+      "required": false,
+      "lineNumber": "22b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_07[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "23. Add lines 22a and 22b, column (i i i).",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "22a",
+            "22b"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "23. Add lines 22a and 22b, column (i i i)."
+      },
+      "lineNumber": "23"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_08[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "24. Enter the smaller of the amount on line 23 or $10,000.",
+      "required": false,
+      "lineNumber": "24"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_09[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "25. Enter the amount from line 3.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "reference",
+          "source": "3"
+        },
+        "floorAtZero": false,
+        "rawLabel": "25. Enter the amount from line 3."
+      },
+      "lineNumber": "25"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_10[0]",
+      "fieldType": "filing_status",
+      "labelHint": "26. Enter $100,000 ($200,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "26"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_11[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "27. Subtract line 26 from line 25. If zero or less, enter the amount from line 24 on line 30.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "25",
+          "subtrahend": "26"
+        },
+        "floorAtZero": false,
+        "rawLabel": "27. Subtract line 26 from line 25. If zero or less, enter the amount from line 24 on line 30."
+      },
+      "lineNumber": "27"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_12[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "28. Divide line 27 by $1,000. If the resulting number isn’t a whole number, increase the result to t",
+      "required": false,
+      "lineNumber": "28"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_13[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "29. Multiply line 28 by $200.",
+      "required": false,
+      "lineNumber": "29"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_14[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "30. Qualified passenger vehicle loan interest deduction. Subtract line 29 from line 24. If zero or l",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "24",
+          "subtrahend": "29"
+        },
+        "floorAtZero": false,
+        "rawLabel": "30. Qualified passenger vehicle loan interest deduction. Subtract line 29 from line 24. If zero or l"
+      },
+      "lineNumber": "30"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_15[0]",
+      "fieldType": "ssn",
+      "labelHint": "Part V. Enhanced Deduction for Seniors. Caution: You and/or your spouse must have a valid social sec",
+      "required": false
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_16[0]",
+      "fieldType": "filing_status",
+      "labelHint": "32. Enter $75,000 ($150,000 if married filing jointly).",
+      "required": false,
+      "lineNumber": "32"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_17[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "33. Subtract line 32 from line 31. If zero or less, enter $6,000 on line 35.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "31",
+          "subtrahend": "32"
+        },
+        "floorAtZero": false,
+        "rawLabel": "33. Subtract line 32 from line 31. If zero or less, enter $6,000 on line 35."
+      },
+      "lineNumber": "33"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_18[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "34. Multiply line 33 by 6% (0.06).",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "multiply",
+          "operand": "33",
+          "factor": 0.06
+        },
+        "floorAtZero": false,
+        "rawLabel": "34. Multiply line 33 by 6% (0.06)."
+      },
+      "lineNumber": "34"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_19[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "35. Subtract line 34 from $6,000. If zero or less, enter 0.",
+      "required": false,
+      "lineNumber": "35"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_20[0]",
+      "fieldType": "ssn",
+      "labelHint": "36a. If you have a valid social security number (see instructions) and were born before January 2, 1",
+      "required": false,
+      "lineNumber": "36a"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_21[0]",
+      "fieldType": "ssn",
+      "labelHint": "36b. If you are married filing jointly, your spouse has a valid social security number (see instruct",
+      "required": false,
+      "lineNumber": "36b"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_22[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "37. Enhanced deduction for seniors. Add lines 36a and 36b.",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "36a",
+            "36b"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "37. Enhanced deduction for seniors. Add lines 36a and 36b."
+      },
+      "lineNumber": "37"
+    },
+    {
+      "pdfFieldName": "form1[0].Page2[0].f2_23[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Part V I. Total Additional Deductions. 38. Add lines 13, 21, 30, and 37. Enter here and on Form 1040",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "add_list",
+          "operands": [
+            "13",
+            "21",
+            "30",
+            "37"
+          ]
+        },
+        "floorAtZero": false,
+        "rawLabel": "Part V I. Total Additional Deductions. 38. Add lines 13, 21, 30, and 37. Enter here and on Form 1040"
+      },
+      "lineNumber": "38"
+    }
+  ]
+}
