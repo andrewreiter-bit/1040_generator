@@ -538,6 +538,59 @@ export interface DocumentContext {
   policyIndex?: number;
 }
 
+/**
+ * Schedule K-1 from a partnership (Form 1065), S corporation (Form 1120-S) or estate or trust
+ * (Form 1041). Amounts are this owner's share. Box numbers are given as 1065 / 1120-S / 1041.
+ */
+export interface ScheduleK1 {
+  type: "partnership" | "sCorp" | "trust";
+  /** Whose K-1 (a spouse's counts only on a joint return). Default primary. */
+  owner?: "primary" | "spouse";
+  entityName: string;
+  ein: string;
+  entityAddress: string;
+  /** Profit / ownership share in percent (1065 item J, 1120-S item G). Not used for trusts. */
+  ownershipPct: number;
+  /** Partnership: a general partner (item I1). Limited partners don't materially participate. */
+  generalPartner?: boolean;
+  /** Materially participated (§ 469(h)): the business items aren't passive. */
+  materialParticipation: boolean;
+  /** Actively participated in the rental real estate (box 2 → Form 8582 line 1 instead of line 2). */
+  activeParticipation?: boolean;
+  /** Box 1 / 1 / 6: ordinary business income (loss). */
+  ordinaryIncome: number;
+  /** Box 2 / 2 / 7: net rental real estate income (loss). */
+  rentalRealEstate: number;
+  /** 1065 box 4c: guaranteed payments (nonpassive; self-employment income for any partner). */
+  guaranteedPayments: number;
+  /** Box 5 / 4 / 1: interest income. */
+  interest: number;
+  /** Box 6a / 5a / 2a and 6b / 5b / 2b. */
+  ordinaryDividends: number;
+  qualifiedDividends: number;
+  /** Box 8 / 7 / 3 and 9a / 8a / 4a: net short- and long-term capital gain (loss). */
+  shortTermGain: number;
+  longTermGain: number;
+  /** 1065 box 13 code A / 1120-S box 12 code A: cash contributions (60%). */
+  charitableCash: number;
+  /** 1065 box 13 code H / 1120-S box 12 code H: investment interest expense. */
+  investmentInterest: number;
+  /** 1065 box 14 code A: net earnings from self-employment. */
+  selfEmploymentEarnings: number;
+  /** 1065 box 19 code A / 1120-S box 16 code D: cash distributions. */
+  distributions: number;
+  /** 1065 box 21 / 1120-S box 14 / 1041 box 14 code B: foreign taxes paid (passive category). */
+  foreignTaxPaid: number;
+  /** 1065 box 20 code Z / 1120-S box 17 code V / 1041 box 14 code I: § 199A information. */
+  qbi?: { qbi: number; w2Wages: number; ubia: number; sstb: boolean };
+  /** 1065 item L: partner's capital account. ending = beginning + contributed + currentYear − withdrawals. */
+  capitalAccount?: { beginning: number; contributed: number; currentYear: number; withdrawals: number; ending: number };
+  /** 1065 item K: share of liabilities at year end. */
+  liabilities?: { nonrecourse: number; qualifiedNonrecourse: number; recourse: number };
+  /** S corporation: Form 7203 inputs (stock basis at the start of the year; contributions this year). */
+  stockBasis?: { beginning: number; contributions: number; acquired: "original" | "purchased" | "inherited" | "gift" };
+}
+
 export interface FakeTaxpayer {
   seed: number;
   taxYear: number;
@@ -667,6 +720,8 @@ export interface FakeTaxpayer {
   itemized?: ItemizedDeductions;
   /** Schedule E Part I rentals. When present, `rentalIncome` is ignored. */
   rentals?: RentalProperty[];
+  /** Schedules K-1 (Schedule E Part II and III). */
+  k1s?: ScheduleK1[];
   /** Capital asset sales (Form 8949 / Schedule D). When present, `capitalGains` is ignored. */
   capitalSales?: CapitalAssetSale[];
   /** Capital loss carryover from the prior year, as positive amounts (Schedule D lines 6 and 14). */

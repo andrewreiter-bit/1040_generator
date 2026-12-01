@@ -51,10 +51,11 @@ import { Form8962Lines, form8962 } from "./premium-tax-credit";
 import { IraDeductionLines, iraDeduction } from "./ira";
 import { Form6251Lines, form6251 } from "./amt";
 import { HsaLines, form8889 } from "./hsa";
+import { K1Lines, includedK1s, k1Activities, k1Lines } from "./k1";
 
 export interface Schedule1Lines {
   businessIncome: number;      // 3
-  rentalIncome: number;        // 5 (Schedule E line 26)
+  rentalIncome: number;        // 5 (Schedule E line 41: line 26 + K-1 lines 32 and 37)
   unemployment: number;        // 7
   unemploymentRepaid: number;  // repayment shown beside line 7
   /** 8g: Alaska Permanent Fund dividends (not NII, not earned or EIC investment income). */
@@ -92,6 +93,8 @@ export interface Schedule2Lines {
 }
 
 export interface Schedule3Lines {
+  /** 1: foreign tax credit without Form 1116 (K-1 foreign taxes within the $300 / $600 election, § 904(j)). */
+  foreignTaxCredit: number;
   dependentCareCredit: number;  // 2 (Form 2441 line 11)
   educationCredit: number;      // 3 (Form 8863 line 19)
   saversCredit: number;         // 4 (Form 8880 line 12)
@@ -139,6 +142,8 @@ export interface ReturnLines {
   form4952?: Form4952Lines;
   scheduleE?: ScheduleELines;
   form8582?: Form8582Lines;
+  /** Schedules K-1: Schedule E Parts II and III, Forms 7203, and the K-1 totals. */
+  k1?: K1Lines;
   additionalIncome: number;    // 8 (Schedule 1 line 10)
   totalIncome: number;         // 9
   adjustments: number;         // 10
@@ -262,14 +267,27 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const unsupported: string[] = [];
   const w2s = includedW2s(t);
 
+  // ── Schedules K-1 ─────────────────────────────────────────────────────────
+  const k1s = includedK1s(t);
+  const k1Acts = k1Activities(t, k1s);
+  const k1Sum = (pick: (k: (typeof k1s)[number]) => number) => sum(k1s.map(pick));
+  const k1Interest = k1Sum((k) => k.interest);
+  const k1OrdinaryDividends = k1Sum((k) => k.ordinaryDividends);
+  const k1QualifiedDividends = k1Sum((k) => k.qualifiedDividends);
+  const k1Charity = sum(k1s.filter((k) => k.type !== "trust").map((k) => k.charitableCash));
+  const k1InvestmentInterest = sum(k1s.filter((k) => k.type !== "trust").map((k) => k.investmentInterest));
+  const k1GuaranteedPayments = sum(k1s.filter((k) => k.type === "partnership").map((k) => k.guaranteedPayments));
+
   // ── Income ────────────────────────────────────────────────────────────────
   const wages = sum(w2s.map((w) => w.wages));
   const capitalGainDistributions = sum(t.dividend1099s.map((d) => d.totalCapitalGain));
-  const capital = computeCapital(t, capitalGainDistributions, R);
-  // Recognized accrued market discount on sales is interest income (§ 1276).
-  const taxableInterest = round2(t.totalInterest + capital.marketDiscountInterest);
-  const ordinaryDividends = round2(t.totalDividends);
-  const qualifiedDividends = round2(t.totalQualifiedDividends);
+  // K-1 capital gains: Schedule D line 5 (short-term) and line 12 (long-term).
+  const capital = computeCapital(t, capitalGainDistributions, R, { shortTerm: k1Sum((k) => k.shortTermGain), longTerm: k1Sum((k) => k.longTermGain) });
+  // Recognized accrued market discount on sales is interest income (§ 1276). K-1 interest and
+  // dividends go on Schedule B with the entity's name.
+  const taxableInterest = round2(t.totalInterest + capital.marketDiscountInterest + k1Interest);
+  const ordinaryDividends = round2(t.totalDividends + k1OrdinaryDividends);
+  const qualifiedDividends = round2(t.totalQualifiedDividends + k1QualifiedDividends);
 
   const capitalGain = capital.capitalGain;
   const netCapitalGain = capital.netCapitalGain;
@@ -302,8 +320,10 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
 
   // ── Schedule C / SE ───────────────────────────────────────────────────────
   const scheduleCs = includedScheduleCs(t).map((b) => scheduleC(b, t.taxYear, R));
-  const owners = (["primary", "spouse"] as const).filter((o) => scheduleCs.some((c) => c.owner === o));
-  const scheduleSEs = owners.map((o) => scheduleSE(o, scheduleCs, w2s, t.taxYear, R));
+  // Schedule SE line 2 also takes partnership self-employment earnings (K-1 box 14 code A).
+  const k1Se = (o: "primary" | "spouse") => sum(k1s.filter((k) => k.type === "partnership" && (k.owner ?? "primary") === o).map((k) => k.selfEmploymentEarnings));
+  const owners = (["primary", "spouse"] as const).filter((o) => scheduleCs.some((c) => c.owner === o) || k1Se(o) !== 0);
+  const scheduleSEs = owners.map((o) => scheduleSE(o, scheduleCs, w2s, t.taxYear, R, k1Se(o)));
   const bizDed = businessDeductions(scheduleCs, scheduleSEs, R);
 
   // ── Schedule 1 ────────────────────────────────────────────────────────────
@@ -336,30 +356,55 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   let schE = schEBase;
   let rentalClasses: PassiveClass[] = [];
   const reProMp = (p: NonNullable<FakeTaxpayer["rentals"]>[number]) => !!t.realEstateProfessional && !!p.materialParticipation && !isRoyalty(p);
-  if (schEBase) {
-    rentalClasses = schEBase.columns.map((c) => passiveClass(t, c.property, c.net));
+  // K-1 activities follow the rental columns on Form 8582 (nonpassive ones are allowed in full).
+  let k1Allowed: number[] = k1Acts.map((a) => (a.net < 0 ? -a.net : 0));
+  if (schEBase || k1Acts.length) {
+    const columns = schEBase?.columns ?? [];
+    rentalClasses = columns.map((c) => passiveClass(t, c.property, c.net));
     // Line 6: passive activity losses and a real estate professional's rental losses are left out;
-    // net passive income and other nonpassive results (self-rental income, portfolio royalties) stay in.
-    const passiveNet = sum(schEBase.columns.filter((_, i) => rentalClasses[i] !== "nonpassive").map((c) => c.net));
-    const nonpassiveNet = sum(schEBase.columns.filter((c, i) => rentalClasses[i] === "nonpassive" && !(reProMp(c.property) && c.net < 0)).map((c) => c.net));
+    // net passive income and other nonpassive results (self-rental income, portfolio royalties,
+    // K-1 businesses the owner materially participates in, guaranteed payments) stay in.
+    const passiveNet = sum([
+      ...columns.filter((_, i) => rentalClasses[i] !== "nonpassive").map((c) => c.net),
+      ...k1Acts.filter((a) => a.cls !== "nonpassive").map((a) => a.net),
+    ]);
+    const nonpassiveNet = sum([
+      ...columns.filter((c, i) => rentalClasses[i] === "nonpassive" && !(reProMp(c.property) && c.net < 0)).map((c) => c.net),
+      ...k1Acts.filter((a) => a.cls === "nonpassive" && !(a.kind === "rental" && a.net < 0)).map((a) => a.net),
+      k1GuaranteedPayments,
+    ]);
     const modifiedAgi = round2(
       line1z + taxableInterest + ordinaryDividends + retirementIncome + capitalGain + businessIncome + unemployment + otherIncome + Math.max(0, passiveNet) + nonpassiveNet
       - (educatorExpenses + hsaDeduction + healthInsurance + earlyWithdrawalPenalty),
     );
-    f8582 = form8582(t, schEBase.columns.map((c, i) => ({ net: c.net, cls: rentalClasses[i] })), modifiedAgi, R);
-    schE = scheduleE(t.rentals!, R, f8582.activities.map((a) => a.allowed));
-    if (t.realEstateProfessional) schE = { ...schE, line43: sum(schE.columns.filter((c) => reProMp(c.property)).map((c) => c.net)) };
-    if (t.rentals!.some((p) => isRoyalty(p) && p.qbi)) unsupported.push("royalties treated as a § 199A trade or business");
+    f8582 = form8582(t, [
+      ...columns.map((c, i) => ({ net: c.net, cls: rentalClasses[i] })),
+      ...k1Acts.map((a) => ({ net: a.net, cls: a.cls })),
+    ], modifiedAgi, R);
+    k1Allowed = f8582.activities.slice(columns.length).map((a) => a.allowed);
+    if (schEBase) {
+      schE = scheduleE(t.rentals!, R, f8582.activities.slice(0, columns.length).map((a) => a.allowed));
+      if (t.realEstateProfessional) schE = { ...schE, line43: sum(schE.columns.filter((c) => reProMp(c.property)).map((c) => c.net)) };
+      if (t.rentals!.some((p) => isRoyalty(p) && p.qbi)) unsupported.push("royalties treated as a § 199A trade or business");
+    }
   }
+  const k1 = k1s.length ? k1Lines(t, k1s, k1Acts, k1Allowed, R) : undefined;
+  if (k1) unsupported.push(...k1.unsupported);
+  /** A K-1 activity's result on the return: income, or the loss allowed after Form 8582. */
+  const k1Result = (j: number) => (k1Acts[j].net > 0 ? k1Acts[j].net : -k1Allowed[j]);
+  const k1PassiveResult = sum(k1Acts.map((a, j) => (a.cls !== "nonpassive" ? k1Result(j) : 0)));
   /** Each column's result on the return: income, or the loss allowed after Form 8582. */
   const rentalResult = (i: number) => { const c = schE!.columns[i]; return c.net > 0 ? c.net : c.deductibleLoss; };
   // Net investment income from Schedule E (Form 8960 line 4a). Excluded as derived in the ordinary
   // course of a trade or business: self-rental income recharacterized as nonpassive (Reg.
   // 1.1411-4(g)(6)) and a real estate professional's materially participated rentals (the
   // (g)(7) safe harbor, taking material participation as its 500 hours).
-  const niiRental = schE ? sum(schE.columns.map((c, i) =>
-    (isSelfRental(c.property) && rentalClasses[i] === "nonpassive") || reProMp(c.property) ? 0 : rentalResult(i))) : 0;
-  const rentalIncome = schE?.line26 ?? 0;
+  // K-1 items: passive results are net investment income; a business the owner materially
+  // participates in and guaranteed payments aren't (§ 1411(c)(2)).
+  const niiRental = round2((schE ? sum(schE.columns.map((c, i) =>
+    (isSelfRental(c.property) && rentalClasses[i] === "nonpassive") || reProMp(c.property) ? 0 : rentalResult(i))) : 0) + k1PassiveResult);
+  // Schedule 1 line 5 = Schedule E line 41: Part I (26) + Part II (32) + Part III (37).
+  const rentalIncome = round2((schE?.line26 ?? 0) + (k1?.line32 ?? 0) + (k1?.line37 ?? 0));
   const additionalIncome = round2(businessIncome + rentalIncome + unemployment + otherIncome);
   // Lines 6a/6b: the worksheet uses every other income line and the adjustments other than
   // student loan interest (whose own worksheet uses line 9, so it comes after). The IRA
@@ -390,7 +435,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const schedule1: Schedule1Lines = {
     businessIncome, rentalIncome, unemployment, unemploymentRepaid, alaskaPfd, gamblingWinnings, hsaDistributions, hsaDeduction, hsa, otherIncome, additionalIncome, educatorExpenses, seTaxDeduction,
     healthInsurance, earlyWithdrawalPenalty, iraDeduction: iraDeductionAmount, iraWorksheet: ira, studentLoanInterest, adjustments,
-    required: additionalIncome !== 0 || adjustments !== 0 || scheduleCs.length > 0 || g1099s.length > 0 || !!schE,
+    required: additionalIncome !== 0 || adjustments !== 0 || scheduleCs.length > 0 || g1099s.length > 0 || !!schE || k1s.length > 0,
   };
 
   const agi = round2(totalIncome - adjustments);
@@ -408,10 +453,20 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const standardDeductionAmount = spouseItemizes ? 0
     : standardDeduction(t.taxYear, t.filingStatus) + boxes * additionalStandardDeduction(t.taxYear, t.filingStatus);
   // Form 4952: investment interest, deductible on Schedule A line 9 up to net investment income.
-  const f4952All = t.investmentInterest
-    ? form4952(t.investmentInterest, { taxableInterest, ordinaryDividends, qualifiedDividends, scheduleDLine16: capital.scheduleD?.line16 ?? capitalGain, netCapitalGain }, R)
+  // K-1 investment interest (1065 box 13 code H, 1120-S box 12 code H) is Form 4952 line 1.
+  const investmentInterest = t.investmentInterest || k1InvestmentInterest
+    ? { ...(t.investmentInterest ?? { paid: 0 }), paid: round2((t.investmentInterest?.paid ?? 0) + k1InvestmentInterest) }
     : undefined;
-  const schA = t.itemized || f4952All ? scheduleA(t, agi, R, gamblingWinnings, f4952All?.line8 ?? 0) : undefined;
+  const f4952All = investmentInterest
+    ? form4952(investmentInterest, { taxableInterest, ordinaryDividends, qualifiedDividends, scheduleDLine16: capital.scheduleD?.line16 ?? capitalGain, netCapitalGain }, R)
+    : undefined;
+  // K-1 cash contributions (1065 box 13 code A, 1120-S box 12 code A) join the filer's 60% cash gifts.
+  const tForA = k1Charity && t.itemized
+    ? { ...t, itemized: t.itemized.charityByLimit
+      ? { ...t.itemized, charityByLimit: { ...t.itemized.charityByLimit, cash60: round2((t.itemized.charityByLimit.cash60 ?? 0) + k1Charity) } }
+      : { ...t.itemized, charityCash: round2((t.itemized.charityCash ?? 0) + k1Charity) } }
+    : t;
+  const schA = t.itemized || f4952All ? scheduleA(tForA, agi, R, gamblingWinnings, f4952All?.line8 ?? 0) : undefined;
   const legacyItemized = !t.itemized && !t.takesStandardDeduction && t.itemizedDeductionTotal != null ? round2(t.itemizedDeductionTotal) : undefined;
   const itemizedAmount = schA?.line17 ?? legacyItemized ?? 0;
   // The larger of the two, or Schedule A when the filer elects to itemize (line 18) or must.
@@ -421,7 +476,8 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   // 2026 on (§ 170(p); Form 1040 line 12f): a filer who doesn't itemize deducts cash gifts to
   // 60%-limit charities, up to $1,000 ($2,000 joint). It counts when choosing whether to itemize.
   const y26 = t.taxYear >= OBBBA_2026.firstYear;
-  const qualifyingCash = t.charitableCashGifts ?? t.itemized?.charityByLimit?.cash60 ?? t.itemized?.charityCash ?? 0;
+  // A partner's or shareholder's share of the entity's cash gifts is treated as the owner's (§ 702(a)(4), § 1366(a)(1)(A)).
+  const qualifyingCash = round2((t.charitableCashGifts ?? t.itemized?.charityByLimit?.cash60 ?? t.itemized?.charityCash ?? 0) + k1Charity);
   const nonItemizerCharity = y26 && !spouseItemizes
     ? Math.min(R(qualifyingCash), t.filingStatus === "MFJ" ? OBBBA_2026.nonItemizerCharity.joint : OBBBA_2026.nonItemizerCharity.other)
     : 0;
@@ -476,6 +532,21 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
       qbi: rentalResult(i), w2Wages: 0, ubia: 0, sstb: false, source: { kind: "rental", index: i },
     });
   });
+  // K-1 § 199A statements (1065 box 20 code Z, 1120-S box 17 code V, 1041 box 14 code I): the
+  // business result as allowed this year, less the owner's share of the SE-tax deduction on it.
+  k1Acts.forEach((a, j) => {
+    const k = k1s[a.k1];
+    if (a.kind !== "business" || !k.qbi) return;
+    const se = scheduleSEs.find((x) => x.owner === (k.owner ?? "primary"));
+    const ownSe = k.type === "partnership" ? Math.max(0, R(k.selfEmploymentEarnings - k.guaranteedPayments)) : 0;
+    const positive = se ? R(sum(scheduleCs.filter((c) => c.owner === se.owner && c.netProfit > 0).map((c) => c.netProfit)) + Math.max(0, se.partnershipEarnings)) : 0;
+    const seShare = se && positive > 0 && ownSe > 0 ? R(se.deduction * (ownSe / positive)) : 0;
+    const result = a.net > 0 ? k.qbi.qbi : k1Result(j);
+    qbiRows.push({
+      name: k.entityName, tin: k.ein, qbi: R(result - seShare), w2Wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb,
+      source: { kind: "k1", index: a.k1 },
+    });
+  });
   if (qbiRows.length || t.priorYearQbiLoss) {
     // Form 8995 line 11: taxable income before the QBI deduction (2025: after line 13b).
     qbi = form8995(qbiRows, Math.max(0, round2(agi - deduction - charitableDeduction - additionalDeductions)), round2(qualifiedDividends + netCapitalGain), t, R);
@@ -491,6 +562,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   if (t.taxYear >= QBI_MINIMUM.firstYear && qbiRows.length) {
     const active = qbiRows.filter((row) => row.source.kind === "scheduleC"
       ? (scheduleCs[row.source.index]?.business.materiallyParticipated ?? true)   // row index = included Schedule C
+      : row.source.kind === "k1" ? !!k1s[row.source.index]?.materialParticipation
       : !!t.realEstateProfessional && !!t.rentals?.[row.source.index]?.materialParticipation);   // Schedule E columns = t.rentals
     const activeQbi = round2(active.reduce((a, row) => a + row.qbi, 0));
     qbiMinimum = { activeQbi, amount: activeQbi >= QBI_MINIMUM.activeQbi ? QBI_MINIMUM.deduction : 0 };
@@ -538,6 +610,14 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const scheduleTwoPartOne = round2(excessAdvancePtc + alternativeMinimumTax);
   const taxBeforeCredits = round2(tax + scheduleTwoPartOne);
 
+  // ── Schedule 3 line 1: foreign tax credit without Form 1116 (§ 904(j) election) ──
+  // Only K-1 foreign taxes are modelled; all passive category and reported on payee statements.
+  const foreignTaxPaid = k1?.foreignTaxPaid ?? 0;
+  const ftcElectionLimit = t.filingStatus === "MFJ" ? 600 : 300;
+  if (foreignTaxPaid > ftcElectionLimit) unsupported.push("foreign taxes over the $300 / $600 limit (Form 1116)");
+  const foreignTaxCredit = Math.min(foreignTaxPaid, taxBeforeCredits);
+  const afterForeign = round2(taxBeforeCredits - foreignTaxCredit);
+
   // ── Child tax credit / credit for other dependents (Schedule 8812 Part I) ──
   const nCtc = childTaxCreditCount(t);
   const nOdc = otherDependentCount(t);
@@ -548,7 +628,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   // Credit order: Form 2441 (Schedule 3 line 2) is limited by line 18; Form 8863 (line 3) by
   // line 18 less line 2; Form 8880 (line 4) by line 18 less lines 1–3; Schedule 8812 Credit
   // Limit Worksheet A then takes lines 2, 3 and 4 off line 18 before the child tax credit.
-  const f2441 = form2441(t, w2s, scheduleSEs, agi, taxBeforeCredits, R, retirement.disabilityPension);
+  const f2441 = form2441(t, w2s, scheduleSEs, agi, afterForeign, R, retirement.disabilityPension);
   if (f2441) unsupported.push(...f2441.unsupported);
   const dependentCareCredit = f2441?.line11 ?? 0;
   // Schedule R (Schedule 3 line 6d): limited to line 18 less Schedule 3 lines 1, 2 and 6l, and
@@ -558,15 +638,15 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
     ages: { primary: ageAt(t.dateOfBirth), spouse: t.filingStatus === "MFJ" ? ageAt(t.spouseDateOfBirth) : null },
     disabilityIncome: retirement.disabilityPension,
     nontaxableSocialSecurity: round2(socialSecurity.line1 - socialSecurity.taxable),
-    agi, creditLimit: round2(taxBeforeCredits - dependentCareCredit),
+    agi, creditLimit: round2(afterForeign - dependentCareCredit),
   }, R);
   const elderlyCredit = schR?.line22 ?? 0;
-  const f8863 = t.filingStatus === "MFS" ? undefined : form8863(t, agi, taxBeforeCredits, round2(dependentCareCredit + elderlyCredit), R);
+  const f8863 = t.filingStatus === "MFS" ? undefined : form8863(t, agi, taxBeforeCredits, round2(foreignTaxCredit + dependentCareCredit + elderlyCredit), R);
   const educationCredit = f8863?.line19 ?? 0;
   const americanOpportunityCredit = f8863?.line8 ?? 0;
-  const f8880 = form8880(t, w2s, retirement.records, agi, Math.max(0, round2(taxBeforeCredits - dependentCareCredit - elderlyCredit - educationCredit)), R);
+  const f8880 = form8880(t, w2s, retirement.records, agi, Math.max(0, round2(afterForeign - dependentCareCredit - elderlyCredit - educationCredit)), R);
   const saversCredit = f8880.line12;
-  const ctcTaxLimit = Math.max(0, round2(taxBeforeCredits - dependentCareCredit - educationCredit - saversCredit - elderlyCredit));
+  const ctcTaxLimit = Math.max(0, round2(afterForeign - dependentCareCredit - educationCredit - saversCredit - elderlyCredit));
   const childAndOtherDependentCredit = Math.min(creditAfterPhaseout, ctcTaxLimit);
   // Form 8839 (2025 on): the refundable part → line 30; the nonrefundable part (Schedule 3 line 6c)
   // is limited to line 18 less line 19 and the other Schedule 3 credits (§ 23(c): after the CTC).
@@ -577,7 +657,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   }
   const adoptionCredit = f8839?.line18 ?? 0;
   const refundableAdoptionCredit = f8839?.line13 ?? 0;
-  const scheduleThreeCredits = round2(dependentCareCredit + educationCredit + saversCredit + elderlyCredit + adoptionCredit);
+  const scheduleThreeCredits = round2(foreignTaxCredit + dependentCareCredit + educationCredit + saversCredit + elderlyCredit + adoptionCredit);
   const totalCredits = round2(childAndOtherDependentCredit + scheduleThreeCredits);
   const taxAfterCredits = Math.max(0, round2(taxBeforeCredits - totalCredits));
 
@@ -614,7 +694,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const estimatedPayments = round2(t.estimatedTaxPayments ?? 0);
   const excessSs = excessSocialSecurity(t, w2s, R).total;
   const schedule3: Schedule3Lines = {
-    dependentCareCredit, educationCredit, saversCredit, elderlyCredit, adoptionCredit, nonrefundableCredits: scheduleThreeCredits, excessSocialSecurity: excessSs,
+    foreignTaxCredit, dependentCareCredit, educationCredit, saversCredit, elderlyCredit, adoptionCredit, nonrefundableCredits: scheduleThreeCredits, excessSocialSecurity: excessSs,
     netPremiumTaxCredit: f8962?.line26 ?? 0, otherPayments: round2(excessSs + (f8962?.line26 ?? 0)),
     required: excessSs > 0 || scheduleThreeCredits > 0 || (f8962?.line26 ?? 0) > 0,
   };
@@ -627,7 +707,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const earnedIncome = round2(line1z + seEarned);
   const nEic = eicChildren(t).length;
   // Pub 596 Worksheet 1: interest, dividends, capital gain net income and net passive (rental) income.
-  const investmentIncome = round2(taxableInterest + ordinaryDividends + Math.max(0, capitalGain) + Math.max(0, rentalIncome));
+  const investmentIncome = round2(taxableInterest + ordinaryDividends + Math.max(0, capitalGain) + Math.max(0, round2((schE?.line26 ?? 0) + k1PassiveResult)));
   let eic = earnedIncomeCredit(t, nEic, earnedIncome, agi, investmentIncome);
   // A separate return gets EIC only under the separated-spouse rule (§ 32(d)(2)): a qualifying child
   // who lived with the filer more than half the year (every EIC child does) and the filer living
@@ -662,7 +742,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
     // Form 4952 is also filed without itemizing when the § 163(d) limit alone disallows the interest
     // (line 8 is $0), to carry line 7 forward.
     scheduleA: itemizes ? schA : undefined, form4684: schA?.form4684,
-    form4952: f4952 ?? (f4952All && f4952All.line8 === 0 && f4952All.line7 > 0 && !f4952All.line4g ? f4952All : undefined), scheduleE: schE, form8582: f8582, additionalIncome, totalIncome, adjustments, agi,
+    form4952: f4952 ?? (f4952All && f4952All.line8 === 0 && f4952All.line7 > 0 && !f4952All.line4g ? f4952All : undefined), scheduleE: schE, form8582: f8582, k1, additionalIncome, totalIncome, adjustments, agi,
     youAre65, spouseIs65, youBlind, spouseBlind, deduction, qbiDeduction, qbiMinimum, schedule1A, additionalDeductions, totalDeductions, taxableIncome,
     // Form 8962 is filed only to claim the PTC or reconcile advance payments.
     tax, scheduleTwoPartOne, form6251: f6251, alternativeMinimumTax, excessAdvancePtc, form8962: f8962 && (f8962.line24 > 0 || f8962.line25 > 0) ? f8962 : undefined, taxBeforeCredits, childAndOtherDependentCredit,

@@ -16,6 +16,7 @@ import { buildMarketplace } from "./marketplace";
 import { buildIsoExercises } from "./iso";
 import { addHsa } from "./hsa";
 import { addExtras } from "./extras";
+import { addK1s } from "./k1";
 import { buildCapitalSales } from "./capital";
 import { buildItemized, buildRental, buildSsa1099, makeRentalLoss } from "./schedules-ae";
 import { zipInState } from "./zip";
@@ -282,6 +283,8 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   // Health savings account (Form 8889, W-2 code W, Form 1099-SA; last draws).
   addHsa(faker, taxpayer, HSA_LIMIT[taxYear], HSA_CATCH_UP);
   addExtras(faker, taxpayer);
+  // Schedules K-1 (2025 on; off until K1S=1 or the K-1 forms are mapped). Own seeded stream.
+  addK1s(taxpayer);
   return taxpayer;
 }
 

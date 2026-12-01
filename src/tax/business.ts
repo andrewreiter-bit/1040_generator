@@ -103,7 +103,9 @@ export function scheduleC(b: ScheduleCBusiness, taxYear: number, R: Rounder): Sc
 
 export interface ScheduleSELines {
   owner: Person;
-  netProfit: number;            // 2 (Schedule C line 31 total)
+  netProfit: number;            // 2: Schedule C line 31 total
+  /** 2: also net earnings from partnerships (Schedules K-1 (Form 1065) box 14 code A). */
+  partnershipEarnings: number;
   combined: number;             // 3
   netEarnings: number;          // 4a / 4c (0 when under $400)
   /** True when line 4c is under $400: no SE tax, and no Schedule SE is required. */
@@ -119,10 +121,10 @@ export interface ScheduleSELines {
 }
 
 /** Schedule SE Part I for one person (no farm, church, or optional-method income). */
-export function scheduleSE(owner: Person, cs: ScheduleCLines[], w2s: W2Record[], taxYear: number, R: Rounder): ScheduleSELines {
+export function scheduleSE(owner: Person, cs: ScheduleCLines[], w2s: W2Record[], taxYear: number, R: Rounder, partnershipEarnings = 0): ScheduleSELines {
   const sum = (xs: number[]) => sumWith(R, xs);
   const netProfit = sum(cs.filter((c) => c.owner === owner).map((c) => c.netProfit));
-  const combined = netProfit;
+  const combined = R(netProfit + partnershipEarnings);
   const line4a = combined > 0 ? R(combined * SE_TAX.netEarningsFactor) : combined;
   const belowMinimum = line4a < SE_TAX.minimumNetEarnings;
   const netEarnings = belowMinimum ? 0 : line4a;
@@ -136,7 +138,7 @@ export function scheduleSE(owner: Person, cs: ScheduleCLines[], w2s: W2Record[],
   const seTax = R(socialSecurityTax + medicareTax);
   const deduction = R(seTax * 0.5);
   return {
-    owner, netProfit, combined, netEarnings, belowMinimum, selfEmploymentEarnings, wageBase,
+    owner, netProfit, partnershipEarnings: R(partnershipEarnings), combined, netEarnings, belowMinimum, selfEmploymentEarnings, wageBase,
     socialSecurityWages, remainingBase, socialSecurityTax, medicareTax, seTax, deduction,
   };
 }
@@ -160,7 +162,8 @@ export function businessDeductions(cs: ScheduleCLines[], ses: ScheduleSELines[],
   const seDeductionByBusiness = cs.map((c) => {
     const se = ses.find((s) => s.owner === c.owner);
     if (!se || se.deduction === 0 || c.netProfit <= 0) return 0;
-    const positive = sum(cs.filter((x) => x.owner === c.owner && x.netProfit > 0).map((x) => x.netProfit));
+    // Shared with the person's partnership self-employment earnings (Schedule SE line 2), if any.
+    const positive = R(sum(cs.filter((x) => x.owner === c.owner && x.netProfit > 0).map((x) => x.netProfit)) + Math.max(0, se.partnershipEarnings));
     return R(se.deduction * (c.netProfit / positive));
   });
   const healthInsuranceByBusiness = cs.map((c, i) =>
@@ -181,7 +184,7 @@ export interface QbiRow {
   w2Wages: number;
   ubia: number;
   sstb: boolean;
-  source: { kind: "scheduleC" | "rental"; index: number };
+  source: { kind: "scheduleC" | "rental" | "k1"; index: number };
 }
 
 export interface Form8995Lines {
