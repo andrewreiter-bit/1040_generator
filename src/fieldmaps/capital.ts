@@ -54,7 +54,7 @@ function buildScheduleD(taxYear: number): FieldMap {
   row(`${T1}Row2[0].`, 11, "line2", (s) => s.line2, false);
   row(`${T1}Row3[0].`, 15, "line3", (s) => s.line3, false);
   add(`${P1}f1_19[0]`, "line4", () => BLANK);
-  add(`${P1}f1_20[0]`, "line5", () => BLANK);
+  add(`${P1}f1_20[0]`, "line5", (s) => (s.line5 ? money(s.line5) : BLANK));   // K-1 short-term gain (loss)
   add(`${P1}f1_21[0]`, "line6", (s) => moneyOrBlank(s.line6 ? -s.line6 : 0));   // printed in parentheses
   add(`${P1}f1_22[0]`, "line7", (s) => money(s.line7));
   row(`${T2}Row8a[0].`, 23, "line8a", (s) => s.line8a, true);
@@ -62,7 +62,7 @@ function buildScheduleD(taxYear: number): FieldMap {
   row(`${T2}Row9[0].`, 31, "line9", (s) => s.line9, false);
   row(`${T2}Row10[0].`, 35, "line10", (s) => s.line10, false);
   add(`${P1}f1_39[0]`, "line11", () => BLANK);
-  add(`${P1}f1_40[0]`, "line12", () => BLANK);
+  add(`${P1}f1_40[0]`, "line12", (s) => (s.line12 ? money(s.line12) : BLANK));   // K-1 long-term gain (loss)
   add(`${P1}f1_41[0]`, "line13", (s) => moneyOrBlank(s.line13));
   add(`${P1}f1_42[0]`, "line14", (s) => moneyOrBlank(s.line14 ? -s.line14 : 0));
   add(`${P1}f1_43[0]`, "line15", (s) => money(s.line15));

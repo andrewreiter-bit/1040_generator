@@ -51,6 +51,7 @@ npm run manifest -- output/review
 
 - **What's in each PDF.** Each file is one complete return: Form 1040, then every attached schedule and form, then the source documents (W-2s, 1099s, 1098s, 1095-A, W-2G and so on).
 - **Page counts.** The PDFs run 20–80 pages because each W-2 and 1099 includes all of its copies (A, B, C, 1, 2, D), as the IRS form prints them. Reviewers can skip the duplicate copies; Copy B is the one the taxpayer files with.
+- **Schedules K-1.** Some 2025 `original_random` households (about 1 in 10 with wages over $150,000) have partnership, S corporation or trust K-1s. Their packets add the K-1s, Schedule E page 2 (with continuation copies when there are more than four) and Form 7203 for S corporations.
 - **Years.** 2023, 2024 and 2025 only. 2026 returns can't be produced until the IRS publishes the final 2026 forms (expected December–January).
 - **Blank fields.** Fields the household has no data for are left blank on purpose, rather than filled with placeholder numbers.
 - **Known limitations.** The project README lists what isn't modelled; look for the "Not modelled" notes in each section. For a review, the main ones are:

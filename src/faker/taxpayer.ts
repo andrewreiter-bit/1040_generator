@@ -536,6 +536,12 @@ export interface DocumentContext {
   isoIndex?: number;
   /** Which Marketplace policy (index into source.marketplace1095As): Form 1095-A. */
   policyIndex?: number;
+  /** Schedules K-1 (Forms 1065, 1120-S, 1041): index into the K-1s on the return (includedK1s). */
+  k1Index?: number;
+  /** Schedule E: which copy (0 = the first, with Part I and every total; later copies continue Parts II/III). */
+  scheduleECopy?: number;
+  /** Form 7203: index into the return's Forms 7203. */
+  form7203Index?: number;
 }
 
 /**

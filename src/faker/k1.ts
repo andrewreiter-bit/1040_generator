@@ -4,7 +4,7 @@
  * Each household's K-1s come from their own Faker seeded from the household seed, so adding them
  * changes nothing else in the household, and the same seed always gives the same K-1s.
  *
- * Who gets them (when switched on, see `k1DrawsEnabled`):
+ * Who gets them (unless K1S=0, see `k1DrawsEnabled`):
  *   - `addK1s`: about 10% of households with wages over $150,000 get 1–3 (the random profile).
  *   - `drawK1s(t, n)`: exactly n, for the K-1 investor profile and for tests.
  *
@@ -19,11 +19,8 @@ import { cityStateZip } from "./zip";
 /** First tax year with K-1s (forward years only). */
 export const K1_FIRST_YEAR = 2025;
 
-/**
- * K-1 draws are off by default until the K-1 forms are mapped (Schedule E page 2, the K-1 PDFs),
- * so packets stay consistent. K1S=1 switches them on (tests and development).
- */
-export const k1DrawsEnabled = () => process.env.K1S === "1";
+/** K-1 draws are on by default (the K-1 forms, Schedule E page 2 and Form 7203 are mapped for 2025); K1S=0 switches them off. */
+export const k1DrawsEnabled = () => process.env.K1S !== "0";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const money = (f: Faker, min: number, max: number) => round2(f.number.float({ min, max, fractionDigits: 2 }));
@@ -111,7 +108,8 @@ function oneK1(f: Faker, t: FakeTaxpayer): ScheduleK1 {
     // partner's guaranteed payments for services only (§ 1402(a)(13)).
     selfEmploymentEarnings: partner ? round2((isGp ? ordinaryIncome : 0) + guaranteedPayments) : 0,
     distributions: 0,
-    foreignTaxPaid: foreignGo ? foreign : 0,
+    // The 1120-S K-1 has no foreign-tax box since 2021 (Schedule K-3 only), so S corporations get none.
+    foreignTaxPaid: foreignGo && type !== "sCorp" ? foreign : 0,
   };
   const positive = Math.max(0, ordinaryIncome) + Math.max(0, rentalRealEstate) + k.interest + k.ordinaryDividends + Math.max(0, k.longTermGain);
   k.distributions = distGo && type !== "trust" ? round2(positive * distShare) : 0;
