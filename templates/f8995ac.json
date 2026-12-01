@@ -1,0 +1,149 @@
+{
+  "formId": "f8995ac",
+  "displayName": "Schedule C (Form 8995-A)",
+  "taxYear": 2025,
+  "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f8995ac.pdf",
+  "generatedAt": "2026-11-24T23:16:10.127Z",
+  "fields": [
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_01[0]",
+      "fieldType": "full_name",
+      "labelHint": "Page 1. Name(s) shown on return.",
+      "required": false
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_02[0]",
+      "fieldType": "ssn",
+      "labelHint": "Your taxpayer identification number.",
+      "required": false,
+      "maxLength": 11
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row1[0].f1_03[0]",
+      "fieldType": "full_name",
+      "labelHint": "If you have more than three trades, businesses, or aggregations, complete and attach as many Schedul",
+      "required": false
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row1[0].f1_04[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Column: (a) Qualified business income/(loss).",
+      "required": false,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row1[0].f1_05[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Column: Open parenthesis. (b) Reduction for loss netting (see instructions). Close parenthes",
+      "required": false,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row1[0].f1_06[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Column: (c) Adjusted qualified business income (Combine (a) and (b). If zero or less, enter ",
+      "required": false,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row2[0].f1_07[0]",
+      "fieldType": "full_name",
+      "labelHint": "Row: 2. Column: Trade, business, or aggregation name.",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row2[0].f1_08[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Column: (a) Qualified business income/(loss).",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row2[0].f1_09[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Column: Open parenthesis. (b) Reduction for loss netting (see instructions). Close parenthes",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row2[0].f1_10[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Column: (c) Adjusted qualified business income (Combine (a) and (b). If zero or less, enter ",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row3[0].f1_11[0]",
+      "fieldType": "full_name",
+      "labelHint": "Row: 3. Column: Trade, business, or aggregation name.",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row3[0].f1_12[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Column: (a) Qualified business income/(loss).",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row3[0].f1_13[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Column: Open parenthesis. (b) Reduction for loss netting (see instructions). Close parenthes",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table_Line1[0].Row3[0].f1_14[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Column: (c) Adjusted qualified business income (Combine (a) and (b). If zero or less, enter ",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_15[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "2. Open parenthesis. Qualified business net (loss) carryforward from prior years. See instructions. ",
+      "required": false,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_16[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "3. Open parenthesis. Total of the trades, businesses, or aggregations losses. Combine the negative a",
+      "required": false,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_17[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "4. Total of the trades, businesses, or aggregations income. Add the positive amounts on line 1, colu",
+      "required": false,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_18[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "5. Open parenthesis. Losses netted with income of other trades, businesses, or aggregations. Enter i",
+      "required": false,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_19[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "6. Open parenthesis. Qualified business net (loss) carryforward. Subtract line 5 from line 3. If zer",
+      "required": false,
+      "formula": {
+        "op": {
+          "kind": "subtract",
+          "minuend": "3",
+          "subtrahend": "5"
+        },
+        "floorAtZero": false,
+        "rawLabel": "6. Open parenthesis. Qualified business net (loss) carryforward. Subtract line 5 from line 3. If zer"
+      },
+      "lineNumber": "6"
+    }
+  ]
+}

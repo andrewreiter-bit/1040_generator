@@ -3,7 +3,7 @@
   "displayName": "Form 1099-G",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1099g.pdf",
-  "generatedAt": "2026-07-23T15:53:55.608Z",
+  "generatedAt": "2026-11-23T23:39:25.400Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].CopyHeader[0].CalendarYear[0].f1_1[0]",

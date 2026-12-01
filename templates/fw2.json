@@ -3,7 +3,7 @@
   "displayName": "Form W-2",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/fw2.pdf",
-  "generatedAt": "2026-07-23T15:53:55.154Z",
+  "generatedAt": "2026-11-24T16:03:58.680Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].Void_ReadOrder[0].c1_1[0]",
@@ -122,20 +122,20 @@
       "lineNumber": "8"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].f1_17[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].Box9_ReadOrder[0].f1_17[0]",
       "fieldType": "dollar_amount",
       "labelHint": "9.",
       "required": false
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].Box10_ReadOrder[0].f1_18[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].f1_18[0]",
       "fieldType": "dollar_amount",
       "labelHint": "10. Dependent care benefits.",
       "required": false,
       "lineNumber": "10"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].f1_19[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].Box11_ReadOrder[0].f1_19[0]",
       "fieldType": "dollar_amount",
       "labelHint": "11. Nonqualified plans.",
       "required": false,
@@ -237,119 +237,103 @@
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].f1_28[0]",
       "fieldType": "dollar_amount",
-      "labelHint": "14a. Other.",
+      "labelHint": "14. Other.",
       "required": false,
-      "lineNumber": "14a"
+      "lineNumber": "14"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].f1_29[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 1.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Col_Right[0].f1_30[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 2.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f1_31[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f1_29[0]",
       "fieldType": "state",
       "labelHint": "15. State. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].f1_32[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].f1_30[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].f1_33[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].f1_31[0]",
       "fieldType": "state",
       "labelHint": "15. State. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].f1_34[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Boxes15_ReadOrder[0].f1_32[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box16_ReadOrder[0].f1_35[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box16_ReadOrder[0].f1_33[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box16_ReadOrder[0].f1_36[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box16_ReadOrder[0].f1_34[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box17_ReadOrder[0].f1_37[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box17_ReadOrder[0].f1_35[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 1.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box17_ReadOrder[0].f1_38[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box17_ReadOrder[0].f1_36[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 2.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box18_ReadOrder[0].f1_39[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box18_ReadOrder[0].f1_37[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box18_ReadOrder[0].f1_40[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box18_ReadOrder[0].f1_38[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box19_ReadOrder[0].f1_41[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box19_ReadOrder[0].f1_39[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 1.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].Box19_ReadOrder[0].f1_42[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].Box19_ReadOrder[0].f1_40[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 2.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].f1_43[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].f1_41[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 1.",
       "required": false,
       "lineNumber": "20"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyA[0].f1_44[0]",
+      "pdfFieldName": "topmostSubform[0].CopyA[0].f1_42[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 2.",
       "required": false,
@@ -462,20 +446,20 @@
       "lineNumber": "8"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].f2_17[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].Box9_ReadOrder[0].f2_17[0]",
       "fieldType": "dollar_amount",
       "labelHint": "9.",
       "required": false
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].Box10_ReadOrder[0].f2_18[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].f2_18[0]",
       "fieldType": "dollar_amount",
       "labelHint": "10. Dependent care benefits.",
       "required": false,
       "lineNumber": "10"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].f2_19[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].Box11__ReadOrder[0].f2_19[0]",
       "fieldType": "dollar_amount",
       "labelHint": "11. Nonqualified plans.",
       "required": false,
@@ -577,119 +561,103 @@
     {
       "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].f2_28[0]",
       "fieldType": "dollar_amount",
-      "labelHint": "14a. Other.",
+      "labelHint": "14. Other.",
       "required": false,
-      "lineNumber": "14a"
+      "lineNumber": "14"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].f2_29[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 1.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Col_Right[0].f2_30[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 2.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_31[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_29[0]",
       "fieldType": "state",
       "labelHint": "15. State. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].f2_32[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].f2_30[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].f2_33[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].f2_31[0]",
       "fieldType": "state",
       "labelHint": "15. State. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].f2_34[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Boxes15_ReadOrder[0].f2_32[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box16_ReadOrder[0].f2_35[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box16_ReadOrder[0].f2_33[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box16_ReadOrder[0].f2_36[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box16_ReadOrder[0].f2_34[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box17_ReadOrder[0].f2_37[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box17_ReadOrder[0].f2_35[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 1.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box17_ReadOrder[0].f2_38[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box17_ReadOrder[0].f2_36[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 2.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box18_ReadOrder[0].f2_39[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box18_ReadOrder[0].f2_37[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box18_ReadOrder[0].f2_40[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box18_ReadOrder[0].f2_38[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box19_ReadOrder[0].f2_41[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box19_ReadOrder[0].f2_39[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 1.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].Box19_ReadOrder[0].f2_42[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].Box19_ReadOrder[0].f2_40[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 2.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].f2_43[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].f2_41[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 1.",
       "required": false,
       "lineNumber": "20"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy1[0].f2_44[0]",
+      "pdfFieldName": "topmostSubform[0].Copy1[0].f2_42[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 2.",
       "required": false,
@@ -802,20 +770,20 @@
       "lineNumber": "8"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].f2_17[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].Box9_ReadOrder[0].f2_17[0]",
       "fieldType": "dollar_amount",
       "labelHint": "9.",
       "required": false
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].Box10_ReadOrder[0].f2_18[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].f2_18[0]",
       "fieldType": "dollar_amount",
       "labelHint": "10. Dependent care benefits.",
       "required": false,
       "lineNumber": "10"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].f2_19[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].Box11__ReadOrder[0].f2_19[0]",
       "fieldType": "dollar_amount",
       "labelHint": "11. Nonqualified plans.",
       "required": false,
@@ -917,119 +885,103 @@
     {
       "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].f2_28[0]",
       "fieldType": "dollar_amount",
-      "labelHint": "14a. Other.",
+      "labelHint": "14. Other.",
       "required": false,
-      "lineNumber": "14a"
+      "lineNumber": "14"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].f2_29[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 1.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Col_Right[0].f2_30[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 2.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_31[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_29[0]",
       "fieldType": "state",
       "labelHint": "15. State. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].f2_32[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].f2_30[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].f2_33[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].f2_31[0]",
       "fieldType": "state",
       "labelHint": "15. State. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].f2_34[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Boxes15_ReadOrder[0].f2_32[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box16_ReadOrder[0].f2_35[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box16_ReadOrder[0].f2_33[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box16_ReadOrder[0].f2_36[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box16_ReadOrder[0].f2_34[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box17_ReadOrder[0].f2_37[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box17_ReadOrder[0].f2_35[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 1.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box17_ReadOrder[0].f2_38[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box17_ReadOrder[0].f2_36[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 2.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box18_ReadOrder[0].f2_39[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box18_ReadOrder[0].f2_37[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box18_ReadOrder[0].f2_40[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box18_ReadOrder[0].f2_38[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box19_ReadOrder[0].f2_41[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box19_ReadOrder[0].f2_39[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 1.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].Box19_ReadOrder[0].f2_42[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].Box19_ReadOrder[0].f2_40[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 2.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].f2_43[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].f2_41[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 1.",
       "required": false,
       "lineNumber": "20"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyB[0].f2_44[0]",
+      "pdfFieldName": "topmostSubform[0].CopyB[0].f2_42[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 2.",
       "required": false,
@@ -1142,20 +1094,20 @@
       "lineNumber": "8"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].f2_17[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].Box9_ReadOrder[0].f2_17[0]",
       "fieldType": "dollar_amount",
       "labelHint": "9.",
       "required": false
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].Box10_ReadOrder[0].f2_18[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].f2_18[0]",
       "fieldType": "dollar_amount",
       "labelHint": "10. Dependent care benefits.",
       "required": false,
       "lineNumber": "10"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].f2_19[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].Box11__ReadOrder[0].f2_19[0]",
       "fieldType": "dollar_amount",
       "labelHint": "11. Nonqualified plans.",
       "required": false,
@@ -1257,119 +1209,103 @@
     {
       "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].f2_28[0]",
       "fieldType": "dollar_amount",
-      "labelHint": "14a. Other.",
+      "labelHint": "14. Other.",
       "required": false,
-      "lineNumber": "14a"
+      "lineNumber": "14"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].f2_29[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 1.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Col_Right[0].f2_30[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 2.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_31[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_29[0]",
       "fieldType": "state",
       "labelHint": "15. State. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].f2_32[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].f2_30[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].f2_33[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].f2_31[0]",
       "fieldType": "state",
       "labelHint": "15. State. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].f2_34[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Boxes15_ReadOrder[0].f2_32[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box16_ReadOrder[0].f2_35[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box16_ReadOrder[0].f2_33[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box16_ReadOrder[0].f2_36[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box16_ReadOrder[0].f2_34[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box17_ReadOrder[0].f2_37[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box17_ReadOrder[0].f2_35[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 1.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box17_ReadOrder[0].f2_38[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box17_ReadOrder[0].f2_36[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 2.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box18_ReadOrder[0].f2_39[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box18_ReadOrder[0].f2_37[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box18_ReadOrder[0].f2_40[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box18_ReadOrder[0].f2_38[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box19_ReadOrder[0].f2_41[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box19_ReadOrder[0].f2_39[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 1.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].Box19_ReadOrder[0].f2_42[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].Box19_ReadOrder[0].f2_40[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 2.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].f2_43[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].f2_41[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 1.",
       "required": false,
       "lineNumber": "20"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyC[0].f2_44[0]",
+      "pdfFieldName": "topmostSubform[0].CopyC[0].f2_42[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 2.",
       "required": false,
@@ -1482,20 +1418,20 @@
       "lineNumber": "8"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].f2_17[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].Box9_ReadOrder[0].f2_17[0]",
       "fieldType": "dollar_amount",
       "labelHint": "9.",
       "required": false
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].Box10_ReadOrder[0].f2_18[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].f2_18[0]",
       "fieldType": "dollar_amount",
       "labelHint": "10. Dependent care benefits.",
       "required": false,
       "lineNumber": "10"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].f2_19[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].Box11__ReadOrder[0].f2_19[0]",
       "fieldType": "dollar_amount",
       "labelHint": "11. Nonqualified plans.",
       "required": false,
@@ -1597,119 +1533,103 @@
     {
       "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].f2_28[0]",
       "fieldType": "dollar_amount",
-      "labelHint": "14a. Other.",
+      "labelHint": "14. Other.",
       "required": false,
-      "lineNumber": "14a"
+      "lineNumber": "14"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].f2_29[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 1.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Col_Right[0].f2_30[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 2.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_31[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_29[0]",
       "fieldType": "state",
       "labelHint": "15. State. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].f2_32[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].f2_30[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].f2_33[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].f2_31[0]",
       "fieldType": "state",
       "labelHint": "15. State. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].f2_34[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Boxes15_ReadOrder[0].f2_32[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box16_ReadOrder[0].f2_35[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box16_ReadOrder[0].f2_33[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box16_ReadOrder[0].f2_36[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box16_ReadOrder[0].f2_34[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box17_ReadOrder[0].f2_37[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box17_ReadOrder[0].f2_35[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 1.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box17_ReadOrder[0].f2_38[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box17_ReadOrder[0].f2_36[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 2.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box18_ReadOrder[0].f2_39[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box18_ReadOrder[0].f2_37[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box18_ReadOrder[0].f2_40[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box18_ReadOrder[0].f2_38[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box19_ReadOrder[0].f2_41[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box19_ReadOrder[0].f2_39[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 1.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].Box19_ReadOrder[0].f2_42[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].Box19_ReadOrder[0].f2_40[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 2.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].f2_43[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].f2_41[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 1.",
       "required": false,
       "lineNumber": "20"
     },
     {
-      "pdfFieldName": "topmostSubform[0].Copy2[0].f2_44[0]",
+      "pdfFieldName": "topmostSubform[0].Copy2[0].f2_42[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 2.",
       "required": false,
@@ -1832,20 +1752,20 @@
       "lineNumber": "8"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].f2_17[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].Box9_ReadOrder[0].f2_17[0]",
       "fieldType": "dollar_amount",
       "labelHint": "9.",
       "required": false
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].Box10_ReadOrder[0].f2_18[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].f2_18[0]",
       "fieldType": "dollar_amount",
       "labelHint": "10. Dependent care benefits.",
       "required": false,
       "lineNumber": "10"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].f2_19[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].Box11__ReadOrder[0].f2_19[0]",
       "fieldType": "dollar_amount",
       "labelHint": "11. Nonqualified plans.",
       "required": false,
@@ -1947,119 +1867,103 @@
     {
       "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].f2_28[0]",
       "fieldType": "dollar_amount",
-      "labelHint": "14a. Other.",
+      "labelHint": "14. Other.",
       "required": false,
-      "lineNumber": "14a"
+      "lineNumber": "14"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].f2_29[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 1.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Col_Right[0].f2_30[0]",
-      "fieldType": "occupation",
-      "labelHint": "14b. Treasury Tipped Occupation Code(s). 2.",
-      "required": false,
-      "maxLength": 3,
-      "lineNumber": "14b"
-    },
-    {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_31[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].Box15_ReadOrder[0].f2_29[0]",
       "fieldType": "state",
       "labelHint": "15. State. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].f2_32[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].f2_30[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 1.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].f2_33[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].f2_31[0]",
       "fieldType": "state",
       "labelHint": "15. State. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].f2_34[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Boxes15_ReadOrder[0].f2_32[0]",
       "fieldType": "state",
       "labelHint": "15. Employer's state I D number. 2.",
       "required": false,
       "lineNumber": "15"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box16_ReadOrder[0].f2_35[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box16_ReadOrder[0].f2_33[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box16_ReadOrder[0].f2_36[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box16_ReadOrder[0].f2_34[0]",
       "fieldType": "state",
       "labelHint": "16. State wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "16"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box17_ReadOrder[0].f2_37[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box17_ReadOrder[0].f2_35[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 1.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box17_ReadOrder[0].f2_38[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box17_ReadOrder[0].f2_36[0]",
       "fieldType": "state",
       "labelHint": "17. State income tax. 2.",
       "required": false,
       "lineNumber": "17"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box18_ReadOrder[0].f2_39[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box18_ReadOrder[0].f2_37[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 1.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box18_ReadOrder[0].f2_40[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box18_ReadOrder[0].f2_38[0]",
       "fieldType": "dollar_amount",
       "labelHint": "18. Local wages, tips, etc. 2.",
       "required": false,
       "lineNumber": "18"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box19_ReadOrder[0].f2_41[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box19_ReadOrder[0].f2_39[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 1.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].Box19_ReadOrder[0].f2_42[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].Box19_ReadOrder[0].f2_40[0]",
       "fieldType": "dollar_amount",
       "labelHint": "19. Local income tax. 2.",
       "required": false,
       "lineNumber": "19"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].f2_43[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].f2_41[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 1.",
       "required": false,
       "lineNumber": "20"
     },
     {
-      "pdfFieldName": "topmostSubform[0].CopyD[0].f2_44[0]",
+      "pdfFieldName": "topmostSubform[0].CopyD[0].f2_42[0]",
       "fieldType": "full_name",
       "labelHint": "20. Locality name. 2.",
       "required": false,

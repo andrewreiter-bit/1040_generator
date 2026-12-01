@@ -3,7 +3,7 @@
   "displayName": "Form 4684",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f4684.pdf",
-  "generatedAt": "2026-07-23T15:53:51.557Z",
+  "generatedAt": "2026-11-26T00:47:05.987Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].Page1[0].f1_1[0]",
@@ -1346,7 +1346,7 @@
     },
     {
       "pdfFieldName": "topmostSubform[0].Page3[0].BulletedList2[0].Bullet1[0].f3_18[0]",
-      "fieldType": "dollar_amount",
+      "fieldType": "street_address",
       "labelHint": "Address.",
       "required": false
     },

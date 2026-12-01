@@ -3,7 +3,7 @@
   "displayName": "Form 5498-SA",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f5498sa.pdf",
-  "generatedAt": "2026-07-23T15:53:56.000Z",
+  "generatedAt": "2026-11-23T23:39:25.797Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].CopyHeader[0].f1_1[0]",

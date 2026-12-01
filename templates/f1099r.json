@@ -3,7 +3,7 @@
   "displayName": "Form 1099-R",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1099r.pdf",
-  "generatedAt": "2026-07-23T15:53:55.838Z",
+  "generatedAt": "2026-11-25T01:46:24.773Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].CopyA[0].c1_1[0]",

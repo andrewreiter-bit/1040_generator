@@ -3,7 +3,7 @@
   "displayName": "Schedule K-1 (Form 1065)",
   "taxYear": 2025,
   "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f1065sk1.pdf",
-  "generatedAt": "2026-07-23T15:53:57.559Z",
+  "generatedAt": "2026-11-23T23:39:27.420Z",
   "fields": [
     {
       "pdfFieldName": "topmostSubform[0].Page1[0].Pg1Header[0].ForCalendarYear[0].f1_1[0]",
