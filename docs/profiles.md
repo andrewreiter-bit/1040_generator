@@ -1,6 +1,12 @@
 # Profiles: describing a household in JSON
 
-A profile decides what kind of household a return is built for. The built-in profiles are TypeScript files (`profiles/factory_*.ts`). To describe a new kind of household without writing code, put a JSON **profile spec** in `profiles/<name>.json`. It works everywhere a profile name does:
+A profile decides what kind of household a return is built for. The built-in profiles are TypeScript files (`profiles/factory_*.ts`). To describe a new kind of household without writing code, put a JSON **profile spec** in `profiles/<name>.json`. The easiest way is the wizard:
+
+```bash
+npm run profile:new
+```
+
+It asks a few questions, writes the spec and previews it (see [The wizard](#the-wizard) below). A spec works everywhere a profile name does:
 
 ```bash
 npm run profile:preview -- young_family                 # see what it produces
@@ -60,6 +66,28 @@ The same seed always gives the same household. The answer key and manifest recor
 | `add.k1s` | `[min, max]` | This many Schedules K-1 (2025 and later), with statements, plus a W-2 from each S corporation the household works in. |
 
 Form IDs are the file names in `forms_2025/` without `.pdf`. The common ones are `f1040sa` to `f1040se` (Schedules A–E), `f1040sc` (Schedule C), `f1040sse` (Schedule SE), `f8863` (education credits), `f2441` (child care), `f8962` (premium tax credit), `f8889` (HSA), `fw2g`, `f1099int`, `f1099div`, `f1099b`, `f1099r` and `f1065sk1`.
+
+## The wizard
+
+`npm run profile:new` asks, one question at a time (Enter skips any question but the name):
+
+1. **Profile name.** Lowercase, such as `retired_couple_fl`. It won't overwrite an existing spec unless you add `-- --force`, and won't replace a built-in profile.
+2. **Description.** One sentence.
+3. **Filing status.** One or several, comma-separated, such as `MFJ` or `Single, HOH`.
+4. **Number of children:** `2`, or a range such as `1-3`.
+5. **The primary filer's age:** a range such as `30-45`, or `65+`.
+6. **States.** Two-letter codes. Each narrows the search a lot.
+7. **Total W-2 wages:** such as `80k-150k` or `200k+`.
+8. **Forms the return must include,** picked by number from a list: business, rental or K-1s, stock sales, interest, dividends, pensions, education credit, child care, HSA, Marketplace insurance and gambling winnings.
+9. **Whether every return itemizes.**
+10. **How many Schedules K-1** to add (2025 on).
+11. **A family surname.**
+
+An answer it can't use, such as `two` for children or `3-1` for a range, is explained and asked again.
+
+Before writing the spec, the wizard checks 400 sample households to see how often the conditions match. It then sets `maxAttempts` high enough that each household is almost always found. If nothing matches, it says which conditions rule out the most. Then it writes `profiles/<name>.json`, shows it, and previews 5 households (`--preview-seeds <n>` to change that, `--no-preview` to skip).
+
+You can edit the file afterwards. Everything in [Fields](#fields) works, including the conditions the wizard doesn't ask about (`dependents`, `agi`, `withoutForms`, other forms) and other `identity` names.
 
 ## Previewing a spec
 

@@ -75,3 +75,26 @@ test("JSON specs load as profiles", () => {
   assert.equal(t.seed, 103);
   assert.ok(computeReturn(t).itemizes);
 });
+
+test("profile:new writes a valid spec from the answers (re-asking a bad one)", async () => {
+  const { execFileSync } = await import("child_process");
+  const fs = await import("fs");
+  const path = await import("path");
+  const root = path.resolve(__dirname, "..", "..");
+  const name = `test_wizard_${process.pid}`;
+  const file = path.join(root, "profiles", `${name}.json`);
+  const answers = [name, "Test household", "HOH, single", "3-1", "1-3", "", "", "40k-120k", "1, 7", "y", "1-2", "O'Brien"].join("\n") + "\n";
+  try {
+    const out = execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(root, "scripts", "profile-new.ts"), "--no-preview"],
+      { cwd: root, input: answers, encoding: "utf8" });
+    assert.match(out, /must not be larger than the second/, "the bad children range is re-asked");
+    const spec = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(validateSpec(spec), []);
+    assert.deepEqual(spec.match, { filingStatus: ["HOH", "Single"], children: [1, 3], wages: [40000, 120000], forms: ["f1040sc", "f8863"] });
+    assert.deepEqual(spec.add, { itemize: true, k1s: [1, 2] });
+    assert.deepEqual(spec.identity, { lastName: "O'Brien" });
+    assert.ok(spec.maxAttempts === undefined || spec.maxAttempts >= 500);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
