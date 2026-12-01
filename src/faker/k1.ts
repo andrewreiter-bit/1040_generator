@@ -1,0 +1,162 @@
+/**
+ * Schedule K-1 draws (2025 and later).
+ *
+ * Each household's K-1s come from their own Faker seeded from the household seed, so adding them
+ * changes nothing else in the household, and the same seed always gives the same K-1s.
+ *
+ * Who gets them (when switched on, see `k1DrawsEnabled`):
+ *   - `addK1s`: about 10% of households with wages over $150,000 get 1–3 (the random profile).
+ *   - `drawK1s(t, n)`: exactly n, for the K-1 investor profile and for tests.
+ *
+ * Mix: about 60% partnerships, 30% S corporations, 10% estates and trusts. Losses stay inside basis
+ * (S corporation stock basis is drawn well above any loss and distribution), and foreign taxes stay
+ * within the $300 / $600 election, so no carryovers or Form 1116 are needed.
+ */
+import { Faker, en } from "@faker-js/faker";
+import { FakeTaxpayer, ScheduleK1 } from "./taxpayer";
+import { cityStateZip } from "./zip";
+
+/** First tax year with K-1s (forward years only). */
+export const K1_FIRST_YEAR = 2025;
+
+/**
+ * K-1 draws are off by default until the K-1 forms are mapped (Schedule E page 2, the K-1 PDFs),
+ * so packets stay consistent. K1S=1 switches them on (tests and development).
+ */
+export const k1DrawsEnabled = () => process.env.K1S === "1";
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const money = (f: Faker, min: number, max: number) => round2(f.number.float({ min, max, fractionDigits: 2 }));
+
+const ENTITY_SUFFIX = {
+  partnership: ["Partners LP", "Capital Partners LP", "Investors LLC", "Holdings LLC", "Ventures LP"],
+  rental: ["Real Estate Fund LP", "Properties LLC", "Realty Partners LP", "Apartments LLC"],
+  sCorp: ["Inc.", "Corp.", "Services Inc.", "Group Inc."],
+  trust: ["Family Trust", "Estate", "Irrevocable Trust"],
+};
+/** A company name without its own legal suffix ("Paucek LLC" → "Paucek"), so ours isn't doubled. */
+const baseName = (n: string) => n.replace(/,.*$/, "").replace(/\s+(LLC|Inc\.?|Group|and Sons)$/i, "").replace(/\s+-\s+/g, "-");
+
+function oneK1(f: Faker, t: FakeTaxpayer): ScheduleK1 {
+  const roll = f.number.float({ min: 0, max: 1, fractionDigits: 4 });
+  const type: ScheduleK1["type"] = roll < 0.6 ? "partnership" : roll < 0.9 ? "sCorp" : "trust";
+  const owner = t.filingStatus === "MFJ" && f.datatype.boolean({ probability: 0.35 }) ? "spouse" : "primary";
+  const surname = f.person.lastName();
+  const company = baseName(f.company.name());
+  const ein = `${f.number.int({ min: 10, max: 99 })}-${f.string.numeric(7)}`;
+  const entityAddress = `${f.location.streetAddress()}, ${cityStateZip(f)}`;
+
+  // Draws in a fixed order (every draw happens whatever the type, so later K-1s don't shift).
+  const generalPartner = f.datatype.boolean({ probability: 0.25 });
+  const activeOwner = f.datatype.boolean({ probability: 0.5 });
+  const isRental = f.datatype.boolean({ probability: type === "trust" ? 0.15 : 0.35 });
+  const lossGo = f.datatype.boolean({ probability: 0.25 });
+  const scale = money(f, 5000, 80000);
+  const lossAmt = money(f, 2000, 25000);
+  const gpGo = f.datatype.boolean({ probability: 0.5 });
+  const gp = money(f, 12000, 90000);
+  const interestGo = f.datatype.boolean({ probability: 0.6 });
+  const interest = money(f, 20, 2000);
+  const divGo = f.datatype.boolean({ probability: 0.4 });
+  const div = money(f, 50, 3000);
+  const qualShare = f.number.float({ min: 0.7, max: 1, fractionDigits: 3 });
+  const ltGo = f.datatype.boolean({ probability: 0.3 });
+  const lt = money(f, 500, 20000);
+  const stGo = f.datatype.boolean({ probability: 0.1 });
+  const st = money(f, -3000, 6000);
+  const charityGo = f.datatype.boolean({ probability: 0.3 });
+  const charity = money(f, 100, 3000);
+  const invIntGo = f.datatype.boolean({ probability: 0.1 });
+  const invInt = money(f, 200, 4000);
+  const distGo = f.datatype.boolean({ probability: 0.7 });
+  const distShare = f.number.float({ min: 0.3, max: 1, fractionDigits: 3 });
+  const foreignGo = f.datatype.boolean({ probability: 0.15 });
+  const foreign = money(f, 10, 140);
+  const w2Wages = money(f, 20000, 400000);
+  const ubia = money(f, 0, 500000);
+  const sstb = f.datatype.boolean({ probability: 0.15 });
+  const ownership = round2(f.number.float({ min: 0.5, max: type === "sCorp" ? 50 : 15, fractionDigits: 3 }));
+  const capBegin = money(f, 10000, 300000);
+  const contribGo = f.datatype.boolean({ probability: 0.2 });
+  const contrib = money(f, 5000, 50000);
+  const liab = [money(f, 0, 50000), money(f, 0, 200000), money(f, 0, 30000)];
+  const basisBegin = money(f, 60000, 400000);
+  const acquired = f.helpers.arrayElement(["original", "original", "purchased", "inherited", "gift"] as const);
+
+  const name = type === "trust" ? `${surname} ${f.helpers.arrayElement(ENTITY_SUFFIX.trust)}`
+    : `${company} ${f.helpers.arrayElement(isRental && type === "partnership" ? ENTITY_SUFFIX.rental : ENTITY_SUFFIX[type])}`;
+  const partner = type === "partnership";
+  const isGp = partner && generalPartner;
+  // Material participation: S corporation owner-operators and general partners about half the
+  // time; limited partners and trust beneficiaries never.
+  const materialParticipation = (type === "sCorp" || isGp) && activeOwner;
+  const result = lossGo ? -lossAmt : scale;
+  const ordinaryIncome = isRental ? 0 : result;
+  const rentalRealEstate = isRental ? result : 0;
+  const guaranteedPayments = isGp && materialParticipation && gpGo ? gp : 0;
+  const ordinaryDividends = divGo ? div : 0;
+  const k: ScheduleK1 = {
+    type, owner, entityName: name, ein, entityAddress,
+    ownershipPct: type === "trust" ? 0 : ownership,
+    generalPartner: partner ? isGp : undefined,
+    materialParticipation,
+    activeParticipation: isRental && (type === "sCorp" || isGp) ? activeOwner : undefined,
+    ordinaryIncome, rentalRealEstate, guaranteedPayments,
+    interest: interestGo ? interest : 0,
+    ordinaryDividends, qualifiedDividends: round2(ordinaryDividends * qualShare),
+    shortTermGain: stGo ? st : 0, longTermGain: ltGo ? lt : 0,
+    charitableCash: type !== "trust" && charityGo ? charity : 0,
+    investmentInterest: type !== "trust" && invIntGo ? invInt : 0,
+    // 1065 box 14 code A: a general partner's ordinary income plus guaranteed payments; a limited
+    // partner's guaranteed payments for services only (§ 1402(a)(13)).
+    selfEmploymentEarnings: partner ? round2((isGp ? ordinaryIncome : 0) + guaranteedPayments) : 0,
+    distributions: 0,
+    foreignTaxPaid: foreignGo ? foreign : 0,
+  };
+  const positive = Math.max(0, ordinaryIncome) + Math.max(0, rentalRealEstate) + k.interest + k.ordinaryDividends + Math.max(0, k.longTermGain);
+  k.distributions = distGo && type !== "trust" ? round2(positive * distShare) : 0;
+  if (!isRental && type !== "trust") {
+    k.qbi = { qbi: ordinaryIncome, w2Wages: round2(w2Wages * Math.max(0.05, ownership / 100) * 4), ubia: round2(ubia * Math.max(0.05, ownership / 100) * 4), sstb };
+  } else if (!isRental && type === "trust" && ordinaryIncome) {
+    k.qbi = { qbi: ordinaryIncome, w2Wages: 0, ubia: 0, sstb: false };
+  }
+  if (partner) {
+    // Item L: the year's increase is the K-1's income items less its deductions (tax basis).
+    const currentYear = round2(ordinaryIncome + rentalRealEstate + k.interest + k.ordinaryDividends + k.shortTermGain + k.longTermGain
+      - k.charitableCash - k.investmentInterest - k.foreignTaxPaid);
+    const contributed = contribGo ? contrib : 0;
+    const withdrawals = k.distributions;
+    const begin = Math.max(capBegin, round2(withdrawals - currentYear - contributed + 1000));
+    k.capitalAccount = { beginning: begin, contributed, currentYear, withdrawals, ending: round2(begin + contributed + currentYear - withdrawals) };
+    k.liabilities = { nonrecourse: liab[0], qualifiedNonrecourse: liab[1], recourse: isGp ? liab[2] : 0 };
+  }
+  if (type === "sCorp") {
+    const needed = round2(k.distributions + Math.max(0, -ordinaryIncome) + Math.max(0, -rentalRealEstate) + k.charitableCash + k.investmentInterest + k.foreignTaxPaid);
+    k.stockBasis = { beginning: Math.max(basisBegin, round2(needed * 1.5)), contributions: contribGo ? contrib : 0, acquired };
+  }
+  return k;
+}
+
+/** Exactly `n` K-1s for this household, from its own seeded stream. */
+export function drawK1s(t: FakeTaxpayer, n: number): ScheduleK1[] {
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 29);
+  const k1s = Array.from({ length: n }, () => oneK1(f, t));
+  // Keep foreign taxes within the § 904(j) election ($300, $600 joint).
+  const limit = t.filingStatus === "MFJ" ? 600 : 300;
+  const foreign = k1s.reduce((a, k) => a + k.foreignTaxPaid, 0);
+  if (foreign > limit) k1s.forEach((k) => (k.foreignTaxPaid = round2(k.foreignTaxPaid * (limit / foreign))));
+  return k1s;
+}
+
+/** The random profile: about 10% of households with wages over $150,000 get 1–3 K-1s. */
+export function addK1s(t: FakeTaxpayer): void {
+  if (!k1DrawsEnabled() || t.taxYear < K1_FIRST_YEAR) return;
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 31);
+  const go = f.datatype.boolean({ probability: 0.1 });
+  const n = f.number.int({ min: 1, max: 3 });
+  const wages = (t.w2Records ?? []).reduce((a, w) => a + w.wages, 0);
+  if (!go || wages <= 150000) return;
+  t.k1s = drawK1s(t, n);
+}

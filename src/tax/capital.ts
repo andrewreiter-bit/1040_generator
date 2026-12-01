@@ -37,9 +37,11 @@ export interface LineTotals { proceeds: number; basis: number; adjustment: numbe
 
 export interface ScheduleDLines {
   line1a: LineTotals; line1b: LineTotals; line2: LineTotals; line3: LineTotals;
+  line5: number;             // net short-term gain (loss) from Schedules K-1
   line6: number;             // short-term carryover (≤ 0)
   line7: number;             // net short-term
   line8a: LineTotals; line8b: LineTotals; line9: LineTotals; line10: LineTotals;
+  line12: number;            // net long-term gain (loss) from Schedules K-1
   line13: number;            // capital gain distributions
   line14: number;            // long-term carryover (≤ 0)
   line15: number;            // net long-term
@@ -104,7 +106,7 @@ export function form8949Row(sale: CapitalAssetSale, R: Rounder): Form8949Row {
   return { sale, term, box, proceeds, basis, codes, adjustment, gain, marketDiscount, directToScheduleD };
 }
 
-export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number, R: Rounder): CapitalResult {
+export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number, R: Rounder, k1Gains = { shortTerm: 0, longTerm: 0 }): CapitalResult {
   const sum = (xs: number[]) => sumWith(R, xs);
   const sales = includedSales(t);
   const rows = sales.map((s) => form8949Row(s, R));
@@ -114,7 +116,7 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const marketDiscountInterest = sum(rows.map((r) => r.marketDiscount));
 
   // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D).
-  if (!rows.length && !carry?.shortTerm && !carry?.longTerm) {
+  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm) {
     if (t.capitalGains != null) {
       // Legacy bare net figure: line 7 only, no detail (reported unsupported by computeReturn).
       const net = R(t.capitalGains + capitalGainDistributions);
@@ -136,22 +138,24 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const line1b = totals((r) => r.box === "A" && !r.directToScheduleD);
   const line2 = totals((r) => r.box === "B");
   const line3 = totals((r) => r.box === "C");
+  const line5 = R(k1Gains.shortTerm);
   const line6 = -R(carry?.shortTerm ?? 0);
-  const line7 = sum([line1a.gain, line1b.gain, line2.gain, line3.gain, line6]);
+  const line7 = sum([line1a.gain, line1b.gain, line2.gain, line3.gain, line5, line6]);
   const line8a = totals((r) => r.box === "D" && r.directToScheduleD);
   const line8b = totals((r) => r.box === "D" && !r.directToScheduleD);
   const line9 = totals((r) => r.box === "E");
   const line10 = totals((r) => r.box === "F");
+  const line12 = R(k1Gains.longTerm);
   const line13 = R(capitalGainDistributions);
   const line14 = -R(carry?.longTerm ?? 0);
-  const line15 = sum([line8a.gain, line8b.gain, line9.gain, line10.gain, line13, line14]);
+  const line15 = sum([line8a.gain, line8b.gain, line9.gain, line10.gain, line12, line13, line14]);
   const line16 = R(line7 + line15);
   const line21 = line16 < 0 ? Math.max(line16, -lossLimit) : 0;
   const bothGains = line15 > 0 && line16 > 0;
   const toForm1040 = line16 > 0 ? line16 : line21;
   return {
     rows,
-    scheduleD: { line1a, line1b, line2, line3, line6, line7, line8a, line8b, line9, line10, line13, line14, line15, line16, line21, bothGains, toForm1040 },
+    scheduleD: { line1a, line1b, line2, line3, line5, line6, line7, line8a, line8b, line9, line10, line12, line13, line14, line15, line16, line21, bothGains, toForm1040 },
     capitalGain: toForm1040,
     netCapitalGain: bothGains ? Math.min(line15, line16) : 0,
     marketDiscountInterest,
