@@ -131,6 +131,7 @@ export async function buildAnswerKey(args: {
     const defs = new Map((template?.fields ?? []).map((f) => [f.pdfFieldName, f]));
     // With --copies, keep only fields on the kept pages and renumber their pages within the document.
     const kept = d.keptPages;
+    const lead = d.leadingPages ?? 0;   // a cover letter in front of the form
     const fields = Object.entries(d.fieldValues)
       .filter(([, v]) => v !== "" && v !== "Off")
       .filter(([name]) => { const g = geometry.get(name); return !kept || !g || kept.includes(g.page); })
@@ -138,7 +139,7 @@ export async function buildAnswerKey(args: {
         const g = geometry.get(name);
         const def = defs.get(name);
         const err = errors?.find((e) => e.outputPath === d.outputPath && e.pdfFields.includes(name));
-        const page = g ? start + (kept ? kept.indexOf(g.page) : g.page) : undefined;
+        const page = g ? start + lead + (kept ? kept.indexOf(g.page) : g.page) : undefined;
         if (err && page !== undefined) errorPages.set(err.id, [...(errorPages.get(err.id) ?? []), page]);
         return {
           pdfField: name,
@@ -160,13 +161,14 @@ export async function buildAnswerKey(args: {
       document: d.docLabel,
       copy: sameTaxpayer ? d.docIndex : undefined,
       pages: { start, end: nextPage - 1 },
+      ...(lead ? { coverLetterPage: start } : {}),
       fieldsFilled: fields.length,
       fields,
       // Schedules K-1: the attached statements, each with its packet page and every line's effect.
       ...(d.k1Statements?.statements.statements.length ? {
         statementPages: d.k1Statements.pagesAdded,
         statements: d.k1Statements.statements.statements.map((st, i) => ({
-          id: st.id, title: st.title, page: start + (d.k1Statements!.startPages[i] ?? 0), lines: st.lines,
+          id: st.id, title: st.title, page: start + lead + (d.k1Statements!.startPages[i] ?? 0), lines: st.lines,
         })),
       } : {}),
     });

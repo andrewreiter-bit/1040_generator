@@ -13,6 +13,15 @@ import { personSsn } from "./business";
 import { BLANK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 
 const source = (t: FakeTaxpayer) => t.document?.source ?? t;
+
+/**
+ * Continuation copies (more than three businesses): each copy shows businesses 3·copy + 1 … 3·copy + 3,
+ * and the totals (line 16, Part IV; Schedule C lines 2–6) go on the first copy only. Field values are
+ * computed synchronously one at a time, so the copy of the document being filled is noted here.
+ */
+let VIEW: FakeTaxpayer | undefined;
+const off3 = () => 3 * (VIEW?.document?.qbiCopy ?? 0);
+const firstCopy = () => off3() === 0;
 type Value = (r: ReturnLines, t: FakeTaxpayer) => string;
 
 function form8995A(taxYear: number): FieldMap {
@@ -20,11 +29,11 @@ function form8995A(taxYear: number): FieldMap {
   const P2 = "topmostSubform[0].Page2[0].";
   const fields: Record<string, MappedField> = {};
   const add = (name: string, key: string, value: Value, text = false) => {
-    fields[name] = { key, value: (t) => value(computeReturn(source(t)), source(t)), ...(text ? { text } : {}) };
+    fields[name] = { key, value: (t) => { VIEW = t; return value(computeReturn(source(t)), source(t)); }, ...(text ? { text } : {}) };
   };
   const pad = (n: number) => String(n).padStart(2, "0");
   const a = (r: ReturnLines) => r.form8995A;
-  const col = (r: ReturnLines, c: number): Form8995ABusiness | undefined => a(r)?.businesses[c];
+  const col = (r: ReturnLines, c: number): Form8995ABusiness | undefined => a(r)?.businesses[off3() + c];
   const ROW = ["A", "B", "C"];
 
   add(`${P1}f1_01[0]`, "names", (r, t) => (a(r) ? namesOnReturn(t) : BLANK));
@@ -76,7 +85,7 @@ function form8995A(taxYear: number): FieldMap {
   // Line 16 is a single total; its box sits in the last column.
   add(`${P1}Table_PartII[0].Row16[0].f1_51[0]`, "line16.A", () => BLANK);
   add(`${P1}Table_PartII[0].Row16[0].f1_52[0]`, "line16.B", () => BLANK);
-  add(`${P1}Table_PartII[0].Row16[0].f1_53[0]`, "line16", (r) => (a(r) ? money(a(r)!.line16) : BLANK));
+  add(`${P1}Table_PartII[0].Row16[0].f1_53[0]`, "line16", (r) => (a(r) && firstCopy() ? money(a(r)!.line16) : BLANK));
 
   const iv: Array<[number, number, (x: NonNullable<ReturnLines["form8995A"]>) => string]> = [
     [27, 36, (x) => money(x.line27)], [28, 37, () => BLANK], [29, 38, () => BLANK], [30, 39, () => BLANK], [31, 40, () => BLANK],
@@ -84,7 +93,7 @@ function form8995A(taxYear: number): FieldMap {
     [35, 44, (x) => money(x.line35)], [36, 45, (x) => money(x.line36)], [37, 46, (x) => money(x.line37)],
     [38, 47, () => BLANK], [39, 48, (x) => money(x.line39)], [40, 49, () => BLANK],
   ];
-  for (const [L, n, v] of iv) add(`${P2}f2_${n}[0]`, `line${L}`, (r) => (a(r) ? v(a(r)!) : BLANK));
+  for (const [L, n, v] of iv) add(`${P2}f2_${n}[0]`, `line${L}`, (r) => (a(r) && firstCopy() ? v(a(r)!) : BLANK));
   return { formId: "f8995a", taxYear, strict: true, fields };
 }
 
@@ -101,7 +110,7 @@ function scheduleA8995A(taxYear: number): FieldMap {
   const T = `${P1}Table_PartI[0].`;
   const fields: Record<string, MappedField> = {};
   const add = (name: string, key: string, value: Value, text = false) => {
-    fields[name] = { key, value: (t) => value(computeReturn(source(t)), source(t)), ...(text ? { text } : {}) };
+    fields[name] = { key, value: (t) => { VIEW = t; return value(computeReturn(source(t)), source(t)); }, ...(text ? { text } : {}) };
   };
   const a = (r: ReturnLines) => (r.form8995A?.scheduleANeeded ? r.form8995A : undefined);
   const sstbs = (r: ReturnLines) => a(r)?.businesses.filter((b) => b.sstb) ?? [];
@@ -111,7 +120,7 @@ function scheduleA8995A(taxYear: number): FieldMap {
   add(`${P1}${f(1)}[0]`, "names", (r, t) => (a(r) ? namesOnReturn(t) : BLANK), true);
   add(`${P1}${f(2)}[0]`, "ssn", (r, t) => (a(r) ? t.ssn : BLANK), true);
   for (let c = 0; c < 3; c++) {
-    const b = (r: ReturnLines) => sstbs(r)[c];
+    const b = (r: ReturnLines) => sstbs(r)[off3() + c];
     const biz = (r: ReturnLines) => b(r)?.row;
     add(`${T}Row1a[0].${f(3 + c)}[0]`, `line1a.${COL[c]}`, (r) => biz(r)?.name ?? BLANK, true);
     add(`${T}Row1b[0].${f(6 + c)}[0]`, `line1b.${COL[c]}`, (r) => biz(r)?.tin ?? BLANK, true);
@@ -154,14 +163,14 @@ function scheduleC8995A(taxYear: number): FieldMap {
   const P1 = "topmostSubform[0].Page1[0].";
   const fields: Record<string, MappedField> = {};
   const add = (name: string, key: string, value: Value, text = false) => {
-    fields[name] = { key, value: (t) => value(computeReturn(source(t)), source(t)), ...(text ? { text } : {}) };
+    fields[name] = { key, value: (t) => { VIEW = t; return value(computeReturn(source(t)), source(t)); }, ...(text ? { text } : {}) };
   };
   const pad = (n: number) => String(n).padStart(2, "0");
   const c8 = (r: ReturnLines) => (r.form8995A?.scheduleC ? r.form8995A : undefined);
   add(`${P1}f1_01[0]`, "names", (r, t) => (c8(r) ? namesOnReturn(t) : BLANK));
   add(`${P1}f1_02[0]`, "ssn", (r, t) => (c8(r) ? t.ssn : BLANK), true);
   for (let i = 0; i < 3; i++) {
-    const b = (r: ReturnLines) => c8(r)?.businesses[i];
+    const b = (r: ReturnLines) => c8(r)?.businesses[off3() + i];
     const row = `${P1}Table_Line1[0].Row${i + 1}[0].`;
     const n = 3 + 4 * i;
     add(`${row}f1_${pad(n)}[0]`, `line1.${i + 1}.name`, (r) => b(r)?.row.name ?? BLANK, true);
@@ -170,11 +179,12 @@ function scheduleC8995A(taxYear: number): FieldMap {
     add(`${row}f1_${pad(n + 3)}[0]`, `line1.${i + 1}.c`, (r) => (b(r) ? money(b(r)!.line2) : BLANK));
   }
   const s = (r: ReturnLines) => c8(r)!.scheduleC!;
-  add(`${P1}f1_15[0]`, "line2", (r) => (c8(r) && s(r).line2 ? money(-s(r).line2) : BLANK));
-  add(`${P1}f1_16[0]`, "line3", (r) => (c8(r) ? money(-s(r).line3) : BLANK));
-  add(`${P1}f1_17[0]`, "line4", (r) => (c8(r) ? money(s(r).line4) : BLANK));
-  add(`${P1}f1_18[0]`, "line5", (r) => (c8(r) ? money(-s(r).line5) : BLANK));
-  add(`${P1}f1_19[0]`, "line6", (r) => (c8(r) && s(r).line6 ? money(-s(r).line6) : BLANK));
+  const c8first = (r: ReturnLines) => (firstCopy() ? c8(r) : undefined);
+  add(`${P1}f1_15[0]`, "line2", (r) => (c8first(r) && s(r).line2 ? money(-s(r).line2) : BLANK));
+  add(`${P1}f1_16[0]`, "line3", (r) => (c8first(r) ? money(-s(r).line3) : BLANK));
+  add(`${P1}f1_17[0]`, "line4", (r) => (c8first(r) ? money(s(r).line4) : BLANK));
+  add(`${P1}f1_18[0]`, "line5", (r) => (c8first(r) ? money(-s(r).line5) : BLANK));
+  add(`${P1}f1_19[0]`, "line6", (r) => (c8first(r) && s(r).line6 ? money(-s(r).line6) : BLANK));
   return { formId: "f8995ac", taxYear, strict: true, fields };
 }
 

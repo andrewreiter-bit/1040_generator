@@ -38,7 +38,7 @@ import { eicChildren, includedW2s, isQualifyingChild, qualifiesForChildTaxCredit
 import { zipMatchesState } from "../src/faker/zip";
 import { includedK1s } from "../src/tax/k1";
 import { ScheduleK1 } from "../src/faker/taxpayer";
-import { scheduleECopies } from "../src/fieldmaps/schedules-ae";
+import { form8582Copies, scheduleECopies } from "../src/fieldmaps/schedules-ae";
 import { ADOPTION, AMT, assertFormYear, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, IRA_CONTRIBUTION_LIMIT, IRA_PHASEOUT_END, PTC_POVERTY_LINE, PTC_REPAYMENT_LIMIT, saversCreditRate } from "../src/config/tax-year";
 
 const COMMON_FORMS = [
@@ -681,7 +681,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     if (!near(l7, n0(line("line11")))) bad.push(`7 ${l7} vs 1040 line 11`);
     const rate = l7 <= 15000 ? 35 : Math.max(20, 35 - Math.ceil((l7 - 15000) / 2000));
     if (Number(m41("line8")) !== rate) bad.push(`8 ${m41("line8")} vs ${rate}`);
-    if (!near(n0(m41("line10")), n0(line("line18")))) bad.push("10 vs 1040 line 18");
+    // Credit Limit Worksheet: line 18 less Schedule 3 line 1 (foreign tax credit).
+    if (!near(n0(m41("line10")), Math.max(0, round2(n0(line("line18")) - n0(s3("line1")))))) bad.push("10 vs 1040 line 18 − Schedule 3 line 1");
     if (!near(n0(m41("line11")), Math.min(n0(m41("line9c")), n0(m41("line10"))))) bad.push("11 vs min(9c, 10)");
     checks.push({ phase: 2, id: "2441-lines-from-household", ok: !bad.length, detail: bad.join("; ") || undefined });
     tie(2, "2441-11-equals-sch3-2", n0(m41("line11")), n0(s3("line2")), "Form 2441 line 11 vs Schedule 3 line 2");
@@ -932,24 +933,37 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   const qa = keyed(docs.f8995a?.[0], "f8995a");
   if (docs.f8995a?.length) {
     tie(2, "8995a-39-equals-1040-13", n0(qa("line39")), n0(line("line13")), "Form 8995-A line 39 vs 1040 line 13");
-    const colBad = ["A", "B", "C"].filter((k) => {
-      if (!qa(`line2.${k}`)) return false;
-      const l3 = n0(qa(`line3.${k}`)), l10 = n0(qa(`line10.${k}`)), l11 = n0(qa(`line11.${k}`)), l12 = n0(qa(`line12.${k}`));
-      return !near(l11, Math.min(l3, l10)) || !near(n0(qa(`line13.${k}`)), Math.max(l11, l12));
+    // Three businesses per copy (more need continuation copies); every check runs over every copy.
+    const COLS = ["A", "B", "C"];
+    const aRuns = docs.f8995a ?? [];
+    const colBad: string[] = [];
+    const names: string[] = [];
+    aRuns.forEach((run, c) => {
+      const qx = keyed(run, "f8995a");
+      for (const k of COLS) {
+        if (!qx(`line2.${k}`)) continue;
+        names.push(qx(`line1.${k}.name`) ?? "");
+        const l3 = n0(qx(`line3.${k}`)), l10 = n0(qx(`line10.${k}`)), l11 = n0(qx(`line11.${k}`)), l12 = n0(qx(`line12.${k}`));
+        if (!near(l11, Math.min(l3, l10)) || !near(n0(qx(`line13.${k}`)), Math.max(l11, l12))) colBad.push(`copy ${c + 1} column ${k}`);
+      }
+      if (c > 0 && (qx("line16") || qx("line39"))) colBad.push(`copy ${c + 1} repeats the totals`);
     });
-    checks.push({ phase: 2, id: "8995a-columns-tie-out", ok: !colBad.length, detail: colBad.length ? `column(s) ${colBad.join(", ")}` : undefined });
-    const nA = r.form8995A!.businesses.length;
-    checks.push({ phase: 2, id: "8995a-businesses-fit", ok: nA <= 3, detail: `${nA} qualified business(es); Form 8995-A has 3 columns` });
-    const sa = keyed(docs.f8995aa?.[0], "f8995aa");
+    checks.push({ phase: 2, id: "8995a-columns-tie-out", ok: !colBad.length, detail: colBad.join(", ") || undefined });
+    const biz = r.form8995A!.businesses;
+    checks.push({ phase: 2, id: "8995a-businesses-fit", ok: aRuns.length === Math.max(1, Math.ceil(biz.length / 3)) && names.join("|") === biz.map((b) => b.row.name).join("|"),
+      detail: `${biz.length} qualified business(es) on ${aRuns.length} Form(s) 8995-A (3 columns each)` });
+    tie(2, "8995a-16-equals-sum-of-15", n0(qa("line16")), round2(biz.reduce((a, b) => a + b.line15, 0)), "Form 8995-A line 16 vs Σ line 15 across copies");
     if (docs.f8995aa?.length) {
-      const sstbCols = r.form8995A!.businesses.map((b, i) => ({ b, k: ["A", "B", "C"][i] })).filter((x) => x.b.sstb);
-      const bad = sstbCols.filter((x, j) => !near(n0(sa(`line11.${["A", "B", "C"][j]}`)), r.form8995A!.scheduleC ? x.b.qbi : n0(qa(`line2.${x.k}`))));
-      checks.push({ phase: 2, id: "8995aa-11-feeds-8995a-2", ok: !bad.length, detail: bad.length ? bad.map((x) => x.k).join(", ") : undefined });
+      const sstbs = biz.filter((b) => b.sstb);
+      const bad = sstbs.filter((b, j) => {
+        const sa = keyed(docs.f8995aa![Math.floor(j / 3)], "f8995aa");
+        return !near(n0(sa(`line11.${COLS[j % 3]}`)), b.qbi);
+      });
+      checks.push({ phase: 2, id: "8995aa-11-feeds-8995a-2", ok: !bad.length, detail: bad.map((b) => b.row.name).join(", ") || undefined });
     }
-    const sc = keyed(docs.f8995ac?.[0], "f8995ac");
     if (docs.f8995ac?.length) {
-      const bad = ["A", "B", "C"].filter((k, i) => qa(`line2.${k}`) && !near(n0(sc(`line1.${i + 1}.c`)), n0(qa(`line2.${k}`))));
-      checks.push({ phase: 2, id: "8995ac-c-feeds-8995a-2", ok: !bad.length, detail: bad.length ? bad.join(", ") : undefined });
+      const bad = biz.filter((b, i) => !near(n0(keyed(docs.f8995ac![Math.floor(i / 3)], "f8995ac")(`line1.${(i % 3) + 1}.c`)), b.line2));
+      checks.push({ phase: 2, id: "8995ac-c-feeds-8995a-2", ok: !bad.length, detail: bad.map((b) => b.row.name).join(", ") || undefined });
     }
   }
   const q = keyed(docs.f8995?.[0], "f8995");
@@ -1059,7 +1073,9 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
       // Part VIII lists passive losses only; compare it with the passive rental part of line 22
       // (when every passive loss is a rental, so royalties don't enter Part VIII).
       const passiveRoyaltyLoss = r.form8582!.activities.some((x, i) => !rentalCol(i) && x.cls !== "nonpassive" && x.loss > 0);
-      if (r.form8582!.unallowedCarryforward > 0 && !passiveRoyaltyLoss) tie(2, "8582-partVIII-equals-schE-22", n0(q8("partVIII.total.c")), passiveLine22, "Form 8582 Part VIII allowed vs passive Schedule E line 22");
+      // K-1 passive losses allowed are Schedule E columns (g) and (c) (Parts II and III).
+      const k1Allowed = round2((r.k1?.line29b.g ?? 0) + (r.k1?.line34b.c ?? 0));
+      if (r.form8582!.unallowedCarryforward > 0 && !passiveRoyaltyLoss) tie(2, "8582-partVIII-equals-schE-22", n0(q8("partVIII.total.c")), round2(passiveLine22 + k1Allowed), "Form 8582 Part VIII allowed vs passive Schedule E line 22 + K-1 columns (g)/(c)");
     }
   }
 
@@ -1129,7 +1145,9 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     tie(2, "schD-12-equals-k1-long-term", n0(sd("line12")), round2(filed.lt), "Schedule D line 12 vs the K-1s' long-term gains");
     const sb = keyed(docs.f1040sb?.[0], "f1040sb");
     const listed = (prefix: "int" | "div") => round2(Array.from({ length: 15 }, (_, i) => sb(`${prefix}${i + 1}.payer`)?.endsWith("(Schedule K-1)") ? n0(sb(`${prefix}${i + 1}.amount`)) : 0).reduce((a, b) => a + b, 0));
-    if (docs.f1040sb?.length) {
+    // (Skipped when the rows overflowed and the last one totals "Other payers", which mixes sources.)
+    const overflow = Array.from({ length: 15 }, (_, i) => [sb(`int${i + 1}.payer`), sb(`div${i + 1}.payer`)]).flat().some((p) => p?.startsWith("Other payers"));
+    if (docs.f1040sb?.length && !overflow) {
       tie(2, "schB-lists-k1-interest", listed("int"), round2(filed.interest), "Schedule B K-1 interest rows vs the K-1s");
       tie(2, "schB-lists-k1-dividends", listed("div"), round2(filed.dividends), "Schedule B K-1 dividend rows vs the K-1s");
     }
@@ -1183,9 +1201,14 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
       return !near(n("ending"), round2(n("beginning") + n("contributed") + n("currentYear") - n("withdrawals")));
     }).map((run) => run.label);
     checks.push({ phase: 2, id: "1065k1-capital-account-reconciles", ok: !lBad.length, detail: lBad.join("; ") || undefined });
-    // Form 8582's worksheets have five rows per part; more passive activities need continuation pages (not modelled).
-    const passiveActs = (r.form8582?.activities ?? []).filter((a) => a.cls !== "nonpassive");
-    checks.push({ phase: 4, id: "8582-fits-worksheet-rows", ok: passiveActs.filter((a) => a.cls === "line1").length <= 5 && passiveActs.filter((a) => a.cls === "line2").length <= 5, detail: `${passiveActs.length} passive activities` });
+    // Form 8582's worksheets have five rows per part; more passive activities go on continuation copies.
+    if (r.form8582?.required) {
+      const want = form8582Copies(r);
+      const runs8 = docs.f8582 ?? [];
+      const listed = runs8.flatMap((run) => [1, 2, 3, 4, 5].flatMap((i) => [keyed(run, "f8582")(`partIV.${i}.name`), keyed(run, "f8582")(`partV.${i}.name`)]).filter(Boolean));
+      const passive = r.form8582.activities.filter((a) => a.cls !== "nonpassive").length;
+      checks.push({ phase: 2, id: "8582-fits-worksheet-rows", ok: runs8.length === want && listed.length === passive, detail: `${passive} passive activities on ${runs8.length} Form(s) 8582 (expected ${want})` });
+    }
   }
 
   // ── Form selection (Phase 3): only include schedules the household needs ──

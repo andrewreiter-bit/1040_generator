@@ -99,6 +99,24 @@ test("K-1s carry their statements, and the answer key places them", { skip }, as
   assert.equal(Number(row[row.length - 2]), k1Docs.length, "manifest k1Count");
 });
 
+test("fill:k1: an investor packet with cover letters keeps every answer-key page right", { skip }, async () => {
+  const k1Forms = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts["fill:k1"].match(/--forms (\S+)/)[1];
+  execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(ROOT, "scripts", "fill.ts"),
+    "--profile", "k1_investor", "--forms", k1Forms, "-y", "2025", "--seed", "5", "--merge", "--clean", "--k1-letters", "--merge-name", "inv.pdf"], {
+    cwd: ROOT, env: { ...process.env, OUTPUT_DIR: out, FORMS_DIR: "", TEMPLATES_DIR: "", COPIES: "", ERRORS: "", SCAN: "", K1S: "" }, stdio: "pipe",
+  });
+  const key = JSON.parse(fs.readFileSync(path.join(out, "inv.json"), "utf8"));
+  const k1Docs = key.documents.filter((d: { formId: string }) => /sk1$/.test(d.formId));
+  assert.ok(k1Docs.length >= 10, `${k1Docs.length} K-1s`);
+  for (const d of k1Docs) {
+    assert.equal(d.coverLetterPage, d.pages.start, `${d.document}: letter first`);
+    for (const f of d.fields) assert.ok(f.page > d.coverLetterPage && f.page <= d.pages.end, `${d.document} ${f.key} on page ${f.page}`);
+    for (const st of d.statements ?? []) assert.ok(st.page > d.coverLetterPage + (d.formId === "f1041sk1" ? 1 : 0), `${d.document} statement ${st.id}`);
+  }
+  const copies = (id: string) => key.documents.filter((d: { formId: string }) => d.formId === id).length;
+  assert.ok(copies("f1040se") >= 3, `${copies("f1040se")} Schedule E copies`);
+});
+
 test("the validator passes for jordan_single 2025", { skip }, () => {
   execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(ROOT, "scripts", "validate.ts"),
     "--profiles", "jordan_single", "--years", "2025", "--base-seed", "100", "--gate", "3"], { cwd: ROOT, stdio: "pipe" });

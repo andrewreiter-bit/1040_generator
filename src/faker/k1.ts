@@ -15,6 +15,7 @@
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, ScheduleK1 } from "./taxpayer";
 import { cityStateZip } from "./zip";
+import { ssWageBase } from "./tax-year";
 
 /** First tax year with K-1s (forward years only). */
 export const K1_FIRST_YEAR = 2025;
@@ -147,6 +148,34 @@ export function drawK1s(t: FakeTaxpayer, n: number): ScheduleK1[] {
   return k1s;
 }
 
+/**
+ * An S corporation owner who works in the business is paid wages by it (reasonable compensation),
+ * so each S corporation K-1 with material participation comes with a W-2 from that corporation
+ * (same name, EIN and address), for the K-1's owner. Own seeded stream.
+ */
+export function addOwnerW2s(t: FakeTaxpayer): void {
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 43);
+  for (const k of t.k1s ?? []) {
+    const wages = money(f, 40000, 150000);
+    const fedRate = f.number.float({ min: 0.12, max: 0.22, fractionDigits: 3 });
+    const stateRate = f.number.float({ min: 0.02, max: 0.06, fractionDigits: 3 });
+    if (k.type !== "sCorp" || !k.materialParticipation) continue;
+    const [street, city = "", stZip = ""] = k.entityAddress.split(", ");
+    const [state = t.state, zip = ""] = stZip.split(" ");
+    const ssWages = Math.min(wages, ssWageBase(t.taxYear));
+    t.w2Records.push({
+      employerName: k.entityName, employerEin: k.ein, employerStreet: street, employerCity: city, employerState: state, employerZip: zip,
+      wages, federalWithheld: round2(wages * fedRate),
+      socialSecurityWages: ssWages, ssWithheld: round2(ssWages * 0.062),
+      medicareWages: wages, medicareWithheld: round2(wages * 0.0145),
+      stateWages: wages, stateWithheld: round2(wages * stateRate), stateCode: state,
+      employee: k.owner === "spouse" ? "spouse" : undefined,
+    });
+  }
+  t.totalWages = round2(t.w2Records.reduce((a, w) => a + w.wages, 0));   // as the profiles figure it
+}
+
 /** The random profile: about 10% of households with wages over $150,000 get 1–3 K-1s. */
 export function addK1s(t: FakeTaxpayer): void {
   if (!k1DrawsEnabled() || t.taxYear < K1_FIRST_YEAR) return;
@@ -157,4 +186,5 @@ export function addK1s(t: FakeTaxpayer): void {
   const wages = (t.w2Records ?? []).reduce((a, w) => a + w.wages, 0);
   if (!go || wages <= 150000) return;
   t.k1s = drawK1s(t, n);
+  addOwnerW2s(t);
 }

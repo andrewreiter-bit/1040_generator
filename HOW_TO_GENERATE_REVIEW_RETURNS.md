@@ -13,7 +13,9 @@ All data is synthetic: names, SSNs, EINs, employers and addresses are generated.
 | `rivera_mfj` | **Consistent persona:** the Rivera family, married filing jointly with children, Columbus OH. Fixed identity; income amounts vary with the seed. | Identity fixed |
 | `retired_single` | A low-income single retiree or person on disability with a small pension, built to claim the credit for the elderly or the disabled (Schedule R). | Same seed, same household |
 
-The first three are the main review set; `retired_single` is optional.
+| `k1_investor` | The random household plus 10–25 Schedules K-1 (2025 only; earlier years have none): partnerships, S corporations and trusts, each with its statement page, plus a W-2 from each S corporation the household works in. Returns run about 150–250 pages. | Same seed, same household |
+
+The first three are the main review set; `retired_single` is optional. For a K-1-heavy set, use `k1_investor`, and only its 2025 return: the generator also makes 2023 and 2024 returns, but they have no K-1s. Or fill one directly with `npm run fill:k1 -- --seed 101`, which also puts the entity's cover letter in front of each K-1.
 
 ## Steps
 

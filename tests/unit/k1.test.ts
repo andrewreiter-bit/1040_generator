@@ -190,3 +190,23 @@ test("K-1 statements match the K-1 and say what each line affects", async () => 
     });
   }
 });
+
+test("S corporation owners who work in the business get a W-2 from it", () => {
+  let owners = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const t = loadProfile("k1_investor")(seed, 2025);
+    assert.ok((t.k1s?.length ?? 0) >= 10 && (t.k1s?.length ?? 0) <= 25, `seed ${seed}: ${t.k1s?.length} K-1s`);
+    for (const k of t.k1s ?? []) {
+      const w2 = t.w2Records.filter((w) => w.employerEin === k.ein);
+      const want = k.type === "sCorp" && k.materialParticipation ? 1 : 0;
+      assert.equal(w2.length, want, `seed ${seed} ${k.entityName}`);
+      if (w2[0]) {
+        owners++;
+        assert.equal(w2[0].employerName, k.entityName);
+        assert.equal(w2[0].employee ?? "primary", k.owner ?? "primary");
+      }
+    }
+    assert.equal(loadProfile("k1_investor")(seed, 2024).k1s, undefined, "no K-1s before 2025");
+  }
+  assert.ok(owners > 0, "no owner W-2s drawn");
+});

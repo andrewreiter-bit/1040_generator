@@ -542,6 +542,10 @@ export interface DocumentContext {
   scheduleECopy?: number;
   /** Form 7203: index into the return's Forms 7203. */
   form7203Index?: number;
+  /** Form 8582: which copy (worksheet rows 5·copy + 1 … 5·copy + 5; Parts I–III on the first only). */
+  form8582Copy?: number;
+  /** Form 8995-A and its Schedules A and C: which copy (columns / rows 3·copy + 1 … 3·copy + 3). */
+  qbiCopy?: number;
 }
 
 /**
