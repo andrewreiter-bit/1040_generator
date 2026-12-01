@@ -101,6 +101,9 @@ All functionality is available through `npm run` commands. Pass additional flags
 | `npm run forms` | List all available form IDs and display names |
 | `npm run fill:common:itemized` | Same forms as `fill:common`, with every household itemizing (Schedule A) |
 | `npm run fill:10pg` … `fill:2000pg`, `fill:all-tiers` | Large single-taxpayer packets for volume testing (not tax-consistent) |
+| `npm test` | Unit tests plus packet tests (the packet tests skip without `forms_2025/`); see *Tests and CI* |
+| `npm run test:unit` | Unit tests only (about 3 seconds, no PDFs needed) |
+| `npm run typecheck` | Type-check `src/`, `scripts/`, `profiles/` and `tests/` |
 | `npm run manifest -- <folder>` | Rebuild `manifest.csv` / `manifest.jsonl` from the packet answer keys in a folder |
 | `npm run validate` | Fill the common forms for each profile × year (2023–2025) and check household/cross-form consistency |
 | `npm run build` | Compile TypeScript to `/dist/` |
@@ -711,6 +714,19 @@ No Form 8582 when the exception applies (line-1 activities only, loss ≤ $25,00
 **Year-specific PDFs.** Every form the generator fills has a field map for 2023, 2024 and 2025, built against that year's own PDF (`forms_<year>/`). If a future year's folder gets a needed schedule without a map, the 1040 totals still include it, but the schedule is left out of the merged PDF; `fill` prints a `NOT INCLUDED` warning and `npm run validate` fails `needed-schedules-have-year-maps`. To add a year: put its PDFs in `forms_<year>/`, run `FORMS_DIR=forms_<year> TEMPLATES_DIR=templates_<year> npm run analyze -- --year <year> --forms <ids>`, and extend the per-year field tables in `src/fieldmaps/`. Form 1099-B's map is generated from the templates by `npx ts-node scripts/gen-1099b-map.ts`. `f8812.pdf` is the old standalone Form 8812; Schedule 8812 is `f1040s8`.
 
 To restore the old behaviour of filling every box with random values (useful for OCR/layout stress tests), set `FILL_UNMAPPED=random`.
+
+### Tests and CI
+
+`npm test` runs Node's built-in test runner (`node:test`, through `ts-node`, so nothing extra to install):
+
+- **Unit tests** (`tests/unit/`, about 3 seconds, no PDFs needed):
+  - **Engine arithmetic.** For every profile, 2023–2026 and 15 seeds, the Form 1040 adds up: line 11 = 9 − 10, line 15 = 11 − 12e − 12f − 13 − 13b, line 22 = 18 − 21, line 24 = 22 + 23, and the refund or amount owed is line 33 − 24.
+  - **Reproducibility.** The same seed gives the same household and return.
+  - **Snapshot.** The key 1040 lines for each profile, year and seeds 100–103 must match `tests/golden/engine-summary.json`. After an intended change to the engine or a profile, run `UPDATE_GOLDEN=1 npm test` and review that file's diff.
+  - **Packet options:** `--copies`, `--errors` and `--scan` parsing, the scan geometry, the manifest (including upgrading an older header) and the profile loader.
+- **Packet tests** (`tests/packets/`, about 30 seconds): fill real 2025 packets and check the answer key against the PDF, `--copies B`, `--errors`, `--scan fax` and the validator. They need `forms_2025/` and `templates_2025/`, which aren't in git, so they skip themselves without them. The scan test also skips without python3, pypdfium2, Pillow and numpy.
+
+**CI** (`.github/workflows/ci.yml`) runs `npm run typecheck` and `npm test` on every pull request and push to `main`, on Node 22. Because the IRS forms aren't in git, CI runs the unit tests and skips the packet tests; run `npm test` locally before a PR that touches filling or the packet options.
 
 ### Consistency checks
 

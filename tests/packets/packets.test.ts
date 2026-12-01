@@ -1,0 +1,85 @@
+/**
+ * Packet tests: run `fill` and the validator end to end. They need the IRS forms in forms_2025/ and
+ * templates_2025/, which aren't in git, so they skip themselves when those folders are missing (as in CI).
+ * The scan test also skips without python3 + pypdfium2, Pillow and numpy.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { execFileSync, spawnSync } from "child_process";
+import { PDFDocument } from "pdf-lib";
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const haveForms = fs.existsSync(path.join(ROOT, "forms_2025")) && fs.existsSync(path.join(ROOT, "templates_2025"));
+const skip = haveForms ? false : "needs forms_2025/ and templates_2025/ (not in git)";
+const havePython = spawnSync(process.env.PYTHON ?? "python3", ["-c", "import pypdfium2, PIL, numpy"]).status === 0;
+const COMMON = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts["fill:common"].match(/--forms (\S+)/)[1];
+
+const out = fs.mkdtempSync(path.join(os.tmpdir(), "packets-"));
+
+/** Run fill for one 2025 packet; returns its answer key and page count. */
+async function fill(name: string, ...args: string[]) {
+  execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(ROOT, "scripts", "fill.ts"),
+    ...(args.includes("--forms") ? [] : ["--forms", COMMON]), "-y", "2025", "--seed", "101", "--merge", "--clean", "--merge-name", `${name}.pdf`, ...args], {
+    cwd: ROOT, env: { ...process.env, OUTPUT_DIR: out, FORMS_DIR: "", TEMPLATES_DIR: "", COPIES: "", ERRORS: "", SCAN: "" }, stdio: "pipe",
+  });
+  const key = JSON.parse(fs.readFileSync(path.join(out, `${name}.json`), "utf8"));
+  const pages = (await PDFDocument.load(fs.readFileSync(path.join(out, `${name}.pdf`)), { ignoreEncryption: true })).getPageCount();
+  return { key, pages };
+}
+
+test("a normal packet and its answer key agree", { skip }, async () => {
+  const { key, pages } = await fill("plain", "--profile", "jordan_single");
+  assert.equal(key.packet.pageCount, pages);
+  assert.equal(key.packet.profile, "jordan_single");
+  assert.equal(key.flags.taxConsistent, true);
+  assert.equal(key.documents[0].formId, "f1040");
+  for (const d of key.documents) {
+    assert.ok(d.pages.start >= 1 && d.pages.end <= pages && d.pages.start <= d.pages.end, d.formId);
+    for (const f of d.fields) if (f.page !== undefined) assert.ok(f.page >= d.pages.start && f.page <= d.pages.end, `${d.formId} ${f.pdfField}`);
+  }
+  const s = key.households[0].summary;
+  assert.ok(s.agi > 0 && s.refund * s.amountOwed === 0);
+  const csv = fs.readFileSync(path.join(out, "manifest.csv"), "utf8");
+  assert.match(csv, /^packet,answerKey,/);
+  assert.match(csv, /\nplain\.pdf,plain\.json,/);
+});
+
+test("--copies B keeps one page per information return and the same return", { skip }, async () => {
+  const all = await fill("all", "--profile", "jordan_single");
+  const b = await fill("copyb", "--profile", "jordan_single", "--copies", "B");
+  assert.ok(b.pages < all.pages, `${b.pages} vs ${all.pages}`);
+  assert.deepEqual(b.key.households[0].summary, all.key.households[0].summary);
+  for (const d of b.key.documents) if (/^(fw2|f1099)/.test(d.formId)) assert.equal(d.pages.end, d.pages.start, d.formId);
+  assert.equal(b.key.flags.copies, "B");
+});
+
+test("--errors records each injected error", { skip }, async () => {
+  const { key } = await fill("errors", "--errors", "math,transposition,ssn-mismatch,missing-document");
+  assert.equal(key.flags.errors, key.errors.length);
+  assert.ok(key.errors.length >= 3, JSON.stringify(key.errors.map((e: { type: string }) => e.type)));
+  for (const e of key.errors) {
+    assert.notEqual(e.expected, e.actual, e.id);
+    if (e.inPacket) assert.ok(e.pages.length > 0, `${e.id} has no pages`);
+    else assert.equal(e.type, "missing-document");
+  }
+  const marked = key.documents.flatMap((d: { fields: Array<{ error?: string }> }) => d.fields).filter((f: { error?: string }) => f.error);
+  assert.ok(marked.length > 0);
+});
+
+test("--scan fax makes an image-only packet with moved rectangles", { skip: skip || (havePython ? false : "needs python3 with pypdfium2, Pillow, numpy") }, async () => {
+  const { key, pages } = await fill("scan", "--forms", "f1040,fw2", "--scan", "fax");
+  assert.equal(key.flags.scan, "fax");
+  assert.equal(key.packet.scan.pages.length, pages);
+  const f = key.documents[0].fields.find((x: { rect?: number[] }) => x.rect);
+  assert.ok(f.rectUnscanned && f.rect.join() !== f.rectUnscanned.join());
+});
+
+test("the validator passes for jordan_single 2025", { skip }, () => {
+  execFileSync(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(ROOT, "scripts", "validate.ts"),
+    "--profiles", "jordan_single", "--years", "2025", "--base-seed", "100", "--gate", "3"], { cwd: ROOT, stdio: "pipe" });
+});
+
+test.after(() => fs.rmSync(out, { recursive: true, force: true }));

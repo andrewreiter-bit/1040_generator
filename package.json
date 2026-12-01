@@ -5,6 +5,9 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "node --require ts-node/register/transpile-only --test \"tests/**/*.test.ts\"",
+    "test:unit": "node --require ts-node/register/transpile-only --test \"tests/unit/*.test.ts\"",
     "start": "node dist/main.js",
 
     "dev": "ts-node src/main.ts",
