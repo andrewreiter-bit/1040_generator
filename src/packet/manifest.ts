@@ -28,6 +28,8 @@ export interface ManifestRow {
   /** Schedules K-1 in the packet, and the supplemental statement pages attached to them. */
   k1Count: number;
   k1StatementPages: number;
+  /** Worksheet and return-summary pages (fill --worksheets). */
+  worksheetPages: number;
   pageCount: number;
   sizeBytes: number | null;
   documentCount: number;
@@ -44,7 +46,7 @@ export interface ManifestRow {
 export const MANIFEST_COLUMNS: Array<keyof ManifestRow> = [
   "packet", "answerKey", "generatedAt", "gitCommit", "profile", "taxYear", "seeds", "taxConsistent", "itemizedForced",
   "pageCount", "sizeBytes", "documentCount", "forms", "filingStatus", "agi", "taxableIncome", "totalTax", "refund", "amountOwed",
-  "copies", "errors", "scan", "k1Count", "k1StatementPages",
+  "copies", "errors", "scan", "k1Count", "k1StatementPages", "worksheetPages",
 ];
 
 /** A manifest row (and the per-form counts for the JSONL) from an answer-key object. */
@@ -69,6 +71,7 @@ export function manifestRow(key: any, answerKeyFile: string | null, packetPath?:
     scan: key.flags?.scan ?? "",
     k1Count: docs.filter((d) => /sk1$/.test(d.formId)).length,
     k1StatementPages: (key.documents ?? []).reduce((a: number, d: { statementPages?: number }) => a + (d.statementPages ?? 0), 0),
+    worksheetPages: (key.documents ?? []).reduce((a: number, d: { worksheetPages?: number }) => a + (d.worksheetPages ?? 0), 0) + (key.returnSummary?.pages ?? 0),
     errors: (key.errors ?? []).map((e: { type: string }) => e.type).join(";"),
     pageCount: key.packet.pageCount,
     sizeBytes,

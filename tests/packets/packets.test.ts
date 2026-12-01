@@ -115,6 +115,11 @@ test("fill:k1: an investor packet with cover letters keeps every answer-key page
   }
   const copies = (id: string) => key.documents.filter((d: { formId: string }) => d.formId === id).length;
   assert.ok(copies("f1040se") >= 3, `${copies("f1040se")} Schedule E copies`);
+  // k1_investor is a large preset: worksheets behind Form 1040 / Schedule 8812 and the summary in front.
+  const f1040 = key.documents.find((d: { formId: string }) => d.formId === "f1040");
+  assert.equal(key.returnSummary?.page, f1040.pages.start, "the return summary opens Form 1040");
+  for (const f of f1040.fields) assert.ok(f.page > key.returnSummary.page + key.returnSummary.pages - 1 && f.page <= f1040.pages.end, `1040 ${f.key} on page ${f.page}`);
+  for (const w of f1040.worksheets ?? []) assert.ok(w.page > f1040.fields.reduce((a: number, f: { page: number }) => Math.max(a, f.page), 0) && w.page <= f1040.pages.end, `${w.id} behind Form 1040`);
 });
 
 test("the validator passes for jordan_single 2025", { skip }, () => {

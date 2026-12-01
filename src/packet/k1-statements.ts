@@ -16,25 +16,11 @@
  */
 import fs from "fs-extra";
 import { Faker, en } from "@faker-js/faker";
-import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 
-export interface StatementLine {
-  label: string;
-  /** Dollar amount, when the line has one. */
-  amount?: number;
-  /** Non-dollar value ("Yes", "None", a percentage). */
-  text?: string;
-  /** Where the amount goes on the return; absent when informational. */
-  flowsTo?: string;
-  informational: boolean;
-}
-
-export interface Statement {
-  id: string;          // "A", "B", "C", "Footnotes"
-  title: string;
-  lines: StatementLine[];
-}
+export type { Statement, StatementLine } from "./statement-pages";
+import { Statement, StatementLine, addStatementPages, wrap } from "./statement-pages";
 
 export interface K1Statements {
   entityName: string;
@@ -123,7 +109,7 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number): K1S
     statements.push({ id: "C", title: "Item L — Capital Account Analysis and Item K — Liabilities", lines });
   }
   const notes = footnotes(t, k, index);
-  if (notes.length) statements.push({ id: "Footnotes", title: "Additional Information", lines: notes });
+  if (notes.length) statements.push({ id: "Footnotes", title: "Additional Information", lines: notes, footnotes: true });
   return { entityName: k.entityName, ein: k.ein, form: FORM[k.type], recipient: who.name, recipientTin: who.tin, statements };
 }
 
@@ -131,78 +117,15 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number): K1S
 
 const PAGE: [number, number] = [612, 792];
 const M = 54;
-const money = (n: number) => (n < 0 ? `(${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const out: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word;
-    if (font.widthOfTextAtSize(next, size) > width && line) { out.push(line); line = word; } else line = next;
-  }
-  if (line) out.push(line);
-  return out;
-}
 
 /**
  * Append the statement pages to a filled K-1 PDF. Returns, for each statement, the 0-based page index
  * (within that PDF) it starts on, or an empty array when there is nothing to add.
  */
 export async function appendK1Statements(pdfPath: string, s: K1Statements, taxYear: number): Promise<number[]> {
-  if (!s.statements.length) return [];
-  const doc = await PDFDocument.load(await fs.readFile(pdfPath), { ignoreEncryption: true });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const ink = rgb(0.1, 0.1, 0.1), rule = rgb(0.55, 0.55, 0.55);
-  const starts: number[] = [];
-  let page!: PDFPage;
-  let y = 0;
-  let pageNo = 0;
-  const newPage = () => {
-    page = doc.addPage(PAGE);
-    pageNo++;
-    y = PAGE[1] - M;
-    page.drawText(`${s.entityName}`, { x: M, y, size: 11, font: bold, color: ink });
-    page.drawText(`EIN ${s.ein}`, { x: PAGE[0] - M - font.widthOfTextAtSize(`EIN ${s.ein}`, 9), y, size: 9, font, color: ink });
-    y -= 14;
-    page.drawText(`${s.form} ${taxYear} — Supplemental Information`, { x: M, y, size: 9, font, color: ink });
-    const pg = `Page ${pageNo}`;
-    page.drawText(pg, { x: PAGE[0] - M - font.widthOfTextAtSize(pg, 9), y, size: 9, font, color: ink });
-    y -= 12;
-    page.drawText(`${s.recipient}   ${s.recipientTin}`, { x: M, y, size: 9, font, color: ink });
-    y -= 8;
-    page.drawLine({ start: { x: M, y }, end: { x: PAGE[0] - M, y }, thickness: 0.8, color: rule });
-    y -= 20;
-  };
-  newPage();
-  const amountX = PAGE[0] - M;
-  const labelW = PAGE[0] - 2 * M - 110;
-  for (const st of s.statements) {
-    if (y < M + 80) newPage();
-    starts.push(doc.getPageCount() - 1);
-    const title = st.id === "Footnotes" ? st.title : `Statement ${st.id} — ${st.title}`;
-    page.drawText(title, { x: M, y, size: 10, font: bold, color: ink });
-    y -= 6;
-    page.drawLine({ start: { x: M, y }, end: { x: PAGE[0] - M, y }, thickness: 0.4, color: rule });
-    y -= 14;
-    st.lines.forEach((ln, i) => {
-      const text = st.id === "Footnotes" ? `${i + 1}. ${ln.label}` : ln.label;
-      const rows = wrap(text, font, 9, st.id === "Footnotes" ? PAGE[0] - 2 * M : labelW);
-      if (y - rows.length * 12 < M) newPage();
-      rows.forEach((row, r) => {
-        page.drawText(row, { x: M + (st.id === "Footnotes" && r ? 12 : 0), y, size: 9, font, color: ink });
-        if (r === 0) {
-          const v = ln.amount != null ? money(ln.amount) : ln.text ?? "";
-          if (v && st.id !== "Footnotes") page.drawText(v, { x: amountX - font.widthOfTextAtSize(v, 9), y, size: 9, font, color: ink });
-        }
-        y -= 12;
-      });
-      y -= 3;
-    });
-    y -= 16;
-  }
-  await fs.writeFile(pdfPath, await doc.save());
-  return starts;
+  const sections = s.statements.map((st) => (st.id === "Footnotes" ? st : { ...st, title: `Statement ${st.id} — ${st.title}` }));
+  const { startPages } = await addStatementPages(pdfPath, { title: s.entityName, titleRight: `EIN ${s.ein}`, subtitle: `${s.form} ${taxYear} — Supplemental Information`, detail: `${s.recipient}   ${s.recipientTin}` }, sections);
+  return startPages;
 }
 
 // ── Cover letter ──────────────────────────────────────────────────────────────
