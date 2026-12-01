@@ -98,3 +98,18 @@ test("profile:new writes a valid spec from the answers (re-asking a bad one)", a
     fs.rmSync(file, { force: true });
   }
 });
+
+test("match.income checks kinds of income, and the estimate samples more for rare specs", async () => {
+  const { estimateMatch, INCOME_TYPES } = await import("../../src/faker/profile-spec");
+  assert.ok(validateSpec({ name: "x", match: { income: ["pensions"] } }).some((e) => /"pensions" isn't one of/.test(e)));
+  const spec: ProfileSpec = { name: "test_income", match: { income: ["socialSecurity", "rental"] }, maxAttempts: 4000 };
+  for (let seed = 1; seed <= 4; seed++) {
+    const { taxpayer: t } = specHousehold(spec, random, seed, 2025);
+    assert.ok(INCOME_TYPES.socialSecurity(t) && INCOME_TYPES.rental(t) && (t.rentals?.length ?? 0) > 0);
+  }
+  const common = estimateMatch({ name: "c", match: { filingStatus: "Single" } }, random, 400);
+  assert.equal(common.sample, 400);
+  const rare = estimateMatch({ name: "r", match: { filingStatus: "MFJ", age: [65, 90], income: ["socialSecurity", "rental"] } }, random, 400);
+  assert.ok(rare.sample > 400 && (rare.hits >= 10 || rare.sample === 8000), `sampled ${rare.sample}, ${rare.hits} hits`);
+  assert.ok(rare.recommendedMaxAttempts >= 500 && rare.recommendedMaxAttempts <= 20000);
+});

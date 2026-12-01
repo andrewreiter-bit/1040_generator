@@ -15,7 +15,7 @@ import fs from "fs";
 import path from "path";
 import readline from "readline";
 import { execFileSync } from "child_process";
-import { ProfileSpec, mismatch, validateSpec } from "../src/faker/profile-spec";
+import { ProfileSpec, estimateMatch, validateSpec } from "../src/faker/profile-spec";
 import { listProfiles, loadProfile } from "../src/faker/profiles";
 import { useYearFolders } from "../src/config/paths";
 
@@ -158,27 +158,18 @@ function range(a: string, opts: { money?: boolean; lo?: number; hi?: number } = 
   }
 
   // How often do base households match? Sample 400 and size maxAttempts so a household is almost
-  // always found (a miss chance of about e^-8 per household), or warn when nothing matches.
+  // always found, or warn when nothing matches.
   useYearFolders(2025);
-  const base = loadProfile("original_random");
-  const SAMPLE = 400;
-  let hits = 0;
-  const failed: Record<string, number> = {};
-  for (let i = 1; i <= SAMPLE; i++) {
-    const why = mismatch(spec, base(900000 + i, 2025));
-    if (!why.length) hits++;
-    for (const w of why) failed[w] = (failed[w] ?? 0) + 1;
-  }
-  const rate = hits / SAMPLE;
-  const top = Object.entries(failed).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} (${Math.round((100 * n) / SAMPLE)}%)`).join(", ");
-  if (!hits) {
-    console.log(chalk.yellow(`\n! None of ${SAMPLE} sample households matched. The conditions that rule out the most: ${top}. The spec is saved anyway; loosen those in profiles/${name}.json.`));
-    spec.maxAttempts = 20000;
+  const est = estimateMatch(spec, loadProfile("original_random"));
+  const top = est.top.map((x) => `${x.condition} (${Math.round(x.share * 100)}%)`).join(", ");
+  if (!est.hits) {
+    console.log(chalk.yellow(`\n! None of ${est.sample} sample households matched. The conditions that rule out the most: ${top}. The spec is saved anyway; loosen those in profiles/${name}.json.`));
+    spec.maxAttempts = est.recommendedMaxAttempts;
   } else {
-    const needed = Math.min(20000, Math.max(500, Math.ceil(8 / rate)));
-    if (needed > 500) spec.maxAttempts = needed;
-    console.log(chalk.gray(`\nAbout ${(rate * 100).toFixed(rate < 0.01 ? 2 : 1)}% of households match${needed > 500 ? `, so maxAttempts is set to ${needed}` : ""}.${rate < 0.002 ? ` That's narrow; the conditions that rule out the most: ${top}.` : ""}`));
+    if (est.recommendedMaxAttempts > 500) spec.maxAttempts = est.recommendedMaxAttempts;
+    console.log(chalk.gray(`\nAbout ${(est.rate * 100).toFixed(est.rate < 0.01 ? 2 : 1)}% of households match${est.recommendedMaxAttempts > 500 ? `, so maxAttempts is set to ${est.recommendedMaxAttempts}` : ""}.${est.rate < 0.002 ? ` That's narrow; the conditions that rule out the most: ${top}.` : ""}`));
   }
+
   const file = path.join(ROOT, "profiles", `${name}.json`);
   fs.writeFileSync(file, JSON.stringify(spec, null, 2) + "\n");
   console.log(chalk.green(`\n✓ Wrote profiles/${name}.json`));

@@ -36,7 +36,7 @@ Covers **173 IRS and SSA forms** across 14 categories — from core 1040 returns
 | Guide | What's in it |
 |---|---|
 | [How to generate returns for review](HOW_TO_GENERATE_REVIEW_RETURNS.md) | Step-by-step: the profiles, generating and checking a review set, the answer key and manifest, and packet options (itemized, Copy B, labelled errors, scan-like, K-1s) |
-| [Profiles: describing a household in JSON](docs/profiles.md) | Build your own profile without code: the `npm run profile:new` wizard, the JSON spec format, `npm run profile:preview`, and tips |
+| [Profiles: describing a household in JSON](docs/profiles.md) | Build your own profile without code: the `npm run profile:new` wizard, describing it in plain English in Claude Code, the JSON spec format, `profile:check` and `profile:preview`, and tips |
 | [How the generator works](docs/how-it-works.md) | The download, analyze and fill pipeline, formula resolution, project structure, supported forms and the template format |
 | [Tax model and field maps](docs/tax-model.md) | How each part of the return is figured and mapped, what profiles draw, Schedules K-1, year-specific PDFs, tax year 2026, and what isn't modelled |
 | [Tests and checks](docs/testing.md) | `npm test` and CI, the validator (`npm run validate`) and the TaxCalcBench answer key |
@@ -110,6 +110,7 @@ All functionality is available through `npm run` commands. Pass additional flags
 | `npm run test:unit` | Unit tests only (about 3 seconds, no PDFs needed) |
 | `npm run typecheck` | Type-check `src/`, `scripts/`, `profiles/` and `tests/` |
 | `npm run profile:new` | A short question-and-answer wizard that writes a JSON profile spec (`profiles/<name>.json`) and previews it |
+| `npm run profile:check -- <name>` | Validate a spec, measure how often households match, and (`--fix`) set `maxAttempts` |
 | `npm run profile:preview -- <name>` | Show what a profile produces (20 households: status, children, income, tax, forms) before generating packets |
 | `npm run manifest -- <folder>` | Rebuild `manifest.csv` / `manifest.jsonl` from the packet answer keys in a folder |
 | `npm run validate` | Fill the common forms for each profile × year (2023–2025) and check household/cross-form consistency |
