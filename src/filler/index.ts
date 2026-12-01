@@ -28,6 +28,8 @@ export interface FillResult {
   fieldValues: Record<string, string>;
   /** Schedules K-1: the supplemental statements appended after the form (set by `fill`). */
   k1Statements?: { statements: import("../packet/k1-statements").K1Statements; startPages: number[]; pagesAdded: number };
+  /** Pages inserted before the form (a K-1 cover letter, `fill --k1-letters`); field pages shift by this. */
+  leadingPages?: number;
   /** Set by `fill --copies`: the blank form's 0-based pages kept in outputPath (all pages when absent). */
   keptPages?: number[];
 }

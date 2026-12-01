@@ -204,3 +204,45 @@ export async function appendK1Statements(pdfPath: string, s: K1Statements, taxYe
   await fs.writeFile(pdfPath, await doc.save());
   return starts;
 }
+
+// ── Cover letter ──────────────────────────────────────────────────────────────
+
+/**
+ * Insert a one-page cover letter before a filled K-1 (fill --k1-letters), the way K-1 packages arrive
+ * from the entity. Informational only. Returns the number of pages inserted (1).
+ */
+export async function prependK1Letter(pdfPath: string, s: K1Statements, k: ScheduleK1, taxYear: number): Promise<number> {
+  const doc = await PDFDocument.load(await fs.readFile(pdfPath), { ignoreEncryption: true });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const ink = rgb(0.1, 0.1, 0.1);
+  const page = doc.insertPage(0, PAGE);
+  const [street, ...rest] = k.entityAddress.split(", ");
+  let y = PAGE[1] - M - 10;
+  const line = (text: string, f = font, size = 10, gap = 14) => { page.drawText(text, { x: M, y, size, font: f, color: ink }); y -= gap; };
+  line(k.entityName, bold, 13, 16);
+  line(street);
+  line(rest.join(", "), font, 10, 30);
+  const due = k.type === "trust" ? `April 15, ${taxYear + 1}` : `March 16, ${taxYear + 1}`;
+  line(due, font, 10, 26);
+  line(s.recipient);
+  line(`Re: ${taxYear} ${s.form}`, font, 10, 26);
+  const role = k.type === "partnership" ? "Partner" : k.type === "sCorp" ? "Shareholder" : "Beneficiary";
+  line(`Dear ${role}:`, font, 10, 22);
+  const paras = [
+    `Enclosed is your ${taxYear} ${s.form} from ${k.entityName.replace(/\.$/, "")}. It reports your share of the ${k.type === "trust" ? "estate's or trust's" : "entity's"} income, deductions and credits for the year. Please give it to the person who prepares your income tax return.`,
+    s.statements.length ? "Some amounts are reported on the attached supplemental statement rather than on the K-1 itself (for example, the section 199A information). Please keep the statement with your K-1." : "",
+    k.type === "trust" ? "Amounts shown are your share of the trust's distributable net income. This is not a statement of cash you received." : "The amounts shown are not the cash you received; distributions are reported separately and generally reduce your basis.",
+    "We are unable to give tax advice. If you have questions about how to report these amounts, please consult your tax advisor.",
+  ].filter(Boolean);
+  for (const para of paras) {
+    for (const row of wrap(para, font, 10, PAGE[0] - 2 * M)) line(row);
+    y -= 8;
+  }
+  y -= 10;
+  line("Sincerely,", font, 10, 30);
+  line(k.type === "trust" ? "Fiduciary" : k.type === "sCorp" ? "Tax Department" : "General Partner");
+  line(k.entityName);
+  await fs.writeFile(pdfPath, await doc.save());
+  return 1;
+}

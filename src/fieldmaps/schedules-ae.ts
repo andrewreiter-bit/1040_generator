@@ -92,6 +92,15 @@ function scheduleA(taxYear: number): FieldMap {
 // ── Schedule E ────────────────────────────────────────────────────────────────
 
 /** Schedule E copies: Part II holds 4 K-1s (rows A–D) and Part III 2 (rows A–B) per copy. */
+/** Form 8582 copies: each worksheet part (IV–VIII) holds five activities per copy. */
+export function form8582Copies(r: ReturnLines): number {
+  const x = r.form8582;
+  if (!x?.required) return 1;
+  const acts = x.activities;
+  const n = (k: (a: (typeof acts)[number]) => boolean) => Math.ceil(acts.filter(k).length / 5);
+  return Math.max(1, n((a) => a.cls === "line1"), n((a) => a.cls === "line2"), n((a) => a.cls !== "nonpassive" && a.loss > 0));
+}
+
 export function scheduleECopies(r: ReturnLines): number {
   return Math.max(1, Math.ceil((r.k1?.partII.length ?? 0) / 4), Math.ceil((r.k1?.partIII.length ?? 0) / 2));
 }
@@ -239,7 +248,11 @@ const ratio = (n: number) => n.toFixed(4);
 function form8582_2025(): FieldMap {
   const P1 = "topmostSubform[0].Page1[0].";
   const P2 = "topmostSubform[0].Page2[0].";
-  const { add, build } = builder("f8582", 2025);
+  const { add: addAny, build } = builder("f8582", 2025);
+  // Parts I–III and every total go on the first copy only; continuation copies carry worksheet rows 6–10, 11–15, …
+  const off = (v: FakeTaxpayer) => 5 * (v.document?.form8582Copy ?? 0);
+  const add = (name: string, key: string, value: Value, text = false) =>
+    addAny(name, key, (r, t, view) => { const v = value(r, t, view); return off(view) === 0 ? v : v === "Yes" || v === OFF ? OFF : BLANK; }, text);
   const f = (r: ReturnLines) => r.form8582;
   const live = (r: ReturnLines) => !!f(r)?.required;
   const limited = (r: ReturnLines) => live(r) && f(r)!.line3 < 0;
@@ -269,8 +282,8 @@ function form8582_2025(): FieldMap {
   const losses = (r: ReturnLines) => (f(r)?.activities ?? []).map((a, i) => ({ ...a, i })).filter((a) => a.cls !== "nonpassive" && a.loss > 0);
   const line1Losses = (r: ReturnLines) => losses(r).filter((a) => a.cls === "line1");
 
-  add(n1(1), "names", (_r, t) => namesOnReturn(t));
-  add(n1(2), "ssn", (_r, t) => (_r.form8582?.required ? t.ssn : BLANK), true);   // "Identifying number" (typed as an amount)
+  addAny(n1(1), "names", (_r, t) => namesOnReturn(t));
+  addAny(n1(2), "ssn", (_r, t) => (_r.form8582?.required ? t.ssn : BLANK), true);   // "Identifying number" (typed as an amount)
   add(n1(3), "line1a", amt((x) => x.line1a || undefined));
   add(n1(4), "line1b", amt((x) => (x.line1b ? -x.line1b : undefined)));   // printed in parentheses
   add(n1(5), "line1c", () => BLANK);
@@ -293,13 +306,13 @@ function form8582_2025(): FieldMap {
   for (let r = 0; r < 5; r++) {
     const base = 20 + 6 * r;
     const row = `${P1}Table_Part4[0].Row${r + 1}[0].`;
-    const act = (x: ReturnLines) => (live(x) ? listed(x, "line1")[r] : undefined);
-    add(`${row}f1_${base}[0]`, `partIV.${r + 1}.name`, (x) => (act(x) ? name(x, act(x)!.i) : BLANK), true);
-    add(`${row}f1_${base + 1}[0]`, `partIV.${r + 1}.a`, (x) => (act(x) && act(x)!.net > 0 ? money(act(x)!.net) : BLANK));
-    add(`${row}f1_${base + 2}[0]`, `partIV.${r + 1}.b`, (x) => (act(x) && act(x)!.net < 0 ? money(-act(x)!.net) : BLANK));
-    add(`${row}f1_${base + 3}[0]`, `partIV.${r + 1}.c`, () => BLANK);
-    add(`${row}f1_${base + 4}[0]`, `partIV.${r + 1}.d`, (x) => (act(x) && act(x)!.net > 0 ? money(act(x)!.net) : BLANK));
-    add(`${row}f1_${base + 5}[0]`, `partIV.${r + 1}.e`, (x) => (act(x) && act(x)!.net < 0 ? money(-act(x)!.net) : BLANK));
+    const act = (x: ReturnLines, v: FakeTaxpayer) => (live(x) ? listed(x, "line1")[off(v) + r] : undefined);
+    addAny(`${row}f1_${base}[0]`, `partIV.${r + 1}.name`, (x, _t, v) => (act(x, v) ? name(x, act(x, v)!.i) : BLANK), true);
+    addAny(`${row}f1_${base + 1}[0]`, `partIV.${r + 1}.a`, (x, _t, v) => (act(x, v) && act(x, v)!.net > 0 ? money(act(x, v)!.net) : BLANK));
+    addAny(`${row}f1_${base + 2}[0]`, `partIV.${r + 1}.b`, (x, _t, v) => (act(x, v) && act(x, v)!.net < 0 ? money(-act(x, v)!.net) : BLANK));
+    addAny(`${row}f1_${base + 3}[0]`, `partIV.${r + 1}.c`, () => BLANK);
+    addAny(`${row}f1_${base + 4}[0]`, `partIV.${r + 1}.d`, (x, _t, v) => (act(x, v) && act(x, v)!.net > 0 ? money(act(x, v)!.net) : BLANK));
+    addAny(`${row}f1_${base + 5}[0]`, `partIV.${r + 1}.e`, (x, _t, v) => (act(x, v) && act(x, v)!.net < 0 ? money(-act(x, v)!.net) : BLANK));
   }
   const tot = `${P1}Table_Part4[0].Row6[0].`;
   add(`${tot}f1_50[0]`, "partIV.total.a", amt((x) => x.line1a || undefined));
@@ -311,13 +324,13 @@ function form8582_2025(): FieldMap {
   for (let r = 0; r < 5; r++) {
     const row = `${P2}Table_Part5[0].Row${r + 1}[0].`;
     const n = (k: number) => `${row}f2_${String(1 + 6 * r + k).padStart(2, "0")}[0]`;
-    const act = (x: ReturnLines) => (live(x) ? listed(x, "line2")[r] : undefined);
-    add(n(0), `partV.${r + 1}.name`, (x) => (act(x) ? name(x, act(x)!.i) : BLANK), true);
-    add(n(1), `partV.${r + 1}.a`, (x) => (act(x) && act(x)!.net > 0 ? money(act(x)!.net) : BLANK));
-    add(n(2), `partV.${r + 1}.b`, (x) => (act(x) && act(x)!.net < 0 ? money(-act(x)!.net) : BLANK));
-    add(n(3), `partV.${r + 1}.c`, () => BLANK);
-    add(n(4), `partV.${r + 1}.d`, (x) => (act(x) && act(x)!.net > 0 ? money(act(x)!.net) : BLANK));
-    add(n(5), `partV.${r + 1}.e`, (x) => (act(x) && act(x)!.net < 0 ? money(-act(x)!.net) : BLANK));
+    const act = (x: ReturnLines, v: FakeTaxpayer) => (live(x) ? listed(x, "line2")[off(v) + r] : undefined);
+    addAny(n(0), `partV.${r + 1}.name`, (x, _t, v) => (act(x, v) ? name(x, act(x, v)!.i) : BLANK), true);
+    addAny(n(1), `partV.${r + 1}.a`, (x, _t, v) => (act(x, v) && act(x, v)!.net > 0 ? money(act(x, v)!.net) : BLANK));
+    addAny(n(2), `partV.${r + 1}.b`, (x, _t, v) => (act(x, v) && act(x, v)!.net < 0 ? money(-act(x, v)!.net) : BLANK));
+    addAny(n(3), `partV.${r + 1}.c`, () => BLANK);
+    addAny(n(4), `partV.${r + 1}.d`, (x, _t, v) => (act(x, v) && act(x, v)!.net > 0 ? money(act(x, v)!.net) : BLANK));
+    addAny(n(5), `partV.${r + 1}.e`, (x, _t, v) => (act(x, v) && act(x, v)!.net < 0 ? money(-act(x, v)!.net) : BLANK));
   }
   const tot5 = `${P2}Table_Part5[0].Total[0].`;
   const any2 = (x: ReturnLines) => live(x) && listed(x, "line2").length > 0;
@@ -332,13 +345,13 @@ function form8582_2025(): FieldMap {
   for (let r = 0; r < 5; r++) {
     const base = 36 + 6 * r;
     const row = `${P2}Table_Part6[0].Row${r + 1}[0].`;
-    const a = (x: ReturnLines) => (partVI(x) ? line1Losses(x)[r] : undefined);
-    add(`${row}f2_${base}[0]`, `partVI.${r + 1}.name`, (x) => (a(x) ? name(x, a(x)!.i) : BLANK), true);
-    add(`${row}f2_${base + 1}[0]`, `partVI.${r + 1}.form`, (x) => (a(x) ? formLine(x, a(x)!.i) : BLANK), true);
-    add(`${row}f2_${base + 2}[0]`, `partVI.${r + 1}.a`, (x) => (a(x) ? money(a(x)!.loss) : BLANK));
-    add(`${row}f2_${base + 3}[0]`, `partVI.${r + 1}.b`, (x) => (a(x) ? ratio(a(x)!.ratio) : BLANK), true);
-    add(`${row}f2_${base + 4}[0]`, `partVI.${r + 1}.c`, (x) => (a(x) ? money(a(x)!.specialAllowance) : BLANK));
-    add(`${row}f2_${base + 5}[0]`, `partVI.${r + 1}.d`, (x) => (a(x) ? money(a(x)!.afterAllowance) : BLANK));
+    const a = (x: ReturnLines, v: FakeTaxpayer) => (partVI(x) ? line1Losses(x)[off(v) + r] : undefined);
+    addAny(`${row}f2_${base}[0]`, `partVI.${r + 1}.name`, (x, _t, v) => (a(x, v) ? name(x, a(x, v)!.i) : BLANK), true);
+    addAny(`${row}f2_${base + 1}[0]`, `partVI.${r + 1}.form`, (x, _t, v) => (a(x, v) ? formLine(x, a(x, v)!.i) : BLANK), true);
+    addAny(`${row}f2_${base + 2}[0]`, `partVI.${r + 1}.a`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.loss) : BLANK));
+    addAny(`${row}f2_${base + 3}[0]`, `partVI.${r + 1}.b`, (x, _t, v) => (a(x, v) ? ratio(a(x, v)!.ratio) : BLANK), true);
+    addAny(`${row}f2_${base + 4}[0]`, `partVI.${r + 1}.c`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.specialAllowance) : BLANK));
+    addAny(`${row}f2_${base + 5}[0]`, `partVI.${r + 1}.d`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.afterAllowance) : BLANK));
   }
   const s = (x: ReturnLines, k: "loss" | "specialAllowance" | "afterAllowance" | "unallowed" | "allowed") =>
     losses(x).reduce((t, a) => t + a[k], 0);
@@ -352,21 +365,21 @@ function form8582_2025(): FieldMap {
   const partVII = (x: ReturnLines) => limited(x) && f(x)!.unallowedCarryforward > 0;
   const afterTotal = (x: ReturnLines) => s(x, "afterAllowance");
   for (let r = 0; r < 5; r++) {
-    const a = (x: ReturnLines) => (partVII(x) ? losses(x)[r] : undefined);
+    const a = (x: ReturnLines, v: FakeTaxpayer) => (partVII(x) ? losses(x)[off(v) + r] : undefined);
     const row7 = `${P2}Table_Part7[0].Row${r + 1}[0].`;
     const b7 = 70 + 5 * r;
-    add(`${row7}f2_${b7}[0]`, `partVII.${r + 1}.name`, (x) => (a(x) ? name(x, a(x)!.i) : BLANK), true);
-    add(`${row7}f2_${b7 + 1}[0]`, `partVII.${r + 1}.form`, (x) => (a(x) ? formLine(x, a(x)!.i) : BLANK), true);
-    add(`${row7}f2_${b7 + 2}[0]`, `partVII.${r + 1}.a`, (x) => (a(x) ? money(a(x)!.afterAllowance) : BLANK));
-    add(`${row7}f2_${b7 + 3}[0]`, `partVII.${r + 1}.b`, (x) => (a(x) ? ratio(afterTotal(x) ? a(x)!.afterAllowance / afterTotal(x) : 0) : BLANK), true);
-    add(`${row7}f2_${b7 + 4}[0]`, `partVII.${r + 1}.c`, (x) => (a(x) ? money(a(x)!.unallowed) : BLANK));
+    addAny(`${row7}f2_${b7}[0]`, `partVII.${r + 1}.name`, (x, _t, v) => (a(x, v) ? name(x, a(x, v)!.i) : BLANK), true);
+    addAny(`${row7}f2_${b7 + 1}[0]`, `partVII.${r + 1}.form`, (x, _t, v) => (a(x, v) ? formLine(x, a(x, v)!.i) : BLANK), true);
+    addAny(`${row7}f2_${b7 + 2}[0]`, `partVII.${r + 1}.a`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.afterAllowance) : BLANK));
+    addAny(`${row7}f2_${b7 + 3}[0]`, `partVII.${r + 1}.b`, (x, _t, v) => (a(x, v) ? ratio(afterTotal(x) ? a(x, v)!.afterAllowance / afterTotal(x) : 0) : BLANK), true);
+    addAny(`${row7}f2_${b7 + 4}[0]`, `partVII.${r + 1}.c`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.unallowed) : BLANK));
     const row8 = `${P2}Table_PartVIII[0].Row${r + 1}[0].`;
     const b8 = 98 + 5 * r;
-    add(`${row8}f2_${b8}[0]`, `partVIII.${r + 1}.name`, (x) => (a(x) ? name(x, a(x)!.i) : BLANK), true);
-    add(`${row8}f2_${b8 + 1}[0]`, `partVIII.${r + 1}.form`, (x) => (a(x) ? formLine(x, a(x)!.i) : BLANK), true);
-    add(`${row8}f2_${b8 + 2}[0]`, `partVIII.${r + 1}.a`, (x) => (a(x) ? money(a(x)!.loss) : BLANK));
-    add(`${row8}f2_${b8 + 3}[0]`, `partVIII.${r + 1}.b`, (x) => (a(x) ? money(a(x)!.unallowed) : BLANK));
-    add(`${row8}f2_${b8 + 4}[0]`, `partVIII.${r + 1}.c`, (x) => (a(x) ? money(a(x)!.allowed) : BLANK));
+    addAny(`${row8}f2_${b8}[0]`, `partVIII.${r + 1}.name`, (x, _t, v) => (a(x, v) ? name(x, a(x, v)!.i) : BLANK), true);
+    addAny(`${row8}f2_${b8 + 1}[0]`, `partVIII.${r + 1}.form`, (x, _t, v) => (a(x, v) ? formLine(x, a(x, v)!.i) : BLANK), true);
+    addAny(`${row8}f2_${b8 + 2}[0]`, `partVIII.${r + 1}.a`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.loss) : BLANK));
+    addAny(`${row8}f2_${b8 + 3}[0]`, `partVIII.${r + 1}.b`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.unallowed) : BLANK));
+    addAny(`${row8}f2_${b8 + 4}[0]`, `partVIII.${r + 1}.c`, (x, _t, v) => (a(x, v) ? money(a(x, v)!.allowed) : BLANK));
   }
   add(n2(95), "partVII.total.a", (x) => (partVII(x) ? money(afterTotal(x)) : BLANK));
   add(n2(96), "partVII.total.ratio", () => BLANK, true);

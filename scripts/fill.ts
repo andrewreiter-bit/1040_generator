@@ -29,7 +29,7 @@ import { appendManifest, manifestRow } from "../src/packet/manifest";
 import { parseCopies, pagesForCopies, keepPages } from "../src/packet/copies";
 import { parseErrors, injectErrors, flattenPdf, InjectedError } from "../src/packet/errors";
 import { parseScan, scanPdf, ScanInfo } from "../src/packet/scan";
-import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
+import { appendK1Statements, k1Statements, prependK1Letter } from "../src/packet/k1-statements";
 import { includedK1s } from "../src/tax/k1";
 
 /**
@@ -69,6 +69,7 @@ program
   .option("--error-seed <n>",      "Vary which errors are injected without changing the households (default 0)", process.env.ERROR_SEED || "0")
   .option("--scan <preset>",       "Make the merged packet look scanned: light, office or fax (image-only; needs python3 with pypdfium2, Pillow, numpy) (env SCAN)", process.env.SCAN || "off")
   .option("--no-k1-statements",    "Don't append the supplemental statements (§ 199A, box detail, capital account, footnotes) to each K-1")
+  .option("--k1-letters",          "Put the entity's cover letter in front of each K-1")
   .option("--copies <which>",      "Information-return copies to keep: 'all', or copy letters like 'B' or 'B,C' (env COPIES)", process.env.COPIES || "all")
   .parse(process.argv);
 
@@ -127,7 +128,7 @@ const opts = program.opts();
   // ── K-1 statements ─────────────────────────────────────────────────────────
   // Each K-1 gets the supplemental pages a real one carries ("STMT", "*See attached statement").
   let statementPages = 0;
-  if (opts.k1Statements !== false) {
+  if (opts.k1Statements !== false || opts.k1Letters) {
     for (const r of result.results) {
       if (r.k1Index == null) continue;
       const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
@@ -135,10 +136,11 @@ const opts = program.opts();
       if (!h || !k) continue;
       const s = k1Statements(h, k, r.k1Index);
       const before = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount();
-      const startPages = await appendK1Statements(r.outputPath, s, taxYear);
+      const startPages = opts.k1Statements !== false ? await appendK1Statements(r.outputPath, s, taxYear) : [];
       const pagesAdded = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount() - before;
       r.k1Statements = { statements: s, startPages, pagesAdded };
       statementPages += pagesAdded;
+      if (opts.k1Letters) r.leadingPages = await prependK1Letter(r.outputPath, s, k, taxYear);
     }
   }
 

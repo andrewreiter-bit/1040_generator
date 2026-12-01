@@ -34,7 +34,7 @@ import { includedW2gs } from "../fieldmaps/w2g";
 import { computeReturn } from "./compute";
 import { includedW2s } from "./household";
 import { includedK1s } from "./k1";
-import { scheduleECopies } from "../fieldmaps/schedules-ae";
+import { form8582Copies, scheduleECopies } from "../fieldmaps/schedules-ae";
 
 export interface DocumentSpec {
   /** 1-based index among this form's documents. */
@@ -101,6 +101,17 @@ const single = (formId: string, t: FakeTaxpayer, label: string): DocumentSpec[] 
     ? [{ index: 1, count: 1, label, view: { ...t, document: { source: t } } }]
     : [];
 
+/** A needed form with continuation copies (at least one), each view carrying its copy number. */
+function copies(formId: string, t: FakeTaxpayer, label: string, count: (r: ReturnType<typeof computeReturn>) => number,
+  key: "qbiCopy" | "form8582Copy"): DocumentSpec[] {
+  if (!neededSchedules(t).includes(formId) || !getFieldMap(formId, t.taxYear)) return [];
+  const n = Math.max(1, count(computeReturn(t)));
+  return Array.from({ length: n }, (_, i) => ({
+    index: i + 1, count: n, label: n > 1 ? `${label} #${i + 1}${i ? " (continuation)" : ""}` : label,
+    view: { ...t, document: { source: t, [key]: i } },
+  }));
+}
+
 export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
   switch (formId) {
     case "f1040s1": return single(formId, t, "Schedule 1");
@@ -108,9 +119,10 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
     case "f1040s3": return single(formId, t, "Schedule 3");
     case "f1040s1a": return single(formId, t, "Schedule 1-A");
     case "f8995":   return single(formId, t, "Form 8995");
-    case "f8995a":  return single(formId, t, "Form 8995-A");
-    case "f8995aa": return single(formId, t, "Schedule A (Form 8995-A)");
-    case "f8995ac": return single(formId, t, "Schedule C (Form 8995-A)");
+    // Three businesses per Form 8995-A (and its Schedules A and C); more need continuation copies.
+    case "f8995a":  return copies(formId, t, "Form 8995-A", (r) => Math.ceil((r.form8995A?.businesses.length ?? 0) / 3), "qbiCopy");
+    case "f8995aa": return copies(formId, t, "Schedule A (Form 8995-A)", (r) => Math.ceil((r.form8995A?.businesses.filter((b) => b.sstb).length ?? 0) / 3), "qbiCopy");
+    case "f8995ac": return copies(formId, t, "Schedule C (Form 8995-A)", (r) => Math.ceil((r.form8995A?.businesses.length ?? 0) / 3), "qbiCopy");
     case "f1040sd": return single(formId, t, "Schedule D");
     case "f1040sa": return single(formId, t, "Schedule A");
     case "f1040se": {
@@ -136,7 +148,7 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
       const fs = computeReturn(t).k1!.forms7203;
       return fs.map((f, i) => ({ index: i + 1, count: fs.length, label: `Form 7203 #${i + 1} (${f.entityName})`, view: { ...t, document: { source: t, form7203Index: i } } }));
     }
-    case "f8582":   return single(formId, t, "Form 8582");
+    case "f8582":   return copies(formId, t, "Form 8582", form8582Copies, "form8582Copy");
     case "f8880":   return single(formId, t, "Form 8880");
     case "f2441":   return single(formId, t, "Form 2441");
     case "f8962":   return single(formId, t, "Form 8962");
