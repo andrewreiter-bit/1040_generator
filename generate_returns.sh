@@ -9,6 +9,7 @@ if [ $# -lt 1 ]; then
   echo "Usage: ./generate_returns.sh <profile_name> [base_seed]"
   echo "Example: ./generate_returns.sh jordan_single 100"
   echo "Itemized (every return gets Schedule A): FORCE_ITEMIZE=1 ./generate_returns.sh jordan_single 100"
+  echo "Copy B only (W-2/1099/1098 without Copies A, 1, C, 2, D): COPIES=B ./generate_returns.sh jordan_single 100"
   echo ""
   echo "Available profiles:"
   ls -1 profiles/factory_*.ts 2>/dev/null | sed "s|^profiles/||" | sed 's/^factory_//; s/\.ts$//' | sed 's/^/  - /' || echo "  (none found in profiles/)"
@@ -20,6 +21,8 @@ BASE_SEED="${2:-100}"
 # FORCE_ITEMIZE=1: every household itemizes, so each return includes Schedule A.
 SUFFIX=""
 if [ "${FORCE_ITEMIZE:-}" = "1" ]; then SUFFIX="_itemized"; echo "FORCE_ITEMIZE=1: every return will itemize (Schedule A)"; fi
+# COPIES=B: information returns keep only Copy B (fill reads COPIES as the default for --copies).
+if [ -n "${COPIES:-}" ] && [ "${COPIES}" != "all" ]; then SUFFIX="${SUFFIX}_copy$(echo "$COPIES" | tr -d ', ')"; echo "COPIES=${COPIES}: information returns keep only Copy ${COPIES}"; fi
 
 # Normalize input so 'jordan_single', 'factory_jordan_single.ts', or full path all work
 CLEAN_NAME="${RAW_NAME##*/}"
