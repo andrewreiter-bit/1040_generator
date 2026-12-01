@@ -56,7 +56,7 @@ npm run manifest -- output/review
 - **Schedules K-1.** Some 2025 `original_random` households (about 1 in 10 with wages over $150,000) have partnership, S corporation or trust K-1s. Their packets add the K-1s, Schedule E page 2 (with continuation copies when there are more than four) and Form 7203 for S corporations. Each K-1 is followed by its supplemental statement page: § 199A information (the K-1 box reads "STMT"), box detail, the capital account and a few footnotes.
 - **Years.** 2023, 2024 and 2025 only. 2026 returns can't be produced until the IRS publishes the final 2026 forms (expected December–January).
 - **Blank fields.** Fields the household has no data for are left blank on purpose, rather than filled with placeholder numbers.
-- **Known limitations.** The project README lists what isn't modelled; look for the "Not modelled" notes in each section. For a review, the main ones are:
+- **Known limitations.** [Tax model and field maps](docs/tax-model.md) lists what isn't modelled; look for the "Not modelled" notes in each section. For a review, the main ones are:
   - Schedule 1-A tips use W-2 box 7. The five tipped-occupation names are illustrative, not from Treasury's official list.
   - On Schedule C, vehicle loan interest goes on line 16b and personal property tax on line 23, as the Schedule C instructions direct (some tax software puts both on line 9).
 
