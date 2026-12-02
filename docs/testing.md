@@ -1,6 +1,6 @@
 # Tests and checks
 
-Three ways the project checks itself: the automated tests and CI, the validator (`npm run validate`), which fills whole returns and checks them form against form, and an external answer key (TaxCalcBench). For how the return is figured, see [Tax model and field maps](tax-model.md).
+Four ways the project checks itself: the automated tests and CI, the validator (`npm run validate`), which fills whole returns and checks them form against form, an external answer key (TaxCalcBench), and a 2026 cross-check against the IRS Tax Withholding Estimator's test scenarios. For how the return is figured, see [Tax model and field maps](tax-model.md).
 
 ## Tests and CI
 
@@ -24,6 +24,29 @@ npm run validate
 npm run validate -- --profiles rivera_mfj --years 2025 --keep   # keep the filled PDFs
 npm run validate -- --gate 2 --json report.json
 ```
+
+## 2026 cross-check (IRS Tax Withholding Estimator)
+
+`npm run twe-check` runs the 2026 UAT scenarios of the IRS [Tax Withholding Estimator](https://github.com/IRS-Public/tax-withholding-estimator) through `computeReturn` and compares the annual computation: adjustments, AGI, deductions (with Schedule 1-A: senior, tips, overtime, car loan interest), QBI, taxable income, tax, child and other dependent credits, EITC, additional CTC, SE tax, Additional Medicare Tax, NIIT and total tax. It's the only independent check of the 2026 numbers until the IRS posts final forms. The withholding, refund and W-4 rows aren't compared; they depend on projected paychecks.
+
+The scenarios are one CSV (public domain, CC0). It isn't in the repo; fetch it, pinned to the commit checked, into `cache/`:
+
+```bash
+mkdir -p cache/twe && curl -sL -o cache/twe/twe-uat-split-withholdings-2026-04-30.csv https://raw.githubusercontent.com/IRS-Public/tax-withholding-estimator/31e040b58d57c68d17309f8c1942969d2dae93b4/src/test/resources/csv/twe-uat-split-withholdings-2026-04-30.csv
+```
+
+```bash
+npm run twe-check
+```
+
+`--verbose` prints every compared line; `--scenario 17` limits the run (scenario numbers repeat across the sheet's sections, so one number can match several). The adapter (`src/answerkey/twe.ts`) turns each column into a household: jobs into W-2s (401(k) deferrals projected for the year and taken out of box 1; tips and overtime on the W-2, with the deductible overtime premium one third of overtime pay at time-and-a-half or one quarter at double time, as the estimator does), pension "jobs" into Forms 1099-R, Social Security as the monthly benefit for the months received, self-employment as a Schedule C, and children from their ages. Its "Net pre-tax income" is checked against ours, so a mapping gap shows up apart from an engine difference. Inputs the model doesn't take are reported as out of scope with the reason: no valid SSN, credits entered as dollar amounts (adoption, education, AMT, foreign tax), rents, royalties and S corporation income, mortgage insurance premiums, alimony, moving expenses, HSA contributions, and EITC child counts that don't match the children's ages.
+
+At the pinned commit: 86 scenarios, 45 match within $2, 2 differ, 39 out of scope. The two differences are on the estimator's side:
+
+- *EITC $6 (Head of Household, wages only).* The estimator phases the credit out from actual earned income; the EIC Table (and this engine) uses the middle of the $50 row.
+- *NIIT $456 (MFJ, salary, pension).* The estimator counts pension income as net investment income; a qualified-plan pension is excluded (§ 1411(c)(5)).
+
+The first run found a real error: the Social Security Benefits Worksheet's line 10 was $6,000 / $9,000 joint instead of $9,000 / $12,000 (§ 86(c)), which taxed too much of the benefits in the band between the two base amounts. It applied to every year; none of the TaxCalcBench cases or review-set households fall in that band.
 
 ## External answer key (TaxCalcBench)
 
