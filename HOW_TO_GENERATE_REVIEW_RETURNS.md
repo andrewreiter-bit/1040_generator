@@ -107,6 +107,44 @@ The manifest lists every packet in a folder, one row each, so a set can be filte
 - **Blank profile.** The profile column is filled when the packet comes from `generate_returns.sh`, and blank when `fill` is run directly.
 - **Skipping it.** Add `--no-manifest` to a `fill` command.
 
+## Packets by page count
+
+The page tiers build one large packet for one taxpayer, sized by page count, for volume and layout testing. They fill many copies of the same forms with made-up payers, so the amounts don't flow through to the 1040: use them to test how a system handles long packets, not to check tax math (their answer keys say `taxConsistent: false`).
+
+| Command | Packet | What's in it |
+|---|---|---|
+| `npm run fill:10pg` | `return_10pg_child.pdf` | 1040, Schedules 1, 3 and 8812, a W-2, a 1099-INT |
+| `npm run fill:10pg:hsa` | `return_10pg_hsa.pdf` | 1040, Schedules 1 and 3, Form 8889, two W-2s, a 1099-INT |
+| `npm run fill:50pg` | `return_50pg.pdf` | the main schedules (A–E, SE), Forms 4562, 8582, 8949, 8959, 8960, 8995, 6251, W-2s, 1098, 1099s |
+| `npm run fill:100pg` | `return_100pg.pdf` | adds Forms 1116, 4797, 4952, 8283, 8938, five K-1s, ten Forms 8949 |
+| `npm run fill:500pg` | `return_500pg.pdf` | 80 Forms 8949, 30 K-1s, 65 1099s |
+| `npm run fill:1000pg` | `return_1000pg.pdf` | 150 Forms 8949, Forms 5471, 8621, 8865, 50 K-1s |
+| `npm run fill:2000pg` | `return_2000pg.pdf` | 350 Forms 8949, Form 3520, 100 K-1s, 250 1099s |
+
+**Page counts.** The name is the size with Copy B only. By default every information return (W-2, 1099, 1098) keeps all its copies, so a packet runs about two and a half times its name (`fill:10pg` is 25 pages, `fill:50pg` 101). Add `--copies B` to get close to the name (9 and 41 pages).
+
+**All tiers for one taxpayer.** `fill:all-tiers` runs every tier in turn, passing along whatever you add after `--`. Give it a profile and seed so every tier is the same household:
+
+```bash
+npm run fill:all-tiers -- --profile rivera_mfj --seed 100 --copies B
+```
+
+This writes the seven packets (with their answer keys) to `output/`. The 1000- and 2000-page tiers take several minutes each.
+
+**All tiers for each taxpayer.** The tiers use the same file names every run, so move each taxpayer's packets into a folder of their own before the next one:
+
+```bash
+rm -rf output && mkdir -p output/tiers
+```
+
+```bash
+for p in original_random jordan_single rivera_mfj retired_single; do npm run -s fill:all-tiers -- --profile $p --seed 100 --copies B && mkdir -p output/tiers/$p && mv output/return_*pg*.{pdf,json} output/tiers/$p/ && npm run -s manifest -- output/tiers/$p; done
+```
+
+Each taxpayer's folder, such as `output/tiers/rivera_mfj/`, ends up with the seven packets, their answer keys and a manifest.
+
+Leave out `--copies B` for the full-copy packets. A single tier works the same way, for example `npm run fill:500pg -- --profile jordan_single --seed 100`. Without `--profile` the tiers use a random household; without `--seed` a different one each run. The tiers don't take `--errors` or `--worksheets`; they do take `--scan`.
+
 ## Returns with Schedule A (itemized)
 
 Only about 1 in 7 households itemizes, so most returns have no Schedule A. To get a set where **every** return itemizes and includes Schedule A, put `FORCE_ITEMIZE=1` in front of the same commands. The files are named `…_itemized_return.pdf`, so they don't overwrite the standard set.
