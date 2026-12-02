@@ -11,7 +11,7 @@ It asks a few questions, writes the spec and previews it (see [The wizard](#the-
 ```bash
 npm run profile:preview -- young_family                 # see what it produces
 npm run fill:common -- --profile young_family -y 2025 --seed 101 --merge
-./generate_returns.sh young_family 100                  # 2023–2025 returns
+./generate_returns.sh young_family 100                  # the 2025 return
 npm run validate -- --profiles young_family --base-seed 100
 ```
 

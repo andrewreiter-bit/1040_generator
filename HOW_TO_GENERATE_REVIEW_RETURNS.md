@@ -1,6 +1,6 @@
 # How to generate returns for review
 
-This produces complete, merged sample returns (Form 1040 with every schedule, form and source document the household needs) for tax years 2023, 2024 and 2025. Each one is checked for internal consistency before you hand it off. A full run takes about a minute.
+This produces complete, merged sample returns (Form 1040 with every schedule, form and source document the household needs) for tax year 2025. Each one is checked for internal consistency before you hand it off. A full run takes about a minute.
 
 All data is synthetic: names, SSNs, EINs, employers and addresses are generated. None of it belongs to a real person.
 
@@ -15,7 +15,7 @@ All data is synthetic: names, SSNs, EINs, employers and addresses are generated.
 
 | `k1_investor` | The random household plus, for 2025, a large investor's paperwork. Earlier years are the plain random household. It includes:<br>• 10–25 Schedules K-1 (partnerships, S corporations and trusts), each with its statement page, plus a W-2 from each S corporation the household works in<br>• 20–60 stock trades on 1–3 brokers' consolidated statements, which also carry each account's dividends (1099-DIV) and interest (1099-INT), instead of separate 1099s<br>• depreciation on any Schedule C<br>• four quarterly estimated tax payments covering roughly what would otherwise be due (Form 1040 line 26), so the return ends with a small refund or balance due<br>Returns run about 150–250 pages, with worksheets. | Same seed, same household |
 
-The first three are the main review set; `retired_single` is optional. `young_family` is an example JSON profile spec. To describe your own kind of household without writing code, run `npm run profile:new` (a short wizard), or see [Profiles: describing a household in JSON](docs/profiles.md). For a K-1-heavy set, use `k1_investor`, and only its 2025 return: the generator also makes 2023 and 2024 returns, but they have no K-1s. Or fill one directly with `npm run fill:k1 -- --seed 101`, which also puts the entity's cover letter in front of each K-1.
+The first three are the main review set; `retired_single` is optional. `young_family` is an example JSON profile spec. To describe your own kind of household without writing code, run `npm run profile:new` (a short wizard), or see [Profiles: describing a household in JSON](docs/profiles.md). For a K-1-heavy set, use `k1_investor`. Or fill one directly with `npm run fill:k1 -- --seed 101`, which also puts the entity's cover letter in front of each K-1.
 
 ## Steps
 
@@ -62,7 +62,7 @@ This copies the set to `output/<date>_review/` (for example `output/2026-12-02_r
 - **What's in each PDF.** Each file is one complete return: Form 1040, then every attached schedule and form, then the source documents (W-2s, 1099s, 1098s, 1095-A, W-2G and so on).
 - **Page counts.** The PDFs run 20–80 pages because each W-2 and 1099 includes all of its copies (A, B, C, 1, 2, D), as the IRS form prints them. Reviewers can skip the duplicate copies; Copy B is the one the taxpayer files with.
 - **Schedules K-1.** Some 2025 `original_random` households (about 1 in 10 with wages over $150,000) have partnership, S corporation or trust K-1s. Their packets add the K-1s, Schedule E page 2 (with continuation copies when there are more than four) and Form 7203 for S corporations. Each K-1 is followed by its supplemental statement page: § 199A information (the K-1 box reads "STMT"), box detail, the capital account and a few footnotes.
-- **Years.** 2023, 2024 and 2025 only. 2026 returns can't be produced until the IRS publishes the final 2026 forms (expected December–January).
+- **Years.** 2025. 2023 and 2024 are kept as regression checks, not for review; `YEARS="2023 2024 2025" ./generate_returns.sh <profile> 100` still makes them. 2026 returns can't be produced until the IRS publishes the final 2026 forms (expected December–January).
 - **Blank fields.** Fields the household has no data for are left blank on purpose, rather than filled with placeholder numbers.
 - **Known limitations.** [Tax model and field maps](docs/tax-model.md) lists what isn't modelled; look for the "Not modelled" notes in each section. For a review, the main ones are:
   - Schedule 1-A tips use W-2 box 7. The five tipped-occupation names are illustrative, not from Treasury's official list.
@@ -272,11 +272,11 @@ The page-tier presets (`fill:Npg`) never get worksheets, because their forms are
 ## Options
 
 - **Different households:** change the seed, for example `./generate_returns.sh original_random 250`, and use the same number in the `validate` command.
-- **One year, or without the generator:** `fill` takes the profile directly, for example `npm run fill:common -- --profile rivera_mfj -y 2024 --seed 102 --merge --clean --merge-name rivera_2024.pdf`. It reads that year's forms from `forms_2024/` and `templates_2024/` in place. The generator uses seeds base+1, +2 and +3 for 2023, 2024 and 2025, so seed 102 is the 2024 return of the seed-100 set.
+- **One year, or without the generator:** `fill` takes the profile directly, for example `npm run fill:common -- --profile rivera_mfj -y 2024 --seed 102 --merge --clean --merge-name rivera_2024.pdf`. It reads that year's forms from `forms_2024/` and `templates_2024/` in place. The generator gives each year a fixed seed, base + (year − 2022): +1 for 2023, +2 for 2024, +3 for 2025. So seed 102 is the 2024 return of the seed-100 set, and the 2025 return is always seed 103.
 - **More than one set:** run step 3 with several seeds, such as 100, 200 and 300. Copy each set into its own folder before the next run, since each run overwrites the files of the same name.
 
 ## If something fails
 
-- **`Error: Missing year folder 'forms_2023'`** (or 2024/2025): the installed IRS forms are missing from the project folder. Ask whoever set up the project.
+- **`Error: Missing year folder 'forms_2025'`**: the installed IRS forms are missing from the project folder. Ask whoever set up the project.
 - **A `✗` from the validator:** the output names the failing check. Don't send those returns. Either try another seed, or save the output and pass it to the project's maintainer.
 - **`git status` shows `src/faker/factory.ts` as changed:** that was left by the generator before it took `--profile` (it used to copy the profile over that file). Run `git checkout -- src/faker/factory.ts` once.

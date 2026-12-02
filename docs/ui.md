@@ -21,7 +21,7 @@ Developers can start it with `npm run ui` instead.
 1. **What to make.**
    - **Returns**: one complete, tax-consistent packet per tax year, with its answer key. The same as `./generate_returns.sh`.
    - **Page tiers**: long packets sized by page count (10 to 2,000 pages) for volume and layout testing. They aren't tax-consistent. The same as `npm run fill:<tier>`.
-2. **Profile** and **seed.** The profile is the kind of household; the seed picks the household. The same profile and seed always give the same household, so you can make it again later. Returns use the seed plus 1 for the first year, plus 2 for the next, as `generate_returns.sh` does.
+2. **Profile** and **seed.** The profile is the kind of household; the seed picks the household. The same profile and seed always give the same household, so you can make it again later. Each year uses its own seed, the one you pick plus (year − 2022): 2025 is seed + 3, as `generate_returns.sh` does, so the app and the script make the same household.
 3. **Tax years** (returns) or **tiers**. Only years whose forms are in the project folder are listed. 2026 appears once its forms are downloaded.
 4. **Options.**
    - *Worksheets and return summary*: the computation worksheets and a one-page summary in front of Form 1040.
