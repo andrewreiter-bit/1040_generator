@@ -232,12 +232,13 @@ export function saltCap(taxYear: number, status: FilingStatus, modifiedAgi: numb
 
 /**
  * Social Security Benefits Worksheet (Form 1040 instructions, lines 6a/6b; § 86):
- * base amounts and the second-tier amounts (not indexed). MFS who lived with the
- * spouse at any time during the year use $0 for both.
+ * base amounts (line 8) and the second-tier amounts (line 10: the adjusted base amount
+ * of § 86(c)(2), $44,000 / $34,000, less the base amount), not indexed. MFS who lived
+ * with the spouse at any time during the year use $0 for both.
  */
 export const SOCIAL_SECURITY_TAXABILITY = {
   base: { joint: 32000, other: 25000 },
-  secondTier: { joint: 9000, other: 6000 },
+  secondTier: { joint: 12000, other: 9000 },
   firstTierRate: 0.5,
   secondTierRate: 0.85,
 };

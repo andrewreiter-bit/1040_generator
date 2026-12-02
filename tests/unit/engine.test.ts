@@ -76,3 +76,17 @@ test("key 1040 lines match the stored snapshot", () => {
     assert.deepEqual(current[k], golden[k], `${k} changed (run UPDATE_GOLDEN=1 npm test if intended)`);
   }
 });
+
+test("Social Security worksheet: line 10 is $9,000 ($12,000 joint), the § 86(c) adjusted base less the base", () => {
+  const { socialSecurityWorksheet } = require("../../src/tax/social-security");
+  const R = (n: number) => Math.round(n * 100) / 100;
+  const base = loadProfile("retired_single")(1, 2026);
+  const single = { ...base, filingStatus: "Single", ssa1099s: [{ recipient: "primary", benefitsPaid: 21600, benefitsRepaid: 0, netBenefits: 21600, federalWithheld: 0 }] };
+  // $26,000 wages + half of $21,600: provisional income $36,800; 85% × $2,800 over $34,000 + $4,500 = $6,880.
+  const w = socialSecurityWorksheet(single, 26000, 0, R);
+  assert.equal(w.line10, 9000);
+  assert.equal(w.taxable, 6880);
+  const joint = { ...single, filingStatus: "MFJ" };
+  // Joint: $36,800 − $32,000 = $4,800, all under the $12,000 second tier: half of it, $2,400.
+  assert.equal(socialSecurityWorksheet(joint, 26000, 0, R).taxable, 2400);
+});
