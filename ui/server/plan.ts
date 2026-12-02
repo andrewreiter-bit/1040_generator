@@ -155,3 +155,24 @@ export function listRuns(root: string, outputDir = path.join(root, "output")): R
   walk(outputDir, 0);
   return runs.sort((a, b) => b.modified.localeCompare(a.modified));
 }
+
+/** The profiles with their kind: built-in TypeScript profiles can't be edited from the app; JSON specs can. */
+export function profileKinds(root: string): { name: string; kind: "builtin" | "spec" }[] {
+  return listProfiles(root).map((name) => ({
+    name, kind: fs.existsSync(path.join(root, "profiles", `factory_${name}.ts`)) ? "builtin" : "spec",
+  }));
+}
+
+/**
+ * Write profiles/<name>.json from the Profiles screen. Returns an error message, or null when saved.
+ * `problems` is what validateSpec found (the server passes it in, so this stays free of the faker code).
+ */
+export function saveSpec(root: string, spec: any, problems: string[], overwrite: boolean): { status: number; error?: string } {
+  if (problems.length) return { status: 400, error: problems.join("\n") };
+  const name = String(spec?.name ?? "");
+  if (fs.existsSync(path.join(root, "profiles", `factory_${name}.ts`))) return { status: 409, error: `"${name}" is a built-in profile; pick another name.` };
+  const file = path.join(root, "profiles", `${name}.json`);
+  if (fs.existsSync(file) && !overwrite) return { status: 409, error: `profiles/${name}.json already exists.` };
+  fs.writeFileSync(file, JSON.stringify(spec, null, 2) + "\n");
+  return { status: 200 };
+}

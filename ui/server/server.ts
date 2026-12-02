@@ -12,14 +12,18 @@
  *   POST /api/jobs              queue a job (GenerateSettings)
  *   POST /api/jobs/:id/cancel   stop a queued or running job
  *   GET  /api/runs              folders under output/ with packets (for Review)
+ *   GET  /api/profiles/:name    a JSON spec, to edit it
+ *   POST /api/profiles/check    {spec} → is it valid, how often it matches, sample households (not saved)
+ *   POST /api/profiles/save     {spec, overwrite} → profiles/<name>.json
  *   GET  /api/file?path=…       a file under output/ (PDF or answer key)
  *   POST /api/open {path}       show a folder under output/ in Finder
  */
 import { spawn, ChildProcess } from "child_process";
+import { validateSpec } from "../../src/faker/profile-spec";
 import fs from "fs";
 import http from "http";
 import path from "path";
-import { checkPrereqs, availableYears, listProfiles, listRuns, planSteps, validate, GenerateSettings, TIERS, SCANS, Step } from "./plan";
+import { checkPrereqs, availableYears, listProfiles, listRuns, profileKinds, saveSpec, planSteps, validate, GenerateSettings, TIERS, SCANS, Step } from "./plan";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const OUTPUT = path.join(ROOT, "output");
@@ -94,6 +98,23 @@ function next() {
   if (job) void runJob(job, planSteps(job.settings));
 }
 
+/** Check and preview a draft spec in a child process (ui/server/profile-tool.ts); at most a minute. */
+function checkSpec(spec: unknown): Promise<unknown> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--require", "ts-node/register/transpile-only", path.join(__dirname, "profile-tool.ts")], { cwd: ROOT });
+    let out = "", err = "";
+    const timer = setTimeout(() => child.kill("SIGTERM"), 60_000);
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("close", () => {
+      clearTimeout(timer);
+      try { resolve(JSON.parse(out.trim().split("\n").pop() ?? "")); }
+      catch { resolve({ valid: false, errors: [err.trim().split("\n").pop() || "The check took too long or failed."] }); }
+    });
+    child.stdin.end(JSON.stringify(spec));
+  });
+}
+
 /** A path under output/, or null if it points anywhere else. */
 function insideOutput(p: string): string | null {
   const full = path.resolve(ROOT, p);
@@ -125,9 +146,24 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === "/api/status") {
       return send(res, 200, {
-        checks: checkPrereqs(ROOT), profiles: listProfiles(ROOT),
+        checks: checkPrereqs(ROOT), profiles: listProfiles(ROOT), profileKinds: profileKinds(ROOT),
         years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS,
       });
+    }
+    if (url.pathname === "/api/profiles/check" && req.method === "POST") {
+      const { spec } = await readBody(req);
+      return send(res, 200, await checkSpec(spec));
+    }
+    if (url.pathname === "/api/profiles/save" && req.method === "POST") {
+      const { spec, overwrite } = await readBody(req);
+      const r = saveSpec(ROOT, spec, validateSpec(spec, "profile"), !!overwrite);
+      return send(res, r.status, r.error ? { error: r.error } : { ok: true, file: `profiles/${spec.name}.json` });
+    }
+    const prof = url.pathname.match(/^\/api\/profiles\/([a-z0-9_]+)$/);
+    if (prof) {
+      const file = path.join(ROOT, "profiles", `${prof[1]}.json`);
+      if (!fs.existsSync(file)) return send(res, 404, { error: "No such spec." });
+      return send(res, 200, JSON.parse(fs.readFileSync(file, "utf8")));
     }
     if (url.pathname === "/api/runs") return send(res, 200, listRuns(ROOT, OUTPUT));
     if (url.pathname === "/api/jobs" && req.method === "GET") return send(res, 200, jobs.map(publicJob));

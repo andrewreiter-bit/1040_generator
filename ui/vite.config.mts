@@ -9,6 +9,6 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
   root: __dirname + "web",
   plugins: [react()],
-  build: { target: "es2022", outDir: __dirname + "dist", emptyOutDir: true },
+  build: { target: "es2022", chunkSizeWarningLimit: 1500, outDir: __dirname + "dist", emptyOutDir: true },
   server: { host: "127.0.0.1", port: 5173, proxy: { "/api": "http://127.0.0.1:5174" } },
 });

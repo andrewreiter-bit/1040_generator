@@ -70,3 +70,40 @@ test("listRuns finds folders of packets, skips work folders and non-keys", async
   assert.deepEqual(runs[0].packets.map((p) => [path.basename(p.pdf), p.errors, p.worksheets, p.pageCount]), [["a.pdf", 2, true, 9]]);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
+
+test("Profiles form ↔ spec: empty boxes are left out, one-ended ranges get the field's limit, round-trips", async () => {
+  const { emptyForm, toSpec, fromSpec } = await import("../../ui/web/src/spec-form");
+  const { validateSpec } = await import("../../src/faker/profile-spec");
+  assert.deepEqual(toSpec({ ...emptyForm(), name: "bare" }), { name: "bare" });
+  const f = { ...emptyForm(), name: "retired_fl", filingStatus: ["MFJ"], states: "fl, az", income: ["socialSecurity", "pension"],
+    ranges: { ...emptyForm().ranges, age: ["65", ""] as [string, string], wages: ["", "80k"] as [string, string], k1s: ["1", "2"] as [string, string] }, lastName: "Ortiz", itemize: true };
+  const spec = toSpec(f);
+  assert.deepEqual(spec, {
+    name: "retired_fl",
+    match: { filingStatus: "MFJ", age: [65, 110], wages: [0, 80000], state: ["FL", "AZ"], income: ["socialSecurity", "pension"] },
+    identity: { lastName: "Ortiz" }, add: { itemize: true, k1s: [1, 2] },
+  });
+  assert.deepEqual(validateSpec(spec), []);
+  assert.deepEqual(toSpec(fromSpec(spec)), spec);
+  const fs = await import("fs");
+  for (const file of fs.readdirSync(path.join(ROOT, "profiles")).filter((x) => x.endsWith(".json"))) {   // local specs, if any
+    const own = JSON.parse(fs.readFileSync(path.join(ROOT, "profiles", file), "utf8"));
+    assert.deepEqual(toSpec(fromSpec(own)), own, file);
+  }
+});
+
+test("saveSpec refuses built-ins, existing files without overwrite, and invalid specs", async () => {
+  const os = await import("os");
+  const fs = await import("fs");
+  const { saveSpec } = await import("../../ui/server/plan");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "specs-"));
+  fs.mkdirSync(path.join(tmp, "profiles"));
+  fs.writeFileSync(path.join(tmp, "profiles", "factory_builtin.ts"), "");
+  assert.equal(saveSpec(tmp, { name: "builtin" }, [], true).status, 409);
+  assert.equal(saveSpec(tmp, { name: "bad" }, ["problem"], false).status, 400);
+  assert.equal(saveSpec(tmp, { name: "mine" }, [], false).status, 200);
+  assert.equal(saveSpec(tmp, { name: "mine" }, [], false).status, 409);
+  assert.equal(saveSpec(tmp, { name: "mine", description: "v2" }, [], true).status, 200);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, "profiles", "mine.json"), "utf8")).description, "v2");
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
