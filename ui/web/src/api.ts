@@ -10,6 +10,12 @@ export interface Job {
   steps: { label: string; state: State }[]; log: string[]; folder?: string; files: string[]; error?: string;
 }
 
+export interface PacketInfo {
+  pdf: string; key: string; profile?: string; taxYear?: number; pageCount?: number;
+  errors: number; worksheets: boolean; scan?: string | null; taxConsistent?: boolean;
+}
+export interface RunInfo { folder: string; modified: string; packets: PacketInfo[] }
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const body = await res.json();
@@ -20,6 +26,8 @@ const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "Cont
 
 export const api = {
   status: () => call<Status>("/api/status"),
+  runs: () => call<RunInfo[]>("/api/runs"),
+  key: (path: string) => call<any>(`/api/file?path=${encodeURIComponent(path)}`),
   jobs: () => call<Job[]>("/api/jobs"),
   start: (s: Settings) => call<Job>("/api/jobs", post(s)),
   cancel: (id: string) => call<Job>(`/api/jobs/${id}/cancel`, post({})),

@@ -11,6 +11,7 @@
  *   GET  /api/jobs              all jobs this session (newest first)
  *   POST /api/jobs              queue a job (GenerateSettings)
  *   POST /api/jobs/:id/cancel   stop a queued or running job
+ *   GET  /api/runs              folders under output/ with packets (for Review)
  *   GET  /api/file?path=…       a file under output/ (PDF or answer key)
  *   POST /api/open {path}       show a folder under output/ in Finder
  */
@@ -18,7 +19,7 @@ import { spawn, ChildProcess } from "child_process";
 import fs from "fs";
 import http from "http";
 import path from "path";
-import { checkPrereqs, availableYears, listProfiles, planSteps, validate, GenerateSettings, TIERS, SCANS, Step } from "./plan";
+import { checkPrereqs, availableYears, listProfiles, listRuns, planSteps, validate, GenerateSettings, TIERS, SCANS, Step } from "./plan";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const OUTPUT = path.join(ROOT, "output");
@@ -100,7 +101,7 @@ function insideOutput(p: string): string | null {
 }
 
 const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".json": "application/json", ".pdf": "application/pdf", ".csv": "text/csv",
 };
 
@@ -128,6 +129,7 @@ const server = http.createServer(async (req, res) => {
         years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS,
       });
     }
+    if (url.pathname === "/api/runs") return send(res, 200, listRuns(ROOT, OUTPUT));
     if (url.pathname === "/api/jobs" && req.method === "GET") return send(res, 200, jobs.map(publicJob));
     if (url.pathname === "/api/jobs" && req.method === "POST") {
       const settings = (await readBody(req)) as GenerateSettings;

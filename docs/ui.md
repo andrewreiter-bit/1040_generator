@@ -2,7 +2,7 @@
 
 The 1040 Generator has a small app that runs in your web browser. It does the same work as the `npm run` commands, so you don't need a terminal once it's set up. It runs only on your own computer: nothing is sent anywhere.
 
-Today it has the **Generate** screen. **Review** (read a packet beside its answer key) and **Profiles** (build a household with checkboxes) come next.
+It has two screens: **Generate** makes packets and **Review** shows a packet beside its answer key. **Profiles** (build a household with checkboxes) comes next.
 
 ## One-time setup (Mac)
 
@@ -33,6 +33,20 @@ Developers can start it with `npm run ui` instead.
 
 When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show in Finder** opens its folder.
 
+## Review
+
+Review lists every packet under `output/`, grouped by folder, newest first, including ones made with the `npm run` commands. Each shows its page count and badges for labelled errors, worksheets and the scan look. Tick **With errors** or **With worksheets** to list only those. **Refresh** picks up new packets.
+
+Pick a packet and it opens in the middle; the answer key is on the right:
+
+- **Errors**: each labelled error, with what the return should show and what it shows. Click one to go to its page; the wrong amount is outlined in orange. A missing document lists the amounts it would have had.
+- **Worksheets**: the filing instructions, income documents list, return summary and computation worksheets, line by line. Click a title to go to its page.
+- **Documents**: every document in the packet and its pages; the one you're on is shaded. Click to go to it.
+- **This page**: every filled field on the current page and its value. Point at a row to outline that field.
+- **Summary**: the household and the return's main totals (income, AGI, tax, refund or amount owed).
+
+Turn pages with the arrows, the page box or the ← → keys; − and + zoom. **Open PDF** opens the file in a new tab.
+
 ## Where the files go
 
 Each run gets its own folder under `output/ui/`, named with the date and profile, and every file name starts with the date, so runs can sit side by side (for example in Google Drive):
@@ -54,4 +68,5 @@ A second run of the same profile on the same day goes to `2026-12-02_rivera_mfj_
 - `npm run ui:typecheck` checks the screens; `npm run typecheck` covers the server.
 - The server runs the existing npm scripts one job at a time, each into a work folder (`OUTPUT_DIR`), then `npm run stamp` makes the dated copy. `ui/server/plan.ts` turns a request into the commands and holds the prerequisite checks; `tests/unit/ui-plan.test.ts` tests it.
 - File requests are limited to `output/`. Jobs live in memory, so the list clears when the server stops; the folders stay.
-- The screens are React + TypeScript (`ui/web/`), built with Vite.
+- `GET /api/runs` (`listRuns` in `plan.ts`) finds the packets for Review: any folder up to three levels under `output/` with answer keys whose PDF exists.
+- The screens are React + TypeScript (`ui/web/`), built with Vite; Review draws pages with pdf.js (`pdfjs-dist`). Highlights use each field's `rect` from the answer key.
