@@ -1,0 +1,186 @@
+#!/usr/bin/env ts-node
+/**
+ * ui/server/server.ts — the local web app behind `npm run ui`.
+ *
+ * Serves the built screens (ui/dist/) and a small JSON API on 127.0.0.1 only. Generating runs the
+ * existing npm scripts one job at a time; each job writes into its own work folder, then
+ * `npm run stamp` copies it to output/ui/<date>_<profile>[_vN]/ with the date in every file name,
+ * and the job's settings are saved beside the packets (settings.json).
+ *
+ *   GET  /api/status            prerequisite checks, profiles, years, tiers
+ *   GET  /api/jobs              all jobs this session (newest first)
+ *   POST /api/jobs              queue a job (GenerateSettings)
+ *   POST /api/jobs/:id/cancel   stop a queued or running job
+ *   GET  /api/file?path=…       a file under output/ (PDF or answer key)
+ *   POST /api/open {path}       show a folder under output/ in Finder
+ */
+import { spawn, ChildProcess } from "child_process";
+import fs from "fs";
+import http from "http";
+import path from "path";
+import { checkPrereqs, availableYears, listProfiles, planSteps, validate, GenerateSettings, TIERS, SCANS, Step } from "./plan";
+
+const ROOT = path.resolve(__dirname, "..", "..");
+const OUTPUT = path.join(ROOT, "output");
+const UI_OUT = path.join(OUTPUT, "ui");
+const DIST = path.join(ROOT, "ui", "dist");
+const PORT = Number(process.env.PORT ?? 5174);
+
+type State = "queued" | "running" | "done" | "failed" | "cancelled";
+interface Job {
+  id: string; settings: GenerateSettings; state: State; created: string;
+  steps: { label: string; state: State }[];
+  log: string[]; folder?: string; files: string[]; error?: string;
+}
+const jobs: Job[] = [];
+let running: { job: Job; child?: ChildProcess } | null = null;
+
+const MAX_LOG = 400;
+const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+function log(job: Job, text: string) {
+  for (const line of strip(text).split(/\r?\n/)) if (line.trim()) job.log.push(line);
+  if (job.log.length > MAX_LOG) job.log.splice(0, job.log.length - MAX_LOG);
+}
+
+function run(job: Job, args: string[], env: Record<string, string>): Promise<number> {
+  return new Promise((resolve) => {
+    const child = spawn("npm", ["run", "-s", ...args], { cwd: ROOT, detached: true, env: { ...process.env, FORCE_COLOR: "0", ...env } });
+    running = { job, child };
+    child.stdout.on("data", (d) => log(job, String(d)));
+    child.stderr.on("data", (d) => log(job, String(d)));
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+}
+
+async function runJob(job: Job, steps: Step[]) {
+  job.state = "running";
+  const work = path.join(UI_OUT, `.work_${job.id}`);
+  fs.mkdirSync(work, { recursive: true });
+  try {
+    for (const [i, step] of steps.entries()) {
+      if ((job.state as State) === "cancelled") return;
+      job.steps[i].state = "running";
+      log(job, `▶ ${step.label}`);
+      const code = await run(job, step.args, { ...step.env, OUTPUT_DIR: work });
+      if ((job.state as State) === "cancelled") { job.steps[i].state = "cancelled"; return; }
+      if (code !== 0) { job.steps[i].state = "failed"; throw new Error(`${step.label} failed (exit ${code}); see the log.`); }
+      job.steps[i].state = "done";
+    }
+    // Dated copy with the date in every file name, then the settings beside it.
+    const before = new Set(fs.readdirSync(UI_OUT));
+    const code = await run(job, ["stamp", "--", work, "--name", job.settings.profile + (job.settings.kind === "tiers" ? "_tiers" : "")], {});
+    if (code !== 0) throw new Error("Making the dated copy failed; see the log.");
+    const made = fs.readdirSync(UI_OUT).find((f) => !before.has(f) && !f.startsWith("."));
+    if (!made) throw new Error("The dated copy wasn't found.");
+    job.folder = path.join(UI_OUT, made);
+    const { kind, profile, seed, years, tiers, worksheets, itemize, errors, scan, copyBOnly } = job.settings;
+    const saved = kind === "returns" ? { kind, profile, seed, years, worksheets, itemize, errors, scan, copyBOnly } : { kind, profile, seed, tiers, scan, copyBOnly };
+    fs.writeFileSync(path.join(job.folder, "settings.json"), JSON.stringify({ ...saved, created: job.created }, null, 2));
+    job.files = fs.readdirSync(job.folder).filter((f) => f.endsWith(".pdf")).sort();
+    job.state = "done";
+  } catch (e) {
+    if ((job.state as State) !== "cancelled") { job.state = "failed"; job.error = (e as Error).message; log(job, `✗ ${job.error}`); }
+  } finally {
+    running = null;
+    fs.rmSync(work, { recursive: true, force: true });
+    next();
+  }
+}
+
+function next() {
+  if (running) return;
+  const job = [...jobs].reverse().find((j) => j.state === "queued");
+  if (job) void runJob(job, planSteps(job.settings));
+}
+
+/** A path under output/, or null if it points anywhere else. */
+function insideOutput(p: string): string | null {
+  const full = path.resolve(ROOT, p);
+  return full === OUTPUT || full.startsWith(OUTPUT + path.sep) ? full : null;
+}
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+  ".json": "application/json", ".pdf": "application/pdf", ".csv": "text/csv",
+};
+
+function send(res: http.ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req: http.IncomingMessage): Promise<any> {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (c) => { data += c; if (data.length > 1e6) req.destroy(); });
+    req.on("end", () => { try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); } });
+  });
+}
+
+const publicJob = (j: Job) => ({ ...j, folder: j.folder && path.relative(ROOT, j.folder) });
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  try {
+    if (url.pathname === "/api/status") {
+      return send(res, 200, {
+        checks: checkPrereqs(ROOT), profiles: listProfiles(ROOT),
+        years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS,
+      });
+    }
+    if (url.pathname === "/api/jobs" && req.method === "GET") return send(res, 200, jobs.map(publicJob));
+    if (url.pathname === "/api/jobs" && req.method === "POST") {
+      const settings = (await readBody(req)) as GenerateSettings;
+      const problem = validate(settings, ROOT);
+      if (problem) return send(res, 400, { error: problem });
+      const steps = planSteps(settings);
+      const job: Job = {
+        id: Date.now().toString(36), settings, state: "queued", created: new Date().toISOString(),
+        steps: steps.map((s) => ({ label: s.label, state: "queued" as State })), log: [], files: [],
+      };
+      jobs.unshift(job);
+      next();
+      return send(res, 201, publicJob(job));
+    }
+    const cancel = url.pathname.match(/^\/api\/jobs\/([\w]+)\/cancel$/);
+    if (cancel && req.method === "POST") {
+      const job = jobs.find((j) => j.id === cancel[1]);
+      if (!job) return send(res, 404, { error: "No such job." });
+      if (job.state === "queued" || job.state === "running") {
+        job.state = "cancelled";
+        if (running?.job === job && running.child?.pid) try { process.kill(-running.child.pid, "SIGTERM"); } catch { /* already gone */ }
+      }
+      return send(res, 200, publicJob(job));
+    }
+    if (url.pathname === "/api/file") {
+      const file = insideOutput(url.searchParams.get("path") ?? "");
+      if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, { error: "Not found." });
+      res.writeHead(200, {
+        "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream",
+        ...(url.searchParams.has("download") ? { "Content-Disposition": `attachment; filename="${path.basename(file)}"` } : {}),
+      });
+      return fs.createReadStream(file).pipe(res);
+    }
+    if (url.pathname === "/api/open" && req.method === "POST") {
+      const dir = insideOutput((await readBody(req)).path ?? "");
+      if (!dir || !fs.existsSync(dir)) return send(res, 404, { error: "Not found." });
+      spawn(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [dir], { detached: true });
+      return send(res, 200, { ok: true });
+    }
+    // The built screens; any other path gets index.html.
+    let file = path.join(DIST, path.normalize(url.pathname).replace(/^([/\\])+/, ""));
+    if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
+    if (!fs.existsSync(file)) { res.writeHead(500); return res.end("The screens aren't built yet: run npm run ui:build."); }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  } catch (e) {
+    send(res, 500, { error: (e as Error).message });
+  }
+});
+
+fs.mkdirSync(UI_OUT, { recursive: true });
+server.listen(PORT, "127.0.0.1", () => {
+  const url = `http://localhost:${PORT}`;
+  console.log(`1040 Generator is running at ${url}  (Ctrl+C to stop)`);
+  if (!process.env.NO_OPEN) spawn(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [url], { detached: true });
+});

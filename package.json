@@ -9,12 +9,9 @@
     "test": "node --require ts-node/register/transpile-only --test \"tests/**/*.test.ts\"",
     "test:unit": "node --require ts-node/register/transpile-only --test \"tests/unit/*.test.ts\"",
     "start": "node dist/main.js",
-
     "dev": "ts-node src/main.ts",
-
     "download": "ts-node scripts/download.ts",
     "analyze": "ts-node scripts/analyze.ts",
-
     "fill": "ts-node scripts/fill.ts",
     "fill:batch": "ts-node scripts/fill.ts --count 5",
     "fill:merge": "ts-node scripts/fill.ts --merge",
@@ -28,10 +25,7 @@
     "fill:500pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f6251:1,f8959:1,f8960:1,f1116:1,f8938:1,f8995a:1,f8949:80,f1065sk1:25,f1041sk1:5,f4562:10,f1099b:25,f1099div:20,f1099int:20 --same-taxpayer --merge --clean --merge-name return_500pg.pdf",
     "fill:1000pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f8949:150,f5471:15,f8621:30,f8865:10,f1065sk1:50,f1116:10,f1099b:50,f1099div:40,f1099int:40 --same-taxpayer --merge --clean --merge-name return_1000pg.pdf",
     "fill:2000pg": "ts-node scripts/fill.ts --forms f1040:1,f1040s1:1,f1040s2:1,f1040s3:1,f1040sa:1,f1040sb:1,f1040sc:1,f1040sd:1,f1040se:1,f8949:350,f5471:30,f8621:60,f8865:20,f3520:5,f1065sk1:100,f4562:25,f1099b:100,f1099div:75,f1099int:75 --same-taxpayer --merge --clean --merge-name return_2000pg.pdf",
-	"fill:all-tiers": "sh -c 'for t in 10pg 10pg:hsa 50pg 100pg 500pg 1000pg 2000pg; do npm run fill:$t -- \"$@\" || exit 1; done' --",
-
-
-
+    "fill:all-tiers": "sh -c 'for t in 10pg 10pg:hsa 50pg 100pg 500pg 1000pg 2000pg; do npm run fill:$t -- \"$@\" || exit 1; done' --",
     "validate": "ts-node scripts/validate.ts",
     "answer-key": "ts-node scripts/answer-key.ts",
     "profile:preview": "ts-node scripts/profile-preview.ts",
@@ -40,21 +34,30 @@
     "manifest": "ts-node scripts/manifest.ts",
     "stamp": "ts-node scripts/stamp.ts",
     "twe-check": "ts-node scripts/twe-check.ts",
-
-    "forms": "ts-node --transpile-only -e \"const {FORM_REGISTRY}=require('./src/registry/forms');FORM_REGISTRY.filter((f)=>f.pdfAvailable!==false).forEach((f)=>console.log(f.id.padEnd(16),f.displayName));\""
+    "forms": "ts-node --transpile-only -e \"const {FORM_REGISTRY}=require('./src/registry/forms');FORM_REGISTRY.filter((f)=>f.pdfAvailable!==false).forEach((f)=>console.log(f.id.padEnd(16),f.displayName));\"",
+    "ui": "npm run -s ui:build && ts-node --transpile-only ui/server/server.ts",
+    "ui:build": "vite build --config ui/vite.config.mts --logLevel warn",
+    "ui:dev": "sh -c 'NO_OPEN=1 ts-node --transpile-only ui/server/server.ts & vite --config ui/vite.config.mts --open; kill $!'",
+    "ui:typecheck": "tsc -p ui/web/tsconfig.json"
   },
   "dependencies": {
     "@faker-js/faker": "^8.4.1",
-    "pdf-lib": "^1.17.1",
-    "fs-extra": "^11.2.0",
     "chalk": "^4.1.2",
     "commander": "^12.0.0",
-    "p-limit": "^3.1.0"
+    "fs-extra": "^11.2.0",
+    "p-limit": "^3.1.0",
+    "pdf-lib": "^1.17.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
     "@types/fs-extra": "^11.0.4",
+    "@types/node": "^20.11.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "ts-node": "^10.9.2",
     "typescript": "^5.3.3",
-    "ts-node": "^10.9.2"
+    "vite": "^5.4.11"
   }
 }

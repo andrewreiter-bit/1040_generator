@@ -16,3 +16,6 @@ templates_[0-9][0-9][0-9][0-9]/
 # Local notes
 HANDOFF_TO_CLAUDE.md
 PR_DESCRIPTION.md
+
+# Built UI screens (npm run ui:build)
+ui/dist/
