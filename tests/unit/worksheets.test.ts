@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { computeReturn } from "../../src/tax/compute";
 import { loadProfile } from "../../src/faker/profiles";
 import { returnSummary, worksheetsFor } from "../../src/packet/worksheets";
+import { incomeDocuments } from "../../src/packet/front-matter";
 import { StatementLine } from "../../src/packet/statement-pages";
 
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 0.011, `${what}: ${a} vs ${b}`);
@@ -116,7 +117,7 @@ test("carryover worksheet: passive, QBI and adoption carryovers match the return
 });
 
 test("front matter: the income-document list covers every document, and Form 8879 ties to the return", async () => {
-  const { incomeDocuments, filingInstructions } = await import("../../src/packet/front-matter");
+  const { filingInstructions } = await import("../../src/packet/front-matter");
   const { getFieldMap } = await import("../../src/fieldmaps");
   const { includedW2s } = await import("../../src/tax/household");
   for (const p of ["original_random", "k1_investor", "retired_single"]) for (let seed = 1; seed <= 20; seed++) {
@@ -135,4 +136,23 @@ test("front matter: the income-document list covers every document, and Form 887
     assert.equal(val("line2"), String(Math.round(r.totalTax)), `${p} ${seed} 8879 line 2`);
     assert.equal(val("line3"), String(Math.round(r.w2Withholding + r.form1099Withholding)), `${p} ${seed} 8879 line 3`);
   }
+});
+
+test("student loan interest: drawn for some younger households, deducted with its worksheet, listed as a 1098-E", () => {
+  let drawn = 0, deducted = 0;
+  for (let seed = 1; seed <= 120; seed++) {
+    const t = loadProfile("rivera_mfj")(seed, 2025);
+    assert.equal(loadProfile("rivera_mfj")(seed, 2024).studentLoanInterestPaid, undefined, "not before 2025");
+    if (!t.studentLoanInterestPaid) continue;
+    drawn++;
+    assert.ok(t.studentLoanInterestPaid >= 200 && t.studentLoanInterestPaid <= 3200);
+    assert.ok(incomeDocuments(t)[0].table!.rows.some((x) => x.doc === "1098-E" && x.from === t.studentLoanLender!.name));
+    const r = computeReturn(t);
+    if (r.schedule1.studentLoanInterest <= 0) continue;
+    deducted++;
+    assert.ok(r.schedule1.studentLoanInterest <= 2500);
+    const ws = worksheetsFor("f1040s1", t).find((w) => w.id === "SLI")!;
+    assert.equal(ws.lines.find((l) => l.line === "9")!.amount, r.schedule1.studentLoanInterest);
+  }
+  assert.ok(drawn >= 10 && deducted >= 3, `drawn ${drawn}, deducted ${deducted}`);
 });

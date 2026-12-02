@@ -14,7 +14,7 @@
  *   The filer or spouse, 24–50: about 5% take part-time graduate courses (lifetime
  *   learning credit only), $2,000–$15,000 of tuition.
  */
-import { Faker } from "@faker-js/faker";
+import { Faker, en } from "@faker-js/faker";
 import { Education, EducationInstitution, EducationStudent, FakeTaxpayer } from "./taxpayer";
 import { cityStateZip } from "./zip";
 
@@ -71,4 +71,27 @@ export function buildEducation(faker: Faker, t: FakeTaxpayer): Education | undef
     });
   }
   return students.length && t.filingStatus !== "MFS" ? { students } : undefined;
+}
+
+const LOAN_SERVICERS = ["Nelnet", "MOHELA", "Aidvantage", "EdFinancial Services", "Navient Solutions", "Sallie Mae Bank", "SoFi Lending Corp"];
+
+/**
+ * Student loan interest (Schedule 1 line 21, Form 1098-E): about a quarter of households where someone
+ * on the return is under 45 paid interest on student loans, $200–$3,200 for the year (the deduction
+ * stops at $2,500 and phases out with income). Not on separate returns, where it isn't allowed.
+ * 2025 on (earlier years stay as they were). Own seeded stream, so the other draws don't change.
+ */
+export function addStudentLoanInterest(t: FakeTaxpayer): void {
+  if (t.taxYear < 2025 || t.filingStatus === "MFS" || t.studentLoanInterestPaid) return;
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 107);
+  const ageOf = (dob?: string | null) => (dob ? t.taxYear - Number(dob.split("/")[2]) : 99);
+  const young = ageOf(t.dateOfBirth) < 45 || (t.filingStatus === "MFJ" && ageOf(t.spouseDateOfBirth) < 45);
+  const go = f.datatype.boolean({ probability: 0.25 });
+  const paid = Math.round(f.number.float({ min: 200, max: 3200, fractionDigits: 2 }) * 100) / 100;
+  const servicer = f.helpers.arrayElement(LOAN_SERVICERS);
+  const tin = `${f.number.int({ min: 10, max: 99 })}-${f.string.numeric(7)}`;
+  if (!young || !go) return;
+  t.studentLoanInterestPaid = paid;
+  t.studentLoanLender = { name: servicer, tin };
 }

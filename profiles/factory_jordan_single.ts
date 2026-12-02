@@ -10,7 +10,7 @@ import { ALASKA_PFD, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, IRA_CONTRIBUTION_LIM
 import { addBusinessPayrollAndProperty, addVehicleCosts, buildScheduleC } from "./schedule-c";
 import { addRetirementSavings, addTraditionalIra, buildRetirement1099Rs } from "./retirement";
 import { buildDependentCare } from "./dependent-care";
-import { buildEducation } from "./education";
+import { buildEducation, addStudentLoanInterest } from "./education";
 import { buildMarketplace } from "./marketplace";
 import { buildIsoExercises } from "./iso";
 import { addHsa } from "./hsa";
@@ -209,6 +209,8 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   // Health savings account (Form 8889, W-2 code W, Form 1099-SA; last draws).
   addHsa(faker, taxpayer, HSA_LIMIT[taxYear], HSA_CATCH_UP);
   addExtras(faker, taxpayer);
+  // Student loan interest (Schedule 1 line 21, Form 1098-E). Own seeded stream.
+  addStudentLoanInterest(taxpayer);
   return taxpayer;
 }
 

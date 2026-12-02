@@ -752,6 +752,8 @@ export interface FakeTaxpayer {
   educatorExpenses?: { primary?: number; spouse?: number };
   /** Student loan interest paid (Schedule 1 line 21 worksheet input). */
   studentLoanInterestPaid?: number;
+  /** Who sent the Form 1098-E for that interest. */
+  studentLoanLender?: { name: string; tin: string };
 
   /** Prior-year qualified business loss carryforward, as a positive amount (Form 8995 line 3). */
   priorYearQbiLoss?: number;
