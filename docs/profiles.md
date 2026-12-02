@@ -64,7 +64,7 @@ The same seed always gives the same household. The answer key and manifest recor
 | `identity.lastName` | text | The family surname. A spouse or child who had the old surname gets the new one. |
 | **`add`** | | |
 | `add.itemize` | `true` / `false` | Every return itemizes, with Schedule A detail worth 1.15–1.8 times the standard deduction (as `FORCE_ITEMIZE=1`). |
-| `add.trades` | `[min, max]` | Replace the household's stock sales with this many trades on 1–3 brokers' consolidated statements (no Form 1099-B per sale). |
+| `add.trades` | `[min, max]` | Replace the household's stock sales with this many trades on 1–3 brokers' consolidated statements (no Form 1099-B per sale). Each statement also reports the account's dividends and interest, added to the household's Schedule B. |
 | `add.depreciation` | `true` / `false` | Give each Schedule C business a depreciation deduction (line 13), moved from its supplies, office expense or repairs, so its net profit doesn't change. |
 | `add.estimatedPayments` | `true` / `false` | Add four equal quarterly estimated tax payments (rounded up to $100) covering 85–115% of what the return would otherwise owe (Form 1040 line 26). Applied after everything else. |
 | `add.k1s` | `[min, max]` | This many Schedules K-1 (2025 and later), with statements, plus a W-2 from each S corporation the household works in. The draws mix entity types: about 60% partnerships, 30% S corporations and 10% trusts. |

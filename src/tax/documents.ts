@@ -293,14 +293,14 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
       });
     }
     case "f1099int":
-      return t.interest1099s.map((p, i, all) => ({
+      return t.interest1099s.filter((p) => !p.consolidated).map((p, i, all) => ({
         index: i + 1,
         count: all.length,
         label: `1099-INT #${i + 1} (${p.payerName})`,
         view: { ...t, interest1099s: [p], totalInterest: round2(p.interestIncome) },
       }));
     case "f1099div":
-      return t.dividend1099s.map((p, i, all) => ({
+      return t.dividend1099s.filter((p) => !p.consolidated).map((p, i, all) => ({
         index: i + 1,
         count: all.length,
         label: `1099-DIV #${i + 1} (${p.payerName})`,

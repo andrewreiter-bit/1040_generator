@@ -13,7 +13,7 @@ import { FakeTaxpayer } from "../faker/taxpayer";
 import { computeReturn } from "../tax/compute";
 import { Form8949Row } from "../tax/capital";
 import { namesOnReturn } from "../tax/household";
-import { PageHeader, Statement, TableColumn, addStatementPages } from "./statement-pages";
+import { PageHeader, Statement, StatementLine, TableColumn, addStatementPages } from "./statement-pages";
 
 const SCHED_D_LINE: Record<string, string> = { A: "Schedule D line 1b", B: "Schedule D line 2", C: "Schedule D line 3", D: "Schedule D line 8b", E: "Schedule D line 9", F: "Schedule D line 10" };
 const BOX_TEXT: Record<string, string> = {
@@ -64,7 +64,7 @@ export function consolidatedStatement(t: FakeTaxpayer, broker: string): { header
   const s0 = rows[0].sale;
   const header: PageHeader = {
     title: broker, titleRight: `Payer's TIN ${s0.brokerTin}`,
-    subtitle: `${t.taxYear} Consolidated Form 1099 — Form 1099-B Proceeds From Broker Transactions`,
+    subtitle: `${t.taxYear} Consolidated Form 1099 — Forms 1099-DIV, 1099-INT and 1099-B`,
     detail: `${namesOnReturn(t)}   Recipient's TIN XXX-XX-${t.ssn.replace(/\D/g, "").slice(-4)}   Account ${s0.account ?? ""}`,
   };
   const CATS: Array<[string, string, (r: Form8949Row) => boolean]> = [
@@ -73,8 +73,22 @@ export function consolidatedStatement(t: FakeTaxpayer, broker: string): { header
     ["Short-term transactions for which basis is not reported to the IRS", "Short-term, basis not reported", (r) => r.term === "short" && r.sale.reporting === "basisNotReported"],
     ["Long-term transactions for which basis is not reported to the IRS", "Long-term, basis not reported", (r) => r.term === "long" && r.sale.reporting === "basisNotReported"],
   ];
-  const sections: Statement[] = [{
-    id: "Summary", title: "Summary of Proceeds, Gains and Losses", lines: CATS.flatMap(([, short, pick]) => {
+  const div = t.dividend1099s.find((d) => d.consolidated && d.payerName === broker);
+  const int = t.interest1099s.find((d) => d.consolidated && d.payerName === broker);
+  const L = (line: string, label: string, amount: number, flowsTo?: string): StatementLine => ({ line, label, amount: round2(amount), flowsTo, informational: true });
+  const sections: Statement[] = [];
+  if (div) sections.push({ id: "1099DIV", title: "Form 1099-DIV — Dividends and Distributions", lines: [
+    L("1a", "Total ordinary dividends", div.ordinaryDividends, "Schedule B line 5"),
+    L("1b", "Qualified dividends", div.qualifiedDividends, "Form 1040 line 3a"),
+    L("2a", "Total capital gain distributions", div.totalCapitalGain, div.totalCapitalGain ? "Schedule D line 13" : undefined),
+    L("4", "Federal income tax withheld", div.federalWithheld ?? 0),
+  ] });
+  if (int) sections.push({ id: "1099INT", title: "Form 1099-INT — Interest Income", lines: [
+    L("1", "Interest income (money market and cash sweep)", int.interestIncome, "Schedule B line 1"),
+    L("4", "Federal income tax withheld", int.federalWithheld ?? 0),
+  ] });
+  sections.push({
+    id: "Summary", title: "Form 1099-B — Summary of Proceeds, Gains and Losses", lines: CATS.flatMap(([, short, pick]) => {
       const rs = rows.filter(pick);
       if (!rs.length) return [];
       const net = round2(rs.reduce((a, r) => a + r.proceeds - r.basis, 0));
@@ -85,7 +99,7 @@ export function consolidatedStatement(t: FakeTaxpayer, broker: string): { header
         { label: `${short} — net gain or (loss) before adjustments`, amount: net, informational: true },
       ];
     }).concat([{ label: "Federal income tax withheld (box 4)", amount: 0, informational: true }]),
-  }];
+  });
   CATS.forEach(([label, , pick], i) => {
     const rs = rows.filter(pick);
     if (!rs.length) return;

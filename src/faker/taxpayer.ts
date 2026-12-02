@@ -94,6 +94,8 @@ export interface Interest1099 {
   usSavingsBondInterest: number;
   /** Box 4. Omitted = none. */
   federalWithheld?: number;
+  /** Reported on the broker's consolidated statement instead of its own Form 1099-INT. */
+  consolidated?: boolean;
 }
 
 export interface Dividend1099 {
@@ -104,6 +106,8 @@ export interface Dividend1099 {
   totalCapitalGain: number;
   /** Box 4. Omitted = none. */
   federalWithheld?: number;
+  /** Reported on the broker's consolidated statement instead of its own Form 1099-DIV. */
+  consolidated?: boolean;
 }
 
 /** Schedule C lines 8–27a. Amounts are what goes on the line, except `mealsTotal` (line 24b is 50% of it). */

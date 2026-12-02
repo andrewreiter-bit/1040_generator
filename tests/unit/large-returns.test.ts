@@ -125,3 +125,25 @@ test("investor estimated payments: four equal \$100-rounded payments leave a sma
   assert.ok(computeReturn(t).amountOwed < 1000 || !!t.estimatedPaymentsQuarterly);
   assert.deepEqual(validateSpec({ name: "x", add: { estimatedPayments: true } }), []);
 });
+
+test("broker dividends and interest: on the consolidated statement, not separate 1099s, and in the totals", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const t = investor(seed, 2025);
+    const brokers = consolidatedBrokers(t);
+    const div = t.dividend1099s.filter((d) => d.consolidated), int = t.interest1099s.filter((d) => d.consolidated);
+    assert.deepEqual(div.map((d) => d.payerName).sort(), [...brokers].sort(), `seed ${seed} DIV per broker`);
+    assert.deepEqual(int.map((d) => d.payerName).sort(), [...brokers].sort(), `seed ${seed} INT per broker`);
+    assert.equal(documentsFor("f1099div", t).length, t.dividend1099s.length - div.length);
+    assert.equal(documentsFor("f1099int", t).length, t.interest1099s.length - int.length);
+    near(t.totalDividends, round2(t.dividend1099s.reduce((a, d) => a + d.ordinaryDividends, 0)), `seed ${seed} dividends total`);
+    for (const d of div) assert.ok(d.qualifiedDividends <= d.ordinaryDividends);
+    for (const b of brokers) {
+      const { sections } = consolidatedStatement(t, b);
+      const d = sections.find((x) => x.id === "1099DIV")!, i = sections.find((x) => x.id === "1099INT")!;
+      near(d.lines.find((l) => l.line === "1a")!.amount!, div.find((x) => x.payerName === b)!.ordinaryDividends, `seed ${seed} ${b} 1a`);
+      near(i.lines.find((l) => l.line === "1")!.amount!, int.find((x) => x.payerName === b)!.interestIncome, `seed ${seed} ${b} INT 1`);
+    }
+    const again = investor(seed, 2025);
+    assert.deepEqual(again.dividend1099s, t.dividend1099s, "deterministic");
+  }
+});
