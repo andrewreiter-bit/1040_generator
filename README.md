@@ -35,7 +35,7 @@ Covers **173 IRS and SSA forms** across 14 categories — from core 1040 returns
 
 | Guide | What's in it |
 |---|---|
-| [The app](docs/ui.md) | Generate returns and page tiers, and review packets beside their answer keys, in your browser without the command line: setup (double-click **Start 1040 Generator.command**, or `npm run ui`), the options, and where the files go |
+| [The app](docs/ui.md) | Generate returns and page tiers, review packets beside their answer keys, and build profiles with checkboxes, in your browser without the command line: setup (double-click **Start 1040 Generator.command**, or `npm run ui`), the options, and where the files go |
 | [How to generate returns for review](HOW_TO_GENERATE_REVIEW_RETURNS.md) | Step-by-step: the profiles, generating and checking a review set, the answer key and manifest, and packet options (itemized, Copy B, labelled errors, scan-like, K-1s) |
 | [Profiles: describing a household in JSON](docs/profiles.md) | Build your own profile without code: the `npm run profile:new` wizard, describing it in plain English in Claude Code, the JSON spec format, `profile:check` and `profile:preview`, and tips |
 | [How the generator works](docs/how-it-works.md) | The download, analyze and fill pipeline, formula resolution, project structure, supported forms and the template format |

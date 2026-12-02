@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, Status } from "./api";
 import { Generate } from "./Generate";
 import { Review } from "./Review";
+import { Profiles } from "./Profiles";
 
 const SCREENS = ["Generate", "Review", "Profiles"] as const;
 
@@ -9,7 +10,8 @@ export function App() {
   const [screen, setScreen] = useState<(typeof SCREENS)[number]>("Generate");
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { api.status().then(setStatus).catch((e) => setError(e.message)); }, []);
+  const loadStatus = () => api.status().then(setStatus).catch((e) => setError(e.message));
+  useEffect(() => { loadStatus(); }, []);
 
   const failing = status?.checks.filter((c) => !c.ok) ?? [];
   return (
@@ -32,7 +34,7 @@ export function App() {
         )}
         {screen === "Generate" && status && <Generate status={status} ready={failing.length === 0} />}
         {screen === "Review" && <Review />}
-        {screen === "Profiles" && <p className="muted">The Profiles screen is coming next.</p>}
+        {screen === "Profiles" && status && <Profiles status={status} onSaved={loadStatus} />}
       </main>
     </>
   );

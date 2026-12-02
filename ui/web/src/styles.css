@@ -76,3 +76,24 @@ main.wide { max-width: none; }
 .keypanel td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .docs tr, .fields tr { cursor: pointer; }
 .docs tr:hover, .fields tr:hover, .docs tr.current { background: var(--bg); }
+
+/* Profiles */
+.profiles { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 480px); gap: 24px; align-items: start; }
+@media (max-width: 1000px) { .profiles { grid-template-columns: 1fr; } }
+.profiles h3 { font-size: 14px; margin: 20px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.profiles input:not([type]), .profiles input[type="text"] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); min-width: 0; }
+.profiles .grow { flex: 2; }
+.row.wrap { flex-wrap: wrap; }
+.range { display: flex; align-items: center; gap: 6px; }
+.range input { width: 90px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; }
+.checks label { display: flex; align-items: center; gap: 6px; }
+.side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+.side-head { display: flex; justify-content: space-between; align-items: baseline; }
+.side .log { max-height: 260px; }
+.preview { width: 100%; border-collapse: collapse; font-size: 12px; }
+.preview th, .preview td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.preview td.num { text-align: right; white-space: nowrap; }
+.good { color: var(--ok); }
+small.bad, .bad { color: var(--bad); }
+.banner.ok { background: var(--bg); color: var(--ok); padding: 10px 12px; border-radius: 8px; }

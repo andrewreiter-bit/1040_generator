@@ -6,7 +6,7 @@ A profile decides what kind of household a return is built for. The built-in pro
 npm run profile:new
 ```
 
-It asks a few questions, writes the spec and previews it (see [The wizard](#the-wizard) below). A spec works everywhere a profile name does:
+It asks a few questions, writes the spec and previews it (see [The wizard](#the-wizard) below). Or build one with checkboxes on the app's **Profiles** screen (`npm run ui`; see [the app](ui.md#profiles)), which checks and previews as you go. A spec works everywhere a profile name does:
 
 ```bash
 npm run profile:preview -- young_family                 # see what it produces
