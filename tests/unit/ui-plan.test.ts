@@ -51,3 +51,22 @@ test("prerequisite checks name Node, packages, forms and profiles", () => {
   assert.deepEqual(checks.map((c) => c.name), ["Node.js", "Packages", "Tax forms", "Profiles"]);
   assert.ok(checks.find((c) => c.name === "Node.js")!.ok);
 });
+
+test("listRuns finds folders of packets, skips work folders and non-keys", async () => {
+  const os = await import("os");
+  const fs = await import("fs");
+  const { listRuns } = await import("../../ui/server/plan");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "runs-"));
+  const out = path.join(tmp, "output");
+  const put = (rel: string, body: string) => { fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true }); fs.writeFileSync(path.join(out, rel), body); };
+  const key = (file: string, extra = {}) => JSON.stringify({ schemaVersion: 1, packet: { file, profile: "p", taxYear: 2025, pageCount: 9 }, flags: {}, documents: [], ...extra });
+  put("ui/run1/a.pdf", ""); put("ui/run1/a.json", key("a.pdf", { errors: [{}, {}], returnSummary: { page: 1 } }));
+  put("ui/run1/settings.json", "{}"); put("ui/run1/manifest.jsonl", "");
+  put("ui/run1/orphan.json", key("missing.pdf"));            // its PDF is gone
+  put("ui/.work_x/b.pdf", ""); put("ui/.work_x/b.json", key("b.pdf"));
+  const runs = listRuns(tmp, out);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].folder, path.join("output", "ui", "run1"));
+  assert.deepEqual(runs[0].packets.map((p) => [path.basename(p.pdf), p.errors, p.worksheets, p.pageCount]), [["a.pdf", 2, true, 9]]);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

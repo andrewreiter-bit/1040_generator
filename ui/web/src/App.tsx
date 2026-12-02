@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Status } from "./api";
 import { Generate } from "./Generate";
+import { Review } from "./Review";
 
 const SCREENS = ["Generate", "Review", "Profiles"] as const;
 
@@ -21,7 +22,7 @@ export function App() {
           ))}
         </nav>
       </header>
-      <main>
+      <main className={screen === "Review" ? "wide" : ""}>
         {error && <p className="banner bad">Can't reach the generator: {error}. Is the terminal window still open?</p>}
         {failing.length > 0 && (
           <div className="banner bad">
@@ -30,7 +31,8 @@ export function App() {
           </div>
         )}
         {screen === "Generate" && status && <Generate status={status} ready={failing.length === 0} />}
-        {screen !== "Generate" && <p className="muted">The {screen} screen is coming next.</p>}
+        {screen === "Review" && <Review />}
+        {screen === "Profiles" && <p className="muted">The Profiles screen is coming next.</p>}
       </main>
     </>
   );

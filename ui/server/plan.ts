@@ -112,3 +112,46 @@ export function checkPrereqs(root: string): Check[] {
     { name: "Profiles", ok: profiles.length > 0, detail: `${profiles.length} profile${profiles.length === 1 ? "" : "s"}`, fix: "The profiles/ folder is missing or empty." },
   ];
 }
+
+export interface PacketInfo {
+  pdf: string; key: string;           // paths relative to the project root
+  profile?: string; taxYear?: number; pageCount?: number;
+  errors: number; worksheets: boolean; scan?: string | null; taxConsistent?: boolean;
+}
+export interface RunInfo { folder: string; modified: string; packets: PacketInfo[] }
+
+/**
+ * Every folder under output/ (three levels down) that holds answer keys, newest first, with a line
+ * per packet for the Review screen's picker. Work folders of running jobs (.work_*) are skipped.
+ */
+export function listRuns(root: string, outputDir = path.join(root, "output")): RunInfo[] {
+  const runs: RunInfo[] = [];
+  const walk = (dir: string, depth: number) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    const packets: PacketInfo[] = [];
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { if (depth < 3 && !e.name.startsWith(".")) walk(full, depth + 1); continue; }
+      if (!e.name.endsWith(".json") || e.name.startsWith("manifest") || e.name === "settings.json") continue;
+      let k: any;
+      try { k = JSON.parse(fs.readFileSync(full, "utf8")); } catch { continue; }
+      if (!k?.schemaVersion || !k.packet?.file) continue;
+      const pdf = path.join(dir, k.packet.file);
+      if (!fs.existsSync(pdf)) continue;
+      packets.push({
+        pdf: path.relative(root, pdf), key: path.relative(root, full),
+        profile: k.packet.profile, taxYear: k.packet.taxYear, pageCount: k.packet.pageCount,
+        errors: Array.isArray(k.errors) ? k.errors.length : 0,
+        worksheets: !!k.returnSummary || (k.documents ?? []).some((d: any) => d.worksheets?.length),
+        scan: k.flags?.scan ?? null, taxConsistent: k.flags?.taxConsistent,
+      });
+    }
+    if (packets.length) {
+      packets.sort((a, b) => a.pdf.localeCompare(b.pdf));
+      runs.push({ folder: path.relative(root, dir) || ".", modified: fs.statSync(dir).mtime.toISOString(), packets });
+    }
+  };
+  walk(outputDir, 0);
+  return runs.sort((a, b) => b.modified.localeCompare(a.modified));
+}

@@ -43,3 +43,36 @@ progress { width: 100%; }
 .files { margin: 0; padding-left: 18px; font-size: 14px; }
 .files a { margin-left: 6px; }
 .log { max-height: 280px; overflow: auto; font-size: 12px; background: var(--bg); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
+
+/* Review */
+main.wide { max-width: none; }
+.review { display: grid; grid-template-columns: 260px minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .review { grid-template-columns: 1fr; } }
+.picker, .keypanel { max-height: calc(100vh - 110px); overflow: auto; position: sticky; top: 16px; display: flex; flex-direction: column; gap: 6px; }
+.picker-head { display: flex; justify-content: space-between; align-items: baseline; }
+.picker-head h2 { margin: 0; }
+.run { margin-top: 10px; }
+.run-name { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; word-break: break-all; }
+.packet { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 6px 8px; font-size: 13px; word-break: break-all; }
+.packet.active { background: var(--bg); outline: 1px solid var(--accent); }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.badges i, .pill { font-style: normal; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.badges i.bad, .pill.bad, b.bad { color: var(--bad); }
+.viewer { min-width: 0; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar .spacer { flex: 1; }
+.page-info { margin: 8px 0; }
+.page-wrap { overflow: auto; background: var(--bg); padding: 12px; border-radius: 6px; max-height: calc(100vh - 200px); }
+.page { position: relative; width: max-content; margin: 0 auto; box-shadow: 0 1px 4px rgba(0,0,0,.2); background: #fff; }
+.page canvas { display: block; }
+.hl { position: absolute; border: 2px solid #e8590c; background: rgba(232, 89, 12, .15); border-radius: 3px; pointer-events: none; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
+.subtabs .tab { padding: 4px 8px; font-size: 13px; }
+.item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.item:hover { border-color: var(--accent); }
+.item summary { cursor: pointer; }
+.keypanel table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.keypanel td, .keypanel th { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+.keypanel td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.docs tr, .fields tr { cursor: pointer; }
+.docs tr:hover, .fields tr:hover, .docs tr.current { background: var(--bg); }
