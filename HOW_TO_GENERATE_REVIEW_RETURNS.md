@@ -27,10 +27,10 @@ Run everything from the project folder.
 npm install
 ```
 
-**2. Start with an empty output folder**, so nothing from an earlier run gets mixed in:
+**2. Start with an empty review folder**, so nothing from an earlier run gets mixed in (dated copies from earlier runs are kept):
 
 ```bash
-rm -rf output && mkdir -p output/review
+rm -rf output/review && mkdir -p output/review
 ```
 
 **3. Generate, check and collect each profile.** The number after the profile name is the *seed*. Seed 100 produces the same returns every time; use a different number to get different households.
@@ -47,7 +47,15 @@ Each profile should end with `✓ all gated checks passed`. That line means the 
 npm run manifest -- output/review
 ```
 
-**Send the files in `output/review/`.** There are 12 PDFs, one per profile per year, named like `rivera_mfj_2025_return.pdf`, each with its answer key (`rivera_mfj_2025_return.json`, see below). Send only these: `output/` also holds the packets' manifest and any earlier runs.
+**5. Make a dated copy to send:**
+
+```bash
+npm run stamp -- output/review
+```
+
+This copies the set to `output/<date>_review/` (for example `output/2026-12-02_review/`) and puts the date in front of every file name, so `rivera_mfj_2025_return.pdf` becomes `2026-12-02_rivera_mfj_2025_return.pdf`. A second run on the same day goes to `2026-12-02_review_v2/`, with files named `2026-12-02_v2_…`. Each answer key is updated to point at its renamed PDF, records the run (`packet.run`: date, version and the original file name), and the folder gets its own manifest. `output/review/` stays as it was.
+
+**Send the dated folder** (upload it to Google Drive as is). There are 12 PDFs, one per profile per year, each with its answer key (see below), plus the manifest. Since the date leads every name, files from different runs sort by run, and each folder is one version of the set.
 
 ## What the reviewers will see
 
@@ -134,14 +142,20 @@ This writes the seven packets (with their answer keys) to `output/`. The 1000- a
 **All tiers for each taxpayer.** The tiers use the same file names every run, so move each taxpayer's packets into a folder of their own before the next one:
 
 ```bash
-rm -rf output && mkdir -p output/tiers
+rm -rf output/tiers && mkdir -p output/tiers
 ```
 
 ```bash
 for p in original_random jordan_single rivera_mfj retired_single; do npm run -s fill:all-tiers -- --profile $p --seed 100 --copies B && mkdir -p output/tiers/$p && mv output/return_*pg*.{pdf,json} output/tiers/$p/ && npm run -s manifest -- output/tiers/$p; done
 ```
 
-Each taxpayer's folder, such as `output/tiers/rivera_mfj/`, ends up with the seven packets, their answer keys and a manifest.
+Each taxpayer's folder, such as `output/tiers/rivera_mfj/`, ends up with the seven packets, their answer keys and a manifest. Then make a dated copy to send:
+
+```bash
+npm run stamp -- output/tiers --name page_tiers
+```
+
+This writes `output/<date>_page_tiers/`, with a folder per taxpayer. The file names get the date and the taxpayer, for example `2026-12-02_rivera_mfj_return_50pg.pdf`, so a file shared on its own still says whose it is.
 
 Leave out `--copies B` for the full-copy packets. A single tier works the same way, for example `npm run fill:500pg -- --profile jordan_single --seed 100`. Without `--profile` the tiers use a random household; without `--seed` a different one each run. The tiers don't take `--errors` or `--worksheets`; they do take `--scan`.
 

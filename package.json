@@ -38,6 +38,7 @@
     "profile:new": "ts-node scripts/profile-new.ts",
     "profile:check": "ts-node scripts/profile-check.ts",
     "manifest": "ts-node scripts/manifest.ts",
+    "stamp": "ts-node scripts/stamp.ts",
 
     "forms": "ts-node --transpile-only -e \"const {FORM_REGISTRY}=require('./src/registry/forms');FORM_REGISTRY.filter((f)=>f.pdfAvailable!==false).forEach((f)=>console.log(f.id.padEnd(16),f.displayName));\""
   },
