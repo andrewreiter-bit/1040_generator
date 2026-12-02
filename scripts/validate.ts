@@ -357,7 +357,11 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
 
   // ── 1099s ───────────────────────────────────────────────────────────────────
   const intDocs = docs.f1099int ?? [];
-  checks.push({ phase: 2, id: "1099int-one-per-payer", ok: intDocs.length === t.interest1099s.length, detail: `${intDocs.length} document(s), profile has ${t.interest1099s.length} payer(s)` });
+  // Broker dividends and interest on a consolidated statement have no form of their own.
+  const ownInt = t.interest1099s.filter((x) => !x.consolidated), ownDiv = t.dividend1099s.filter((x) => !x.consolidated);
+  const consolidatedInt = round2(t.interest1099s.filter((x) => x.consolidated).reduce((a, x) => a + x.interestIncome, 0));
+  const consolidatedDiv = round2(t.dividend1099s.filter((x) => x.consolidated).reduce((a, x) => a + x.ordinaryDividends, 0));
+  checks.push({ phase: 2, id: "1099int-one-per-payer", ok: intDocs.length === ownInt.length, detail: `${intDocs.length} document(s), profile has ${ownInt.length} payer(s)` });
   if (intDocs.length) {
     const badRecipient = intDocs.filter((r) => {
       const recipient = firstByLabel(r, /RECIPIENT.S name/i) ?? "";
@@ -366,23 +370,23 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     checks.push({ phase: 1, id: "1099int-recipient-is-taxpayer", ok: !badRecipient.length, detail: badRecipient.join(", ") || undefined });
     const box1 = sumBy(intDocs, (r) => firstByLabel(r, /^1\. Interest income/));
     // Line 2b also carries accrued market discount recognized on sales and K-1 interest (Schedule B, no 1099-INT).
-    const lessDiscount = round2(n0(line("line2b")) - computeReturn(t).capital.marketDiscountInterest - includedK1s(t).reduce((a, k) => a + k.interest, 0));
+    const lessDiscount = round2(n0(line("line2b")) - computeReturn(t).capital.marketDiscountInterest - includedK1s(t).reduce((a, k) => a + k.interest, 0) - consolidatedInt);
     checks.push({ phase: 1, id: "1099int-box1-total-equals-1040-2b", ok: near(box1, lessDiscount), detail: `Σ ${money(box1)} vs ${line("line2b")}` });
-    const badPayer = intDocs.filter((r, i) => (firstByLabel(r, /PAYER.S name/i) ?? "") !== t.interest1099s[i]?.payerName).map((r) => r.label);
+    const badPayer = intDocs.filter((r, i) => (firstByLabel(r, /PAYER.S name/i) ?? "") !== ownInt[i]?.payerName).map((r) => r.label);
     checks.push({ phase: 2, id: "1099int-payers-match-records", ok: !badPayer.length, detail: badPayer.join(", ") || undefined });
   }
   const divDocs = docs.f1099div ?? [];
-  checks.push({ phase: 2, id: "1099div-one-per-payer", ok: divDocs.length === t.dividend1099s.length, detail: `${divDocs.length} document(s), profile has ${t.dividend1099s.length} payer(s)` });
+  checks.push({ phase: 2, id: "1099div-one-per-payer", ok: divDocs.length === ownDiv.length, detail: `${divDocs.length} document(s), profile has ${ownDiv.length} payer(s)` });
   if (divDocs.length) {
     const badRecipient = divDocs.filter((r) => (firstByLabel(r, /RECIPIENT.S name/i) ?? "") !== fullName).map((r) => r.label);
     checks.push({ phase: 1, id: "1099div-recipient-is-taxpayer", ok: !badRecipient.length, detail: badRecipient.join(", ") || undefined });
-    const badPayer = divDocs.filter((r, i) => (firstByLabel(r, /PAYER.S name/i) ?? "") !== t.dividend1099s[i]?.payerName).map((r) => r.label);
+    const badPayer = divDocs.filter((r, i) => (firstByLabel(r, /PAYER.S name/i) ?? "") !== ownDiv[i]?.payerName).map((r) => r.label);
     checks.push({ phase: 1, id: "1099div-payers-match-records", ok: !badPayer.length, detail: badPayer.join(", ") || undefined });
     const box1a = sumBy(divDocs, (r) => firstByLine(r, "1a"));
     const k1Div = round2(includedK1s(t).reduce((a, k) => a + k.ordinaryDividends, 0));
-    checks.push({ phase: 1, id: "1099div-box1a-total-equals-1040-3b", ok: near(round2(box1a + k1Div), n0(line("line3b"))), detail: `Σ ${money(box1a)} + K-1 ${money(k1Div)} vs ${line("line3b")}` });
+    checks.push({ phase: 1, id: "1099div-box1a-total-equals-1040-3b", ok: near(round2(box1a + k1Div + consolidatedDiv), n0(line("line3b"))), detail: `Σ ${money(box1a)} + K-1 ${money(k1Div)} + broker statements ${money(consolidatedDiv)} vs ${line("line3b")}` });
     const box2a = sumBy(divDocs, (r) => firstByLine(r, "2a"));
-    const distributions = t.dividend1099s.reduce((s, d) => s + d.totalCapitalGain, 0);
+    const distributions = ownDiv.reduce((s, d) => s + d.totalCapitalGain, 0);
     checks.push({ phase: 2, id: "1099div-box2a-total-equals-distributions", ok: near(box2a, round2(distributions)), detail: `Σ ${money(box2a)} vs ${money(distributions)}` });
   }
 

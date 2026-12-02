@@ -125,7 +125,7 @@ test("front matter: the income-document list covers every document, and Form 887
     const rows = incomeDocuments(t)[0]?.table?.rows ?? [];
     const count = (doc: RegExp) => rows.filter((x) => doc.test(String(x.doc))).length;
     assert.equal(count(/^W-2$/), includedW2s(t).length, `${p} ${seed} W-2s`);
-    assert.equal(count(/^1099-INT$/), t.interest1099s.length, `${p} ${seed} 1099-INTs`);
+    assert.equal(count(/^1099-INT$/), t.interest1099s.filter((x) => !x.consolidated).length, `${p} ${seed} 1099-INTs`);
     assert.equal(count(/^K-1/), (t.k1s ?? []).filter((k) => k.owner !== "spouse" || t.filingStatus === "MFJ").length, `${p} ${seed} K-1s`);
     const result = filingInstructions(t)[0].lines.find((l) => /^(Refund|Balance due)$/.test(l.label));
     if (r.refund > 0) near(result!.amount!, r.refund, `${p} ${seed} refund`); else if (r.amountOwed > 0) near(result!.amount!, r.amountOwed, `${p} ${seed} owed`);

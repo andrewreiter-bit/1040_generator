@@ -63,10 +63,49 @@ export function drawTrades(t: FakeTaxpayer, n: number): CapitalAssetSale[] {
   return sales.sort((a, b) => key(a).localeCompare(key(b)));
 }
 
-/** Replace the household's sales with `n` consolidated-statement trades. */
+/**
+ * Replace the household's sales with `n` consolidated-statement trades, and add each broker's
+ * dividends and interest (reported on the same consolidated statement).
+ */
 export function addTrades(t: FakeTaxpayer, n: number): void {
   t.capitalSales = drawTrades(t, n);
   t.capitalGains = round2(t.capitalSales.reduce((a, s) => a + form8949Row(s, cents).gain, 0));
+  addBrokerIncome(t);
+}
+
+/**
+ * Dividends (1099-DIV) and money-market / cash-sweep interest (1099-INT) for each broker with
+ * consolidated trades, reported on that broker's consolidated statement. Dividends run 1–3% of the
+ * account's proceeds, mostly qualified, with capital gain distributions from funds in some accounts.
+ * The household totals (Form 1040 lines 2b, 3a, 3b) are kept in step. Own seeded stream.
+ */
+export function addBrokerIncome(t: FakeTaxpayer): void {
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 103);
+  const sumOf = <T>(xs: T[], pick: (x: T) => number) => xs.reduce((s, x) => s + pick(x), 0);
+  const oldInt = t.interest1099s.filter((x) => x.consolidated), oldDiv = t.dividend1099s.filter((x) => x.consolidated);
+  t.interest1099s = t.interest1099s.filter((x) => !x.consolidated);
+  t.dividend1099s = t.dividend1099s.filter((x) => !x.consolidated);
+  const newInt = [] as typeof oldInt, newDiv = [] as typeof oldDiv;
+  const brokers = new Map<string, { tin: string; proceeds: number }>();
+  for (const s of t.capitalSales ?? []) {
+    if (!s.consolidated) continue;
+    const b = brokers.get(s.brokerName) ?? { tin: s.brokerTin, proceeds: 0 };
+    brokers.set(s.brokerName, { tin: b.tin, proceeds: b.proceeds + s.proceeds });
+  }
+  for (const [name, b] of brokers) {
+    const ordinary = round2(Math.max(150, b.proceeds * f.number.float({ min: 0.01, max: 0.03, fractionDigits: 4 })));
+    const qualified = round2(ordinary * f.number.float({ min: 0.7, max: 0.95, fractionDigits: 3 }));
+    const distributions = f.datatype.boolean({ probability: 0.5 }) ? round2(ordinary * f.number.float({ min: 0.05, max: 0.3, fractionDigits: 3 })) : 0;
+    const interest = round2(f.number.float({ min: 40, max: 3500, fractionDigits: 2 }));
+    newDiv.push({ payerName: name, payerTin: b.tin, ordinaryDividends: ordinary, qualifiedDividends: qualified, totalCapitalGain: distributions, consolidated: true });
+    newInt.push({ payerName: name, payerTin: b.tin, interestIncome: interest, earlyWithdrawalPenalty: 0, usSavingsBondInterest: 0, consolidated: true });
+  }
+  t.interest1099s.push(...newInt);
+  t.dividend1099s.push(...newDiv);
+  t.totalInterest = round2(t.totalInterest - sumOf(oldInt, (x) => x.interestIncome) + sumOf(newInt, (x) => x.interestIncome));
+  t.totalDividends = round2(t.totalDividends - sumOf(oldDiv, (x) => x.ordinaryDividends) + sumOf(newDiv, (x) => x.ordinaryDividends));
+  t.totalQualifiedDividends = round2(t.totalQualifiedDividends - sumOf(oldDiv, (x) => x.qualifiedDividends) + sumOf(newDiv, (x) => x.qualifiedDividends));
 }
 
 /**

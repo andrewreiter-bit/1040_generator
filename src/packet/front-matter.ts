@@ -68,15 +68,19 @@ export function incomeDocuments(t: FakeTaxpayer): Statement[] {
   const mine = <T extends { recipient?: string; employee?: string; owner?: string }>(x: T) => joint || (x.recipient ?? x.employee ?? x.owner ?? "primary") !== "spouse";
   const rows: Row[] = [];
   for (const w of includedW2s(t)) rows.push({ doc: "W-2", from: w.employerName, tin: w.employerEin, to: who(w.employee), amount: w.wages, withheld: w.federalWithheld, on: "Form 1040 line 1a" });
-  for (const i of t.interest1099s) rows.push({ doc: "1099-INT", from: i.payerName, tin: i.payerTin, to: "Taxpayer", amount: i.interestIncome, withheld: i.federalWithheld, on: "Schedule B line 1" });
-  for (const d of t.dividend1099s) rows.push({ doc: "1099-DIV", from: d.payerName, tin: d.payerTin, to: "Taxpayer", amount: d.ordinaryDividends, withheld: d.federalWithheld, on: "Schedule B line 5" });
+  for (const i of t.interest1099s.filter((x) => !x.consolidated)) rows.push({ doc: "1099-INT", from: i.payerName, tin: i.payerTin, to: "Taxpayer", amount: i.interestIncome, withheld: i.federalWithheld, on: "Schedule B line 1" });
+  for (const d of t.dividend1099s.filter((x) => !x.consolidated)) rows.push({ doc: "1099-DIV", from: d.payerName, tin: d.payerTin, to: "Taxpayer", amount: d.ordinaryDividends, withheld: d.federalWithheld, on: "Schedule B line 5" });
   for (const s of reportedSales(t)) rows.push({ doc: "1099-B", from: s.sale.brokerName, tin: s.sale.brokerTin, to: who(s.sale.owner), amount: s.proceeds, withheld: s.sale.federalWithheld, on: s.directToScheduleD ? "Schedule D" : `Form 8949 box ${s.box}` });
   const brokers = new Map<string, { tin: string; proceeds: number; n: number }>();
   for (const x of r.capital.rows.filter((x) => x.sale.consolidated)) {
     const b = brokers.get(x.sale.brokerName) ?? { tin: x.sale.brokerTin, proceeds: 0, n: 0 };
     brokers.set(x.sale.brokerName, { tin: b.tin, proceeds: b.proceeds + x.proceeds, n: b.n + 1 });
   }
-  for (const [name, b] of brokers) rows.push({ doc: "Broker statement", from: `${name} (${b.n} trades)`, tin: b.tin, to: "Taxpayer", amount: round2(b.proceeds), on: "Form 8949 / Schedule D" });
+  for (const [name, b] of brokers) {
+    const div = t.dividend1099s.find((d) => d.consolidated && d.payerName === name);
+    const int = t.interest1099s.find((d) => d.consolidated && d.payerName === name);
+    rows.push({ doc: "Broker statement", from: `${name} (${b.n} trades)`, tin: b.tin, to: "Taxpayer", amount: round2(b.proceeds), on: div || int ? "Sch B / 8949 / Sch D" : "Form 8949 / Schedule D" });
+  }
   for (const x of (t.retirement1099Rs ?? []).filter(mine)) rows.push({ doc: "1099-R", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.grossDistribution, withheld: x.federalWithheld, on: x.iraSepSimple ? "Form 1040 lines 4a–4b" : "Form 1040 lines 5a–5b" });
   for (const x of (t.ssa1099s ?? []).filter(mine)) rows.push({ doc: "SSA-1099", from: "Social Security Administration", to: who(x.recipient), amount: x.netBenefits, withheld: x.federalWithheld, on: "Form 1040 lines 6a–6b" });
   for (const x of (t.gamblingWinnings ?? []).filter(mine)) rows.push({ doc: "W-2G", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.winnings, withheld: x.federalWithheld, on: "Schedule 1 line 8b" });
