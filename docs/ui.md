@@ -1,0 +1,57 @@
+# The app: generating returns without the command line
+
+The 1040 Generator has a small app that runs in your web browser. It does the same work as the `npm run` commands, so you don't need a terminal once it's set up. It runs only on your own computer: nothing is sent anywhere.
+
+Today it has the **Generate** screen. **Review** (read a packet beside its answer key) and **Profiles** (build a household with checkboxes) come next.
+
+## One-time setup (Mac)
+
+1. Install Node.js from [nodejs.org](https://nodejs.org) (the LTS version).
+2. Get the project folder, and the `forms_2025/` and `templates_2025/` folders, from a developer. Put those two folders inside the project folder.
+3. In Finder, double-click **Start 1040 Generator.command** in the project folder. The first time, macOS may say it's from an unidentified developer: right-click it, choose **Open**, then **Open** again.
+
+The first start installs the packages (a minute or two). After that a Terminal window opens and the app opens in your browser at http://localhost:5174. **Leave the Terminal window open while you use the app**; close it to stop.
+
+If something is missing (Node.js, the packages, the forms), the app says so at the top of the page and what to do.
+
+Developers can start it with `npm run ui` instead.
+
+## Generate
+
+1. **What to make.**
+   - **Returns**: one complete, tax-consistent packet per tax year, with its answer key. The same as `./generate_returns.sh`.
+   - **Page tiers**: long packets sized by page count (10 to 2,000 pages) for volume and layout testing. They aren't tax-consistent. The same as `npm run fill:<tier>`.
+2. **Profile** and **seed.** The profile is the kind of household; the seed picks the household. The same profile and seed always give the same household, so you can make it again later. Returns use the seed plus 1 for the first year, plus 2 for the next, as `generate_returns.sh` does.
+3. **Tax years** (returns) or **tiers**. Only years whose forms are in the project folder are listed. 2026 appears once its forms are downloaded.
+4. **Options.**
+   - *Worksheets and return summary*: the computation worksheets and a one-page summary in front of Form 1040.
+   - *Always itemize*: every return gets Schedule A.
+   - *Copy B only*: W-2s, 1099s and 1098s keep only the copy the taxpayer files with, instead of every copy.
+   - *Labelled errors*: plants that many mistakes in each return and lists them in its answer key.
+   - *Scan look*: makes the packet look scanned (image only, slightly tilted and noisy): light, office or fax.
+5. Click **Generate**. The run appears on the right with a progress bar. You can queue more runs; they go one at a time. **Cancel** stops a run.
+
+When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show in Finder** opens its folder.
+
+## Where the files go
+
+Each run gets its own folder under `output/ui/`, named with the date and profile, and every file name starts with the date, so runs can sit side by side (for example in Google Drive):
+
+```
+output/ui/2026-12-02_rivera_mfj/
+  2026-12-02_rivera_mfj_2025_return.pdf
+  2026-12-02_rivera_mfj_2025_return.json    the answer key
+  manifest.csv, manifest.jsonl              one row per packet
+  settings.json                             what you picked, to make the run again
+```
+
+A second run of the same profile on the same day goes to `2026-12-02_rivera_mfj_v2/`, with files named `2026-12-02_v2_…`. Page tiers go to `<date>_<profile>_tiers/`. This is the same dated copy that `npm run stamp` makes.
+
+## For developers
+
+- `npm run ui` builds the screens (`ui/dist/`) and starts the server (`ui/server/server.ts`) on 127.0.0.1:5174, then opens the browser. `NO_OPEN=1` skips the browser; `PORT` changes the port.
+- `npm run ui:dev` runs the server and Vite's dev server (http://127.0.0.1:5173, hot reload, `/api` passed through to 5174).
+- `npm run ui:typecheck` checks the screens; `npm run typecheck` covers the server.
+- The server runs the existing npm scripts one job at a time, each into a work folder (`OUTPUT_DIR`), then `npm run stamp` makes the dated copy. `ui/server/plan.ts` turns a request into the commands and holds the prerequisite checks; `tests/unit/ui-plan.test.ts` tests it.
+- File requests are limited to `output/`. Jobs live in memory, so the list clears when the server stops; the folders stay.
+- The screens are React + TypeScript (`ui/web/`), built with Vite.
