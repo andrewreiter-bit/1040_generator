@@ -86,6 +86,7 @@ export function incomeDocuments(t: FakeTaxpayer): Statement[] {
   for (const x of (t.gamblingWinnings ?? []).filter(mine)) rows.push({ doc: "W-2G", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.winnings, withheld: x.federalWithheld, on: "Schedule 1 line 8b" });
   for (const x of (t.unemployment1099Gs ?? []).filter(mine)) rows.push({ doc: "1099-G", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.compensation, withheld: x.federalWithheld, on: "Schedule 1 line 7" });
   for (const k of includedK1s(t)) rows.push({ doc: k.type === "partnership" ? "K-1 (1065)" : k.type === "sCorp" ? "K-1 (1120-S)" : "K-1 (1041)", from: k.entityName, tin: k.ein, to: who(k.owner), amount: k.ordinaryIncome + k.rentalRealEstate, on: k.type === "trust" ? "Schedule E Part III" : "Schedule E Part II" });
+  if (t.studentLoanInterestPaid && t.studentLoanLender) rows.push({ doc: "1098-E", from: t.studentLoanLender.name, tin: t.studentLoanLender.tin, to: "Taxpayer", amount: t.studentLoanInterestPaid, on: "Schedule 1 line 21" });
   for (const x of t.marketplace1095As ?? []) rows.push({ doc: "1095-A", from: x.issuer, to: "Taxpayer", amount: x.annualPremium, on: "Form 8962" });
   if (!rows.length) return [];
   return [{
