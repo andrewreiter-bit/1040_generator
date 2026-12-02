@@ -28,7 +28,7 @@ import {
 } from "../config/tax-year";
 import { Schedule1APartsIIToIV, schedule1APartsIIToIV } from "./additional-deductions";
 import { form8839, Form8839Lines, limitAdoptionCredit } from "./adoption";
-import { childTaxCreditCount, eicChildren, includedW2s, is65OrOlder, otherDependentCount, separatedSpouse } from "./household";
+import { childTaxCreditCount, eicChildren, hasValidSsn, includedW2s, is65OrOlder, otherDependentCount, separatedSpouse } from "./household";
 import { EicLines, Schedule8812PartII, additionalChildTaxCredit, earnedIncomeCredit } from "./credits";
 import { QbiRow,
   BusinessDeductions, Form8995ALines, Form8995Lines, ScheduleCLines, ScheduleSELines,
@@ -538,8 +538,8 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
       line33 = Math.max(0, round2(magi - (t.filingStatus === "MFJ" ? sd.threshold.joint : sd.threshold.other)));
       line34 = round2(line33 * sd.phaseoutRate);
       line35 = Math.max(0, round2(sd.amount - line34));
-      line36a = youAre65 && t.ssn ? line35 : 0;
-      line36b = spouseIs65 && t.spouseSSN ? line35 : 0;
+      line36a = youAre65 && hasValidSsn(t, "primary") ? line35 : 0;
+      line36b = spouseIs65 && hasValidSsn(t, "spouse") ? line35 : 0;
       line37 = round2(line36a + line36b);
     }
     const line38 = round2((partsIIToIV.tips?.line13 ?? 0) + (partsIIToIV.overtime?.line21 ?? 0) + (partsIIToIV.carLoan?.line30 ?? 0) + line37);

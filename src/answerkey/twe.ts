@@ -151,14 +151,18 @@ export function tweToTaxpayer(s: TweScenario): TweCase {
   const status = STATUS[v("F-Status (1=S; 2=MJ; 3=MS; 4=HH; 5=QW)")];
   if (!status) out.add("filing status missing");
   const joint = status === "MFJ";
-  if (v("Valid SSN (self)") !== "1" || (joint && v("Valid SSN (spouse)") !== "1")) out.add("filer without a valid SSN");
+  // A filer without a valid SSN is modelled (no CTC without one on the return; no tips, overtime or
+  // senior deduction for that person). The EITC rules for them aren't, so those stay out of scope.
+  const selfSsn = v("Valid SSN (self)") === "1", spouseSsn = v("Valid SSN (spouse)") === "1";
+  const summaryEitc = money(s.all.slice(s.all.findIndex(([k]) => k === "Summary Table")).find(([k]) => k === "EITC")?.[1]);
+  if ((!selfSsn || (joint && !spouseSsn)) && summaryEitc) out.add("EITC for a filer without a valid SSN");
   if (v("Claimed as a Dependent") === "1") out.add("filer claimed as someone's dependent");
   if (v("Itemize even if smaller (1=yes)") === "1") out.add("itemize even if smaller (an override)");
   for (const [k, why] of [
     ["RentsRoyalties (or losses)", "rents and royalties"], ["SchedEpassive", "Schedule E passive income"], ["S-CorpNonPassive", "S corporation income"],
     ["otherTaxableIncome", "other taxable income"], ["scholarshipAmount", "taxable scholarship"], ["alimonyPaid", "alimony paid"],
     ["movingExpense", "moving expenses"], ["HSAdeduction", "HSA deduction"], ["businessCredits", "business credits"],
-    ["Mortgage Insurance Premium", "mortgage insurance premiums"], ["Casualty Lossess", "casualty losses"], ["Other Itemized Deductions", "other itemized deductions"],
+["Casualty Lossess", "casualty losses"], ["Other Itemized Deductions", "other itemized deductions"],
     ["Adoption Tax Credit", "adoption credit entered as an amount"], ["Foreign Tax Credit", "foreign tax credit"], ["AOTC", "education credit entered as an amount"],
     ["LLC", "education credit entered as an amount"], ["Retirement Savings Credit", "saver's credit entered as an amount"], ["Residental Energy Credit", "energy credit"],
     ["Mortgage Interest Credit", "mortgage interest credit"], ["Elderly or Disabled Credit", "elderly or disabled credit entered as an amount"],
@@ -258,7 +262,9 @@ export function tweToTaxpayer(s: TweScenario): TweCase {
   }));
   const eitcKids = n("How many QC for EITC");
   const eitcEligible = dependents.filter((d) => YEAR - d.birthYear < 19 || d.fullTimeStudent).length;
-  if (eitcKids !== Math.min(3, eitcEligible) && eitcKids !== eitcEligible) out.add(`EITC qualifying children (${eitcKids}) don't match the children's ages (${eitcEligible})`);
+  // The count only matters when there's a credit: high-income scenarios often leave it at 0.
+  const expectedEitc = money(s.all.slice(s.all.findIndex(([k]) => k === "Summary Table")).find(([k]) => k === "EITC")?.[1]);
+  if (expectedEitc && eitcKids !== Math.min(3, eitcEligible) && eitcKids !== eitcEligible) out.add(`EITC qualifying children (${eitcKids}) don't match the children's ages (${eitcEligible})`);
   const careKids = n("qualChildrenCDCC"), careCost = n("ChildCareExpenses");
   const under13 = dependents.map((d, i) => ({ d, i })).filter(({ d }) => YEAR - d.birthYear < 13);
   let dependentCare: FakeTaxpayer["dependentCare"];
@@ -277,7 +283,8 @@ export function tweToTaxpayer(s: TweScenario): TweCase {
   const dob = (age: number) => `07/01/${YEAR - age}`;
   const salt = n("SALT you paid"), mortgage = n("Interest you Paid"), medical = n("MedicalExpenses");
   const charity = n("Gifts to Charity") + n("Cash gift to charity");
-  const itemizedAny = salt + mortgage + medical + charity > 0;
+  const mip = n("Mortgage Insurance Premium");
+  const itemizedAny = salt + mortgage + medical + charity + mip > 0;
   const carLoan = n("Car loan interest");
   const ira = n("IRAcontribution");
 
@@ -310,9 +317,11 @@ export function tweToTaxpayer(s: TweScenario): TweCase {
     takesStandardDeduction: !itemizedAny, itemizedDeductionTotal: null,
     itemized: itemizedAny ? {
       medicalExpenses: medical || undefined, stateLocalTax: salt ? { kind: "income", amount: salt } : undefined,
-      mortgageInterest1098: mortgage || undefined, charityCash: charity || undefined,
+      mortgageInterest1098: mortgage || undefined, charityCash: charity || undefined, mortgageInsurancePremiums: mip || undefined,
     } : undefined,
     preparerPtin: null,
+    ssnValidForEmployment: selfSsn ? undefined : false,
+    spouseSsnValidForEmployment: joint || status === "MFS" ? (spouseSsn ? undefined : false) : undefined,
   } as FakeTaxpayer;
 
   const theirs = n("Net pre-tax income");
@@ -333,6 +342,7 @@ export const TWE_LINES: Array<{ label: string; row: string; pick: (r: ReturnLine
   { label: "Senior deduction", row: "Additional Elder Deduction (70103)", pick: (r) => r.schedule1A?.line37 ?? 0 },
   { label: "Tips deduction", row: "No tax on tips deduction", pick: (r) => r.schedule1A?.tips?.line13 ?? 0 },
   { label: "Overtime deduction", row: "No tax on overtime deduction", pick: (r) => r.schedule1A?.overtime?.line21 ?? 0 },
+  { label: "Mortgage insurance premiums", row: "Mortgate insurance premium deduction", pick: (r) => r.scheduleA?.line8d ?? 0 },
   { label: "Car loan interest deduction", row: "No tax on car loan interest deduction", pick: (r) => r.schedule1A?.carLoan?.line30 ?? 0 },
   { label: "QBI deduction", row: "QBI deduction", pick: (r) => r.qbiDeduction },
   { label: "Taxable income", row: "Taxable income", pick: (r) => r.taxableIncome },

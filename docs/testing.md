@@ -29,20 +29,17 @@ npm run validate -- --gate 2 --json report.json
 
 `npm run twe-check` runs the 2026 UAT scenarios of the IRS [Tax Withholding Estimator](https://github.com/IRS-Public/tax-withholding-estimator) through `computeReturn` and compares the annual computation: adjustments, AGI, deductions (with Schedule 1-A: senior, tips, overtime, car loan interest), QBI, taxable income, tax, child and other dependent credits, EITC, additional CTC, SE tax, Additional Medicare Tax, NIIT and total tax. It's the only independent check of the 2026 numbers until the IRS posts final forms. The withholding, refund and W-4 rows aren't compared; they depend on projected paychecks.
 
-The scenarios are one CSV (public domain, CC0). It isn't in the repo; fetch it, pinned to the commit checked, into `cache/`:
-
-```bash
-mkdir -p cache/twe && curl -sL -o cache/twe/twe-uat-split-withholdings-2026-04-30.csv https://raw.githubusercontent.com/IRS-Public/tax-withholding-estimator/31e040b58d57c68d17309f8c1942969d2dae93b4/src/test/resources/csv/twe-uat-split-withholdings-2026-04-30.csv
-```
+The scenarios are one CSV, in the public domain (CC0), committed at `tests/fixtures/twe/` (copied unchanged from the estimator at commit `31e040b`; see the README there). `tests/unit/twe.test.ts` runs it with the other tests: every in-scope scenario must match within $2 on every line, apart from the known differences below. To look at the results:
 
 ```bash
 npm run twe-check
 ```
 
-`--verbose` prints every compared line; `--scenario 17` limits the run (scenario numbers repeat across the sheet's sections, so one number can match several). The adapter (`src/answerkey/twe.ts`) turns each column into a household: jobs into W-2s (401(k) deferrals projected for the year and taken out of box 1; tips and overtime on the W-2, with the deductible overtime premium one third of overtime pay at time-and-a-half or one quarter at double time, as the estimator does), pension "jobs" into Forms 1099-R, Social Security as the monthly benefit for the months received, self-employment as a Schedule C, and children from their ages. Its "Net pre-tax income" is checked against ours, so a mapping gap shows up apart from an engine difference. Inputs the model doesn't take are reported as out of scope with the reason: no valid SSN, credits entered as dollar amounts (adoption, education, AMT, foreign tax), rents, royalties and S corporation income, mortgage insurance premiums, alimony, moving expenses, HSA contributions, and EITC child counts that don't match the children's ages.
+`--verbose` prints every compared line; `--scenario 17` limits the run (scenario numbers repeat across the sheet's sections, so one number can match several). The adapter (`src/answerkey/twe.ts`) turns each column into a household: jobs into W-2s (401(k) deferrals projected for the year and taken out of box 1; tips and overtime on the W-2, with the deductible overtime premium one third of overtime pay at time-and-a-half or one quarter at double time, as the estimator does), pension "jobs" into Forms 1099-R, Social Security as the monthly benefit for the months received, self-employment as a Schedule C, and children from their ages. Its "Net pre-tax income" is checked against ours, so a mapping gap shows up apart from an engine difference. Filers without a valid SSN (`ssnValidForEmployment: false`) and 2026 mortgage insurance premiums are modelled. Inputs the model doesn't take are reported as out of scope with the reason: credits entered as dollar amounts (adoption, education, AMT, foreign tax), rents, royalties and S corporation income, alimony, moving expenses, HSA contributions, EITC for a filer without a valid SSN, and EITC child counts that don't match the children's ages when there's a credit.
 
-At the pinned commit: 86 scenarios, 45 match within $2, 2 differ, 39 out of scope. The two differences are on the estimator's side:
+Results: 86 scenarios, 55 match within $2, 5 differ, 26 out of scope (mostly credits entered as dollar amounts, rents and S corporation income, alimony and moving expenses). The five differences are on the estimator's side, and the test lists them:
 
+- *Credit for other dependents, three scenarios (filers without a valid SSN, $500 to $1,500).* From 2025 the child tax credit needs a filer's SSN (either spouse's on a joint return). The Schedule 8812 instructions say a child who can't be used for the child tax credit may be claimed for the credit for other dependents; the estimator gives neither.
 - *EITC $6 (Head of Household, wages only).* The estimator phases the credit out from actual earned income; the EIC Table (and this engine) uses the middle of the $50 row.
 - *NIIT $456 (MFJ, salary, pension).* The estimator counts pension income as net investment income; a qualified-plan pension is excluded (§ 1411(c)(5)).
 

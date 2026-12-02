@@ -17,7 +17,7 @@ import { compareTwe, readTweCsv, tweToTaxpayer } from "../src/answerkey/twe";
 import { computeReturn } from "../src/tax/compute";
 
 const opts = new Command()
-  .option("--csv <file>", "The TWE UAT CSV", "cache/twe/twe-uat-split-withholdings-2026-04-30.csv")
+  .option("--csv <file>", "The TWE UAT CSV", "tests/fixtures/twe/twe-uat-split-withholdings-2026-04-30.csv")
   .option("--scenario <ids>", "Only these scenario numbers (comma-separated)")
   .option("--tolerance <n>", "Allowed difference in dollars", "2")
   .option("--verbose", "Print every compared line, not only differences")
