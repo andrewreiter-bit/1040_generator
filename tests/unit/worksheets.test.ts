@@ -156,3 +156,21 @@ test("student loan interest: drawn for some younger households, deducted with it
   }
   assert.ok(drawn >= 10 && deducted >= 3, `drawn ${drawn}, deducted ${deducted}`);
 });
+
+test("IRA deduction worksheet: printed behind Schedule 1, line 13 ties to line 20", () => {
+  let seen = 0;
+  for (const p of ["original_random", "rivera_mfj", "jordan_single"]) for (let seed = 1; seed <= 150; seed++) {
+    const t = loadProfile(p)(seed, 2025);
+    const r = computeReturn(t);
+    const ws = worksheetsFor("f1040s1", t).find((w) => w.id === "IRA");
+    assert.equal(!!ws, !!r.schedule1.iraWorksheet, `${p} ${seed}`);
+    if (!ws) continue;
+    seen++;
+    assert.equal(ws.table!.totals!.you, r.schedule1.iraDeduction);
+    const rows = ws.table!.rows;
+    const twelve = rows.find((x) => x.line === "12")!;
+    assert.equal(Math.round((Number(twelve.you) + Number(twelve.spouse ?? 0)) * 100) / 100, r.schedule1.iraDeduction);
+    assert.equal("spouse" in rows[0], t.filingStatus === "MFJ");
+  }
+  assert.ok(seen >= 5, `${seen} IRA worksheets`);
+});

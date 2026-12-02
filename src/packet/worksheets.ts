@@ -14,6 +14,7 @@
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
 import { computeReturn } from "../tax/compute";
+import { IraDeductionLines } from "../tax/ira";
 import { namesOnReturn } from "../tax/household";
 import { PageHeader, Statement, StatementLine } from "./statement-pages";
 
@@ -26,6 +27,43 @@ export function worksheetHeader(t: FakeTaxpayer, subtitle: string): PageHeader {
 
 const L = (line: string, label: string, amount: number, extra: Partial<StatementLine> = {}): StatementLine =>
   ({ line, label, amount: Math.round(amount * 100) / 100, informational: !extra.flowsTo, ...extra });
+
+/**
+ * IRA Deduction Worksheet (Form 1040 instructions, Schedule 1 line 20): a column per person on a joint
+ * return. Lines 2–6 apply only when someone on the return is covered by a retirement plan at work;
+ * otherwise line 7 is the contribution limit.
+ */
+function iraWorksheet(t: FakeTaxpayer, w: IraDeductionLines): Statement {
+  const joint = t.filingStatus === "MFJ";
+  const any = w.covered[0] || w.covered[1];
+  const yesNo = (b: boolean) => (b ? "Yes" : "No");
+  const pair = (line: string, label: string, a: number | string | undefined, b?: number | string) =>
+    ({ line, label, you: a, ...(joint ? { spouse: b } : {}) });
+  const skip = "—";
+  const rows = [
+    pair("1a", "Covered by a retirement plan at work (W-2 box 13)?", yesNo(w.covered[0]), yesNo(w.covered[1])),
+    pair("2", "Phase-out end for your filing status", any ? w.line2[0] : skip, any ? w.line2[1] : skip),
+    pair("5", "Modified AGI (Form 1040 line 9 less Schedule 1 lines 11–19a, 23 and 25)", any ? w.line5 : skip, any ? w.line5 : skip),
+    pair("6", "Subtract line 5 from line 2", any ? Math.max(0, w.line2[0] - w.line5) : skip, any ? Math.max(0, w.line2[1] - w.line5) : skip),
+    pair("7", any ? "Deduction limit (full, reduced, or zero from line 6)" : "Contribution limit (no one covered by a plan at work)", w.line7[0], w.line7[1]),
+    pair("10", "Compensation: wages plus net self-employment earnings", w.line10, w.line10),
+    pair("11", "Traditional IRA contributions for the year", w.line11[0], w.line11[1]),
+    pair("12", "Deductible: smallest of lines 7, 10 and 11", w.line12[0], w.line12[1]),
+  ];
+  return {
+    id: "IRA", title: "IRA Deduction Worksheet — Schedule 1, Line 20", lines: [],
+    table: {
+      columns: [
+        { key: "line", label: "Line", width: 6 }, { key: "label", label: "", width: joint ? 58 : 74 },
+        { key: "you", label: "Your IRA", width: 18, money: true },
+        ...(joint ? [{ key: "spouse", label: "Spouse's IRA", width: 18, money: true }] : []),
+      ],
+      rows,
+      totals: { line: "13", label: "IRA deduction: add line 12 amounts", you: w.deduction },
+      totalsFlowTo: "Schedule 1 line 20",
+    },
+  };
+}
 
 /** The worksheets printed behind one form (empty when it needs none). */
 export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
@@ -88,6 +126,7 @@ export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
     }
   }
   if (formId === "f1040") out.push(...carryoverWorksheets(t));
+  if (formId === "f1040s1" && r.schedule1.iraWorksheet) out.push(iraWorksheet(t, r.schedule1.iraWorksheet));
   if (formId === "f1040s1" && r.worksheets.studentLoan) {
     const w = r.worksheets.studentLoan;
     out.push({ id: "SLI", title: "Student Loan Interest Deduction Worksheet — Schedule 1, Line 21", lines: [

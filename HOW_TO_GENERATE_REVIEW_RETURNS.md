@@ -206,6 +206,7 @@ Tax software prints its computation worksheets with the return, a summary page i
 | Federal return summary: filing information, income, deductions, tax and payments, the result, the effective rate | in front of Form 1040 | the Form 1040 lines it lists |
 | Qualified Dividends and Capital Gain Tax Worksheet (lines 1–25) | behind Form 1040, when it's used | line 25 = Form 1040 line 16 |
 | Social Security Benefits Worksheet (lines 1–18) | behind Form 1040, with benefits | line 1 = line 6a, line 18 = line 6b |
+| IRA Deduction Worksheet (lines 1a–13, a column per spouse on a joint return) | behind Schedule 1 | line 13 = Schedule 1 line 20 |
 | Student Loan Interest Deduction Worksheet (lines 1–9) | behind Schedule 1 | line 9 = Schedule 1 line 21; drawn from 2025 for about a quarter of households where someone is under 45 (Form 1098-E in the income documents list) |
 | Credit Limit Worksheet A (lines 1–3) | behind Schedule 8812 | line 3 = Schedule 8812 line 13 |
 | Federal Carryover Worksheet: amounts carried to next year (capital loss, passive losses by activity, QBI loss, investment interest, adoption credit), with the Capital Loss Carryover Worksheet (lines 1–13) when there's a capital loss carryover | behind Form 1040, last; only when something carries over | each line says where it goes next year, e.g. 2026 Schedule D line 14, Form 8582 line 1c |
