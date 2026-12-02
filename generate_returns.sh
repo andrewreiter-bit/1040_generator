@@ -12,6 +12,7 @@ if [ $# -lt 1 ]; then
   echo "Copy B only (W-2/1099/1098 without Copies A, 1, C, 2, D): COPIES=B ./generate_returns.sh jordan_single 100"
   echo "Scan-like (image-only, tilted, noisy): SCAN=office ./generate_returns.sh jordan_single 100   (light, office or fax)"
   echo "Labelled errors (2 per return, listed in the answer key): ERRORS=2 ./generate_returns.sh jordan_single 100"
+  echo "Other years (2025 by default; 2023 and 2024 are regression checks): YEARS=\"2023 2024 2025\" ./generate_returns.sh jordan_single 100"
   echo ""
   echo "Available profiles:"
   ls -1 profiles/factory_*.ts profiles/*.json 2>/dev/null | sed "s|^profiles/||" | sed 's/^factory_//; s/\.ts$//; s/\.json$//' | sed 's/^/  - /' || echo "  (none found in profiles/)"
@@ -43,7 +44,9 @@ if [ ! -f "profiles/factory_${CLEAN_NAME}.ts" ] && [ ! -f "profiles/${CLEAN_NAME
   exit 1
 fi
 
-YEARS=(2023 2024 2025)
+# YEARS: the tax years to make, 2025 by default. 2023 and 2024 are kept as regression checks only:
+# YEARS="2023 2024 2025" ./generate_returns.sh <profile> makes them too.
+read -r -a YEARS <<< "${YEARS:-2025}"
 for YEAR in "${YEARS[@]}"; do
   if [ ! -d "forms_${YEAR}" ] || [ ! -d "templates_${YEAR}" ]; then
     echo "Error: Missing year folder 'forms_${YEAR}' or 'templates_${YEAR}'."
@@ -53,9 +56,10 @@ done
 
 # fill loads the profile by name (--profile) and reads forms_<year>/templates_<year> in place, so
 # nothing in src/, forms/ or templates/ is copied or swapped.
-INDEX=1
+# Each year has a fixed seed, base + (year - 2022): 2023 → +1, 2024 → +2, 2025 → +3, 2026 → +4. So a
+# year's return is the same household whichever other years are made with it.
 for YEAR in "${YEARS[@]}"; do
-  YEAR_SEED=$((BASE_SEED + INDEX))
+  YEAR_SEED=$((BASE_SEED + YEAR - 2022))
   OUT_FILE="${CLEAN_NAME}_${YEAR}${SUFFIX}_return.pdf"
 
   echo "------------------------------------------------------------"
@@ -63,12 +67,10 @@ for YEAR in "${YEARS[@]}"; do
   echo "------------------------------------------------------------"
 
   npm run fill:common -- --profile "$CLEAN_NAME" -y "$YEAR" --seed "$YEAR_SEED" --merge --clean --merge-name "$OUT_FILE"
-
-  INDEX=$((INDEX + 1))
 done
 
 echo "============================================================"
-echo "Done! Created 3 merged returns in output/:"
+echo "Done! Created ${#YEARS[@]} merged return(s) in output/:"
 for YEAR in "${YEARS[@]}"; do
   echo "  - output/${CLEAN_NAME}_${YEAR}${SUFFIX}_return.pdf"
 done

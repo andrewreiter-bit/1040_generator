@@ -12,13 +12,13 @@ const base: GenerateSettings = {
   worksheets: false, itemize: false, errors: 0, scan: "", copyBOnly: false,
 };
 
-test("returns: one fill:common run per year, seeds base+1, +2 like generate_returns.sh", () => {
+test("returns: one fill:common run per year, seed base + (year − 2022) like generate_returns.sh", () => {
   const steps = planSteps({ ...base, years: [2026, 2025], worksheets: true, errors: 2, itemize: true, copyBOnly: true, scan: "fax" });
   assert.deepEqual(steps.map((s) => s.label), ["2025 return", "2026 return"]);
   const [a, b] = steps.map((s) => s.args);
   assert.equal(a[0], "fill:common");
-  assert.equal(a[a.indexOf("--seed") + 1], "101");
-  assert.equal(b[b.indexOf("--seed") + 1], "102");
+  assert.equal(a[a.indexOf("--seed") + 1], "103");
+  assert.equal(b[b.indexOf("--seed") + 1], "104");
   assert.equal(a[a.indexOf("--merge-name") + 1], "rivera_mfj_2025_itemized_copyB_errors_scan-fax_return.pdf");
   for (const flag of ["--worksheets", "--merge", "--clean"]) assert.ok(a.includes(flag), flag);
   assert.equal(a[a.indexOf("--errors") + 1], "2");

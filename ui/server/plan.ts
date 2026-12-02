@@ -15,7 +15,7 @@ export interface GenerateSettings {
   kind: "returns" | "tiers";
   profile: string;
   seed: number;
-  years: number[];          // returns: one packet per year (seed + 1, + 2, … as generate_returns.sh does)
+  years: number[];          // returns: one packet per year (seed + year − 2022, as generate_returns.sh does)
   tiers: Tier[];            // tiers: one packet per tier, all for the same household
   worksheets: boolean;      // returns only
   itemize: boolean;         // returns only (FORCE_ITEMIZE=1)
@@ -87,8 +87,10 @@ export function planSteps(s: GenerateSettings): Step[] {
     }));
   }
   const suffix = [s.itemize && "itemized", s.copyBOnly && "copyB", s.errors && "errors", s.scan && `scan-${s.scan}`].filter(Boolean).join("_");
-  return [...s.years].sort().map((year, i) => {
-    const args = ["fill:common", "--", ...shared, "-y", String(year), "--seed", String(s.seed + i + 1),
+  // Each year's seed is base + (year - 2022), as generate_returns.sh does, so 2025 is seed + 3 whichever
+  // other years are ticked, and the app and the script make the same household.
+  return [...s.years].sort().map((year) => {
+    const args = ["fill:common", "--", ...shared, "-y", String(year), "--seed", String(s.seed + year - 2022),
       "--merge-name", `${s.profile}_${year}${suffix ? `_${suffix}` : ""}_return.pdf`];
     if (s.worksheets) args.push("--worksheets");
     if (s.errors) args.push("--errors", String(s.errors));
