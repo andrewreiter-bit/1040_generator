@@ -26,7 +26,7 @@ export interface ScheduleALines {
   line1: number; line2: number; line3: number; line4: number;
   line5a: number; salesTaxElected: boolean; line5b: number; line5c: number; line5d: number;
   saltCap: number; line5e: number; line7: number;
-  line8a: number; line8c: number; line8e: number; line9: number; line10: number;
+  line8a: number; line8c: number; line8d: number; line8e: number; line9: number; line10: number;
   line11: number; line12: number; line13: number; line14: number;
   /** 2026 on: the 0.5%-of-AGI floor taken off the year's gifts (§ 170(b)(1)(I)). */
   charityFloor: number;
@@ -61,7 +61,13 @@ export function scheduleA(t: FakeTaxpayer, agi: number, R: Rounder, gamblingWinn
   const line7 = line5e;
   const line8a = R(it.mortgageInterest1098 ?? 0);
   const line8c = R(it.mortgagePoints ?? 0);
-  const line8e = sum([line8a, line8c]);
+  // Line 8d (2026 on): mortgage insurance premiums, less 10% for each $1,000 ($500 separate) or part of
+  // one that AGI is over $100,000 ($50,000), so nothing at $110,000 ($55,000) and up (§ 163(h)(3)(E)).
+  const mip = t.taxYear >= 2026 ? R(it.mortgageInsurancePremiums ?? 0) : 0;
+  const mfs = t.filingStatus === "MFS";
+  const steps = Math.ceil(Math.max(0, agi - (mfs ? 50000 : 100000)) / (mfs ? 500 : 1000) - 1e-9);
+  const line8d = mip ? Math.max(0, R(mip * (1 - Math.min(1, steps * 0.1)))) : 0;
+  const line8e = sum([line8a, line8c, line8d]);
   const line9 = R(investmentInterest);   // Form 4952 line 8
   const line10 = sum([line8e, line9]);
   const by = it.charityByLimit;
@@ -106,7 +112,7 @@ export function scheduleA(t: FakeTaxpayer, agi: number, R: Rounder, gamblingWinn
   const line17 = sum([line4, line7, line10, line14, line15, line16]);
   return {
     line1, line2, line3, line4, line5a, salesTaxElected: it.stateLocalTax?.kind === "sales", line5b, line5c, line5d,
-    saltCap: cap, line5e, line7, line8a, line8c, line8e, line9, line10, line11, line12, line13, line14, charityFloor, line15, line16, line17,
+    saltCap: cap, line5e, line7, line8a, line8c, line8d, line8e, line9, line10, line11, line12, line13, line14, charityFloor, line15, line16, line17,
     gamblingLosses, qualifiedDisasterLoss, form4684, casualtyUnsupported,
     electToItemize: !!it.electToItemize, charityLimitMayApply,
   };

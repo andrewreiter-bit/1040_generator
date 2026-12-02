@@ -237,6 +237,8 @@ export interface ItemizedDeductions {
   personalPropertyTax?: number;      // 5c
   mortgageInterest1098?: number;     // 8a (home acquisition debt assumed within the limit)
   mortgagePoints?: number;           // 8c
+  /** Qualified mortgage insurance premiums (line 8d, 2026 on; § 163(h)(3)(E)), before the AGI phase-out. */
+  mortgageInsurancePremiums?: number;
   charityCash?: number;              // 11
   /** 12. Kept at $500 or less (no Form 8283). */
   charityNonCash?: number;
@@ -636,6 +638,14 @@ export interface FakeTaxpayer {
   spouseFirstName: string | null;
   spouseLastName: string | null;
   spouseSSN: string | null;
+  /**
+   * Whether `ssn` / `spouseSSN` is an SSN valid for employment, issued by the return's due date.
+   * Omitted = yes. `false` is a number that doesn't qualify (an ITIN, or an SSN not valid for work):
+   * no child tax credit unless a spouse on a joint return has one (the children count for the credit
+   * for other dependents instead), and no tips, overtime or senior deduction for that person.
+   */
+  ssnValidForEmployment?: boolean;
+  spouseSsnValidForEmployment?: boolean;
   spouseDateOfBirth: string | null;
   spouseOccupation: string | null;
 

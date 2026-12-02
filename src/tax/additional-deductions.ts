@@ -21,7 +21,7 @@
  * No joint-return requirement.
  */
 import { FakeTaxpayer, VehicleLoan } from "../faker/taxpayer";
-import { includedW2s } from "./household";
+import { hasValidSsn, includedW2s } from "./household";
 import { Rounder, sumWith } from "./rounding";
 
 export const ADDITIONAL_DEDUCTIONS = {
@@ -58,7 +58,7 @@ export function schedule1APartsIIToIV(t: FakeTaxpayer, magi: number, R: Rounder)
   const joint = t.filingStatus === "MFJ";
   // Tips and overtime: a married filer must file jointly, and the recipient needs an SSN.
   const married = joint || t.filingStatus === "MFS";
-  const w2s = includedW2s(t).filter((w) => (w.employee === "spouse" ? !!t.spouseSSN : !!t.ssn));
+  const w2s = includedW2s(t).filter((w) => hasValidSsn(t, w.employee === "spouse" ? "spouse" : "primary"));
   const out: Schedule1APartsIIToIV = {};
 
   const tipped = w2s.filter((w) => w.tippedOccupation && (w.socialSecurityTips ?? 0) > 0);

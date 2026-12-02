@@ -49,9 +49,19 @@ export function isQualifyingChild(dep: Dependent, t: FakeTaxpayer): boolean {
   return dep.monthsInHome > 6 || dep.birthYear === t.taxYear;
 }
 
-/** Child tax credit: a qualifying child under 17 with an SSN valid for employment (§ 24(c), (h)(7)). */
+/** The filer (or spouse) has an SSN valid for employment (not an ITIN). */
+export function hasValidSsn(t: FakeTaxpayer, who: "primary" | "spouse"): boolean {
+  return who === "primary" ? !!t.ssn && t.ssnValidForEmployment !== false : !!t.spouseSSN && t.spouseSsnValidForEmployment !== false;
+}
+
+/**
+ * Child tax credit: a qualifying child under 17 with an SSN valid for employment (§ 24(c), (h)(7)),
+ * and from 2025 a filer with one too (on a joint return, either spouse; Schedule 8812 instructions).
+ * Children who miss it count for the credit for other dependents instead.
+ */
 export function qualifiesForChildTaxCredit(dep: Dependent, t: FakeTaxpayer): boolean {
-  return isQualifyingChild(dep, t) && ageAtYearEnd(dep.birthYear, t.taxYear) < 17 && dep.ssnValidForEmployment !== false;
+  const filerSsn = t.taxYear < 2025 || hasValidSsn(t, "primary") || (t.filingStatus === "MFJ" && hasValidSsn(t, "spouse"));
+  return filerSsn && isQualifyingChild(dep, t) && ageAtYearEnd(dep.birthYear, t.taxYear) < 17 && dep.ssnValidForEmployment !== false;
 }
 
 /** Every other dependent on the return gets the $500 credit for other dependents. */
