@@ -115,6 +115,9 @@ export function checkPrereqs(root: string): Check[] {
   ];
 }
 
+/** Paths sent to the screens use / on every system (Windows uses a backslash on disk). */
+const toPosix = (p: string) => p.split(path.sep).join("/");
+
 export interface PacketInfo {
   pdf: string; key: string;           // paths relative to the project root
   profile?: string; taxYear?: number; pageCount?: number;
@@ -142,7 +145,7 @@ export function listRuns(root: string, outputDir = path.join(root, "output")): R
       const pdf = path.join(dir, k.packet.file);
       if (!fs.existsSync(pdf)) continue;
       packets.push({
-        pdf: path.relative(root, pdf), key: path.relative(root, full),
+        pdf: toPosix(path.relative(root, pdf)), key: toPosix(path.relative(root, full)),
         profile: k.packet.profile, taxYear: k.packet.taxYear, pageCount: k.packet.pageCount,
         errors: Array.isArray(k.errors) ? k.errors.length : 0,
         worksheets: !!k.returnSummary || (k.documents ?? []).some((d: any) => d.worksheets?.length),
@@ -151,7 +154,7 @@ export function listRuns(root: string, outputDir = path.join(root, "output")): R
     }
     if (packets.length) {
       packets.sort((a, b) => a.pdf.localeCompare(b.pdf));
-      runs.push({ folder: path.relative(root, dir) || ".", modified: fs.statSync(dir).mtime.toISOString(), packets });
+      runs.push({ folder: toPosix(path.relative(root, dir)) || ".", modified: fs.statSync(dir).mtime.toISOString(), packets });
     }
   };
   walk(outputDir, 0);

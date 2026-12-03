@@ -30,6 +30,38 @@ const OUTPUT = path.join(ROOT, "output");
 const UI_OUT = path.join(OUTPUT, "ui");
 const DIST = path.join(ROOT, "ui", "dist");
 const PORT = Number(process.env.PORT ?? 5174);
+const WINDOWS = process.platform === "win32";
+
+/**
+ * `npm run …` the same way on a Mac and a PC. Started from `npm run ui`, npm_execpath is npm's own
+ * script, so it runs under this Node with no shell (on Windows `npm` is a .cmd file, which Node won't
+ * start without one). On a Mac each job gets its own process group so Cancel can stop all of it.
+ */
+function npm(args: string[], env: Record<string, string>): ChildProcess {
+  const opts = { cwd: ROOT, env: { ...process.env, FORCE_COLOR: "0", ...env }, windowsHide: true, detached: !WINDOWS };
+  const npmCli = process.env.npm_execpath;
+  return npmCli && /\.c?js$/.test(npmCli)
+    ? spawn(process.execPath, [npmCli, ...args], opts)
+    : spawn(WINDOWS ? "npm.cmd" : "npm", args, { ...opts, shell: WINDOWS });
+}
+
+/** Stop a job's process and everything it started. */
+function stop(child: ChildProcess) {
+  if (!child.pid) return;
+  try {
+    if (WINDOWS) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
+    else process.kill(-child.pid, "SIGTERM");
+  } catch { /* already gone */ }
+}
+
+/** Open a folder in Finder or File Explorer, or a web page in the default browser. */
+function openOnDesktop(target: string) {
+  if (WINDOWS) spawn("cmd", ["/c", "start", "", target], { detached: true, windowsHide: true });
+  else spawn(process.platform === "darwin" ? "open" : "xdg-open", [target], { detached: true });
+}
+
+/** Paths sent to the screens use / on every system. */
+const posix = (p: string) => p.split(path.sep).join("/");
 
 type State = "queued" | "running" | "done" | "failed" | "cancelled";
 interface Job {
@@ -49,10 +81,10 @@ function log(job: Job, text: string) {
 
 function run(job: Job, args: string[], env: Record<string, string>): Promise<number> {
   return new Promise((resolve) => {
-    const child = spawn("npm", ["run", "-s", ...args], { cwd: ROOT, detached: true, env: { ...process.env, FORCE_COLOR: "0", ...env } });
+    const child = npm(["run", "-s", ...args], env);
     running = { job, child };
-    child.stdout.on("data", (d) => log(job, String(d)));
-    child.stderr.on("data", (d) => log(job, String(d)));
+    child.stdout!.on("data", (d) => log(job, String(d)));
+    child.stderr!.on("data", (d) => log(job, String(d)));
     child.on("close", (code) => resolve(code ?? 1));
   });
 }
@@ -139,7 +171,7 @@ function readBody(req: http.IncomingMessage): Promise<any> {
   });
 }
 
-const publicJob = (j: Job) => ({ ...j, folder: j.folder && path.relative(ROOT, j.folder) });
+const publicJob = (j: Job) => ({ ...j, folder: j.folder && posix(path.relative(ROOT, j.folder)) });
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -186,7 +218,7 @@ const server = http.createServer(async (req, res) => {
       if (!job) return send(res, 404, { error: "No such job." });
       if (job.state === "queued" || job.state === "running") {
         job.state = "cancelled";
-        if (running?.job === job && running.child?.pid) try { process.kill(-running.child.pid, "SIGTERM"); } catch { /* already gone */ }
+        if (running?.job === job && running.child) stop(running.child);
       }
       return send(res, 200, publicJob(job));
     }
@@ -202,7 +234,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/open" && req.method === "POST") {
       const dir = insideOutput((await readBody(req)).path ?? "");
       if (!dir || !fs.existsSync(dir)) return send(res, 404, { error: "Not found." });
-      spawn(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [dir], { detached: true });
+      openOnDesktop(dir);
       return send(res, 200, { ok: true });
     }
     // The built screens; any other path gets index.html.
@@ -220,5 +252,5 @@ fs.mkdirSync(UI_OUT, { recursive: true });
 server.listen(PORT, "127.0.0.1", () => {
   const url = `http://localhost:${PORT}`;
   console.log(`1040 Generator is running at ${url}  (Ctrl+C to stop)`);
-  if (!process.env.NO_OPEN) spawn(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [url], { detached: true });
+  if (!process.env.NO_OPEN) openOnDesktop(url);
 });

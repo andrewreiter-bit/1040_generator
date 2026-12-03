@@ -4,17 +4,103 @@ The 1040 Generator has a small app that runs in your web browser. It does the sa
 
 It has three screens: **Generate** makes packets, **Review** shows a packet beside its answer key, and **Profiles** builds a new kind of household with checkboxes.
 
-## One-time setup (Mac)
+## Setup
 
-1. Install Node.js from [nodejs.org](https://nodejs.org) (the LTS version).
-2. Get the project folder, and the `forms_2025/` and `templates_2025/` folders, from a developer. Put those two folders inside the project folder.
-3. In Finder, double-click **Start 1040 Generator.command** in the project folder. The first time, macOS may say it's from an unidentified developer: right-click it, choose **Open**, then **Open** again.
+Setup takes about ten minutes. Each step is a command to copy and paste: on a Mac into **Terminal** (in Applications → Utilities), on a PC into **PowerShell** (search for it in the Start menu). Paste one block, press Return, and wait for it to finish before the next.
 
-The first start installs the packages (a minute or two). After that a Terminal window opens and the app opens in your browser at http://localhost:5174. **Leave the Terminal window open while you use the app**; close it to stop.
+You'll need the forms file, `1040_forms_2025.zip`, from whoever runs the project. It holds the `forms_2025/` and `templates_2025/` folders, which aren't on GitHub. Save it to your **Downloads** folder.
 
-If something is missing (Node.js, the packages, the forms), the app says so at the top of the page and what to do.
+### Mac
 
-Developers can start it with `npm run ui` instead.
+1. **Install Node.js.** Download the LTS installer from [nodejs.org](https://nodejs.org) and run it. Then check it worked (it prints a version such as `v24.11.0`):
+
+   ```bash
+   node --version
+   ```
+
+2. **Get the project.** This puts it in a folder called `1040_generator` in your home folder. If a box asks to install the "command line developer tools", click **Install**, wait for it to finish, and paste the command again.
+
+   ```bash
+   cd ~ && git clone https://github.com/andrewreiter-bit/1040_generator.git
+   ```
+
+3. **Add the forms and install the packages** (a minute or two):
+
+   ```bash
+   cd ~/1040_generator && unzip -oq ~/Downloads/1040_forms_2025.zip && npm install
+   ```
+
+4. **Start the app.** It opens in your browser at http://localhost:5174.
+
+   ```bash
+   cd ~/1040_generator && npm run ui
+   ```
+
+### Windows PC
+
+1. **Install Node.js and Git.** Accept any prompts. Then **close PowerShell and open a new one**, so it can find them.
+
+   ```powershell
+   winget install -e --id OpenJS.NodeJS.LTS; winget install -e --id Git.Git
+   ```
+
+   In the new window, check they worked (each prints a version):
+
+   ```powershell
+   node --version; git --version
+   ```
+
+2. **Get the project.** This puts it in a folder called `1040_generator` in your home folder.
+
+   ```powershell
+   cd $HOME; git clone https://github.com/andrewreiter-bit/1040_generator.git
+   ```
+
+3. **Add the forms and install the packages** (a minute or two):
+
+   ```powershell
+   cd $HOME\1040_generator; Expand-Archive -Force "$HOME\Downloads\1040_forms_2025.zip" .; npm.cmd install
+   ```
+
+4. **Start the app.** It opens in your browser at http://localhost:5174. If Windows Firewall asks about Node.js, you can click **Cancel**: the app only talks to your own computer.
+
+   ```powershell
+   cd $HOME\1040_generator; npm.cmd run ui
+   ```
+
+   (Use `npm.cmd`, not `npm`: PowerShell's default settings can block plain `npm` with "running scripts is disabled on this system".)
+
+## Every time after that
+
+Start the app with the same command as step 4. **Leave the Terminal or PowerShell window open while you use the app**; close it, or press Ctrl+C in it, to stop.
+
+| | Mac (Terminal) | PC (PowerShell) |
+|---|---|---|
+| Start the app | `cd ~/1040_generator && npm run ui` | `cd $HOME\1040_generator; npm.cmd run ui` |
+| Get the latest version | `cd ~/1040_generator && git pull && npm install` | `cd $HOME\1040_generator; git pull; npm.cmd install` |
+
+Getting the latest version keeps your forms folders, saved profiles and generated packets: they aren't part of what `git pull` changes.
+
+Instead of typing the start command, you can double-click **Start 1040 Generator.command** (Mac) or **Start 1040 Generator.cmd** (PC) in the `1040_generator` folder. The first time, macOS may say it's from an unidentified developer (right-click it, choose **Open**, then **Open** again), and Windows may say "Windows protected your PC" (click **More info**, then **Run anyway**).
+
+## If something goes wrong
+
+- **The app says "Not ready yet"** at the top of the page: it names what's missing (Node.js, the packages, the forms) and what to do.
+- **`command not found: npm`** (Mac) or **`npm.cmd is not recognized`** (PC): Node.js isn't installed, or the window was opened before it was. Close the window, open a new one and try again.
+- **`unzip: cannot find or open`** or **`Expand-Archive: ... does not exist`**: the forms file isn't in Downloads under the name `1040_forms_2025.zip`. Move or rename it, then repeat step 3.
+- **`destination path '1040_generator' already exists`**: the project is already there; skip to step 3.
+- **The app shows no 2025 in the tax years**: the forms folders didn't land in the project folder. Repeat step 3.
+- **Port 5174 is in use**: the app is probably already running in another window. Use that one, or close it first.
+
+## For whoever sends the forms file
+
+Make it once from the project folder (Mac):
+
+```bash
+cd ~/1040_generator && zip -rq ~/Desktop/1040_forms_2025.zip forms_2025 templates_2025
+```
+
+This puts `1040_forms_2025.zip` (about 35 MB) on your Desktop, with the two folders at its top level, ready to share on Google Drive. When the 2026 forms are ready, do the same with `forms_2026` and `templates_2026`.
 
 ## Generate
 
@@ -31,7 +117,7 @@ Developers can start it with `npm run ui` instead.
    - *Scan look*: makes the packet look scanned (image only, slightly tilted and noisy): light, office or fax.
 5. Click **Generate**. The run appears on the right with a progress bar. You can queue more runs; they go one at a time. **Cancel** stops a run.
 
-When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show in Finder** opens its folder.
+When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show folder** opens its folder in Finder or File Explorer.
 
 ## Review
 
@@ -81,7 +167,7 @@ A second run of the same profile on the same day goes to `2026-12-02_rivera_mfj_
 ## For developers
 
 - `npm run ui` builds the screens (`ui/dist/`) and starts the server (`ui/server/server.ts`) on 127.0.0.1:5174, then opens the browser. `NO_OPEN=1` skips the browser; `PORT` changes the port.
-- `npm run ui:dev` runs the server and Vite's dev server (http://127.0.0.1:5173, hot reload, `/api` passed through to 5174).
+- `npm run ui:dev` (Mac and Linux; it uses `sh`) runs the server and Vite's dev server (http://127.0.0.1:5173, hot reload, `/api` passed through to 5174).
 - `npm run ui:typecheck` checks the screens; `npm run typecheck` covers the server.
 - The server runs the existing npm scripts one job at a time, each into a work folder (`OUTPUT_DIR`), then `npm run stamp` makes the dated copy. `ui/server/plan.ts` turns a request into the commands and holds the prerequisite checks; `tests/unit/ui-plan.test.ts` tests it.
 - File requests are limited to `output/`. Jobs live in memory, so the list clears when the server stops; the folders stay.
