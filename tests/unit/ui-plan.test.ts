@@ -66,7 +66,7 @@ test("listRuns finds folders of packets, skips work folders and non-keys", async
   put("ui/.work_x/b.pdf", ""); put("ui/.work_x/b.json", key("b.pdf"));
   const runs = listRuns(tmp, out);
   assert.equal(runs.length, 1);
-  assert.equal(runs[0].folder, path.join("output", "ui", "run1"));
+  assert.equal(runs[0].folder, "output/ui/run1");   // / on every system
   assert.deepEqual(runs[0].packets.map((p) => [path.basename(p.pdf), p.errors, p.worksheets, p.pageCount]), [["a.pdf", 2, true, 9]]);
   fs.rmSync(tmp, { recursive: true, force: true });
 });

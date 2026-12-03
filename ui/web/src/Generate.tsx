@@ -126,7 +126,7 @@ function JobCard({ job, onCancel }: { job: Job; onCancel: () => void }) {
       {job.error && <p className="banner bad">{job.error}</p>}
       {job.state === "done" && job.folder && (
         <>
-          <div className="muted">{job.folder}/ <button className="link" onClick={() => api.open(job.folder!)}>Show in Finder</button></div>
+          <div className="muted">{job.folder}/ <button className="link" onClick={() => api.open(job.folder!)}>Show folder</button></div>
           <ul className="files">
             {job.files.map((f) => {
               const p = `${job.folder}/${f}`;

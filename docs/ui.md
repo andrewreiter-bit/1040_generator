@@ -12,6 +12,16 @@ It has three screens: **Generate** makes packets, **Review** shows a packet besi
 
 The first start installs the packages (a minute or two). After that a Terminal window opens and the app opens in your browser at http://localhost:5174. **Leave the Terminal window open while you use the app**; close it to stop.
 
+## One-time setup (Windows PC)
+
+1. Install Node.js from [nodejs.org](https://nodejs.org): download the **LTS** Windows installer (`.msi`), run it and accept the defaults. You don't need the optional "Tools for Native Modules".
+2. Get the project folder, and the `forms_2025/` and `templates_2025/` folders, from a developer. If they come as a `.zip`, right-click it, choose **Extract All**, and use the extracted folder: the app can't run from inside the zip. Put the two forms folders inside the project folder.
+3. In File Explorer, double-click **Start 1040 Generator.cmd** in the project folder. (If File Explorer hides file extensions, it shows as **Start 1040 Generator**, with a gear icon.) The first time, Windows may say "Windows protected your PC": click **More info**, then **Run anyway**.
+
+The first start installs the packages (a minute or two). After that a black Command Prompt window stays open and the app opens in your browser at http://localhost:5174. **Leave that window open while you use the app**; close it to stop. If Windows Firewall asks about Node.js, you can click **Cancel**: the app only talks to your own computer.
+
+## If something is missing
+
 If something is missing (Node.js, the packages, the forms), the app says so at the top of the page and what to do.
 
 Developers can start it with `npm run ui` instead.
@@ -31,7 +41,7 @@ Developers can start it with `npm run ui` instead.
    - *Scan look*: makes the packet look scanned (image only, slightly tilted and noisy): light, office or fax.
 5. Click **Generate**. The run appears on the right with a progress bar. You can queue more runs; they go one at a time. **Cancel** stops a run.
 
-When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show in Finder** opens its folder.
+When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show folder** opens its folder in Finder or File Explorer.
 
 ## Review
 
@@ -81,7 +91,7 @@ A second run of the same profile on the same day goes to `2026-12-02_rivera_mfj_
 ## For developers
 
 - `npm run ui` builds the screens (`ui/dist/`) and starts the server (`ui/server/server.ts`) on 127.0.0.1:5174, then opens the browser. `NO_OPEN=1` skips the browser; `PORT` changes the port.
-- `npm run ui:dev` runs the server and Vite's dev server (http://127.0.0.1:5173, hot reload, `/api` passed through to 5174).
+- `npm run ui:dev` (Mac and Linux; it uses `sh`) runs the server and Vite's dev server (http://127.0.0.1:5173, hot reload, `/api` passed through to 5174).
 - `npm run ui:typecheck` checks the screens; `npm run typecheck` covers the server.
 - The server runs the existing npm scripts one job at a time, each into a work folder (`OUTPUT_DIR`), then `npm run stamp` makes the dated copy. `ui/server/plan.ts` turns a request into the commands and holds the prerequisite checks; `tests/unit/ui-plan.test.ts` tests it.
 - File requests are limited to `output/`. Jobs live in memory, so the list clears when the server stops; the folders stay.
