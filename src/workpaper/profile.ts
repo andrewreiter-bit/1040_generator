@@ -14,6 +14,7 @@
  * findings and as DIFFERS in --compare, which is the point of the cross-check.
  */
 import type { FakeTaxpayer } from "../faker/taxpayer";
+import { isValidEin, isValidSsn } from "../faker/tin";
 
 type Owner = "taxpayer" | "spouse" | "joint";
 export interface WorkpaperProfile { profile: Record<string, any>; notCarried: string[] }
@@ -396,14 +397,13 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
  * The skill (engine/ids.py) replaces any issuer TIN/EIN, and any SSN outside `household`, that fails its
  * format rules, so its documents would show a different number from our return. Names each one.
  */
-const BAD_EIN_PREFIXES = new Set([0, 7, 8, 9, 17, 18, 19, 28, 29, 49, 69, 70, 78, 79, 89, 96, 97]);
-const validEin = (v: string) => { const m = v.match(/^(\d{2})-(\d{7})$/); return !!m && !BAD_EIN_PREFIXES.has(Number(m[1])) && Number(m[2]) !== 0; };
+const validEin = isValidEin;
+/** An SSN, or an ITIN (9XX with group 50–65, 70–88, 90–92 or 94–99), as the skill accepts either. */
 const validSsn = (v: string) => {
-  const m = v.match(/^(\d{3})-(\d{2})-(\d{4})$/);
-  if (!m) return false;
-  const [a, g, n] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  return (a >= 1 && a <= 899 && a !== 666 && g !== 0 && n !== 0 && !["078-05-1120", "219-09-9999", "123-45-6789"].includes(v))
-    || (m[1].startsWith("9") && ((g >= 50 && g <= 65) || (g >= 70 && g <= 88) || [90, 91, 92].includes(g) || g >= 94) && n !== 0);
+  if (isValidSsn(v)) return true;
+  const m = v.match(/^9\d{2}-(\d{2})-(\d{4})$/);
+  const g = Number(m?.[1]);
+  return !!m && ((g >= 50 && g <= 65) || (g >= 70 && g <= 88) || [90, 91, 92].includes(g) || g >= 94) && m[2] !== "0000";
 };
 function idsTheSkillReplaces(p: Record<string, any>): string[] {
   const bad = new Map<string, string>();

@@ -118,7 +118,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
     firstName,
     middleInitial: "M",
     lastName,
-    ssn: "123-45-6789",
+    ssn: "318-52-4076",
     dateOfBirth: birthDateStr,
     occupation: "Software Engineer",
     phone: "(555) 234-5678",

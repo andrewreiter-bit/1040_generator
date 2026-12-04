@@ -14,6 +14,7 @@
  */
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, ScheduleK1 } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { cityStateZip } from "./zip";
 import { ssWageBase } from "./tax-year";
 
@@ -41,7 +42,7 @@ function oneK1(f: Faker, t: FakeTaxpayer): ScheduleK1 {
   const owner = t.filingStatus === "MFJ" && f.datatype.boolean({ probability: 0.35 }) ? "spouse" : "primary";
   const surname = f.person.lastName();
   const company = baseName(f.company.name());
-  const ein = `${f.number.int({ min: 10, max: 99 })}-${f.string.numeric(7)}`;
+  const ein = fakeEin(f);
   const entityAddress = `${f.location.streetAddress()}, ${cityStateZip(f)}`;
 
   // Draws in a fixed order (every draw happens whatever the type, so later K-1s don't shift).

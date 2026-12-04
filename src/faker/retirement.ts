@@ -17,6 +17,7 @@
  */
 import { Faker } from "@faker-js/faker";
 import { DistributionCode, FakeTaxpayer, Retirement1099R } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { cityStateZip } from "./zip";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -28,7 +29,7 @@ function payer(faker: Faker, kind: "ira" | "pension" | "roth" | "plan") {
   const suffix = { ira: "IRA Custodian", pension: "Pension Plan", roth: "Roth IRA Custodian", plan: "401(k) Plan" }[kind];
   return {
     payerName: `${faker.company.name()} ${suffix}`,
-    payerTin: `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`,
+    payerTin: fakeEin(faker),
     payerStreet: faker.location.streetAddress(),
     payerCity: cityStateZip(faker),
     accountNumber: faker.string.numeric(10),

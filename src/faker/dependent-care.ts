@@ -8,6 +8,7 @@
  */
 import { Faker } from "@faker-js/faker";
 import { CareProvider, DependentCare, FakeTaxpayer } from "./taxpayer";
+import { fakeEin, fakeDependentSsn } from "./tin";
 import { includedW2s } from "../tax/household";
 import { isQualifyingCarePerson } from "../tax/dependent-care";
 import { cityStateZip } from "./zip";
@@ -24,8 +25,8 @@ function provider(faker: Faker): Omit<CareProvider, "amountPaid"> {
     street: faker.location.streetAddress(),
     city: cityStateZip(faker),
     tin: center
-      ? `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`
-      : `${faker.number.int({ min: 100, max: 665 })}-${faker.string.numeric(2)}-${faker.string.numeric(4)}`,
+      ? fakeEin(faker)
+      : fakeDependentSsn(faker),
   };
 }
 

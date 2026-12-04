@@ -16,6 +16,7 @@
  */
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, Interest1099, Retirement1099R } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { additionalStandardDeduction, standardDeduction } from "./tax-year";
 import { cityStateZip, zipInState } from "./zip";
 
@@ -27,7 +28,6 @@ function fakeSSN(faker: Faker): string {
   do { area = faker.number.int({ min: 1, max: 899 }); } while (area === 666);
   return `${String(area).padStart(3, "0")}-${String(faker.number.int({ min: 1, max: 99 })).padStart(2, "0")}-${String(faker.number.int({ min: 1, max: 9999 })).padStart(4, "0")}`;
 }
-const fakeTin = (faker: Faker) => `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`;
 
 /** Top of AGI for a positive credit: just under the $17,500 single limit. */
 const AGI_CAP = 17400;
@@ -47,7 +47,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   const hasInterest = faker.datatype.boolean({ probability: 0.5 });
   const interestAmt = dollars(faker, 5, 150);
   const interest1099s: Interest1099[] = hasInterest
-    ? [{ payerName: `${faker.company.name()} Bank`, payerTin: fakeTin(faker), interestIncome: interestAmt, earlyWithdrawalPenalty: 0, usSavingsBondInterest: 0 }]
+    ? [{ payerName: `${faker.company.name()} Bank`, payerTin: fakeEin(faker), interestIncome: interestAmt, earlyWithdrawalPenalty: 0, usSavingsBondInterest: 0 }]
     : [];
   const interest = hasInterest ? interestAmt : 0;
 
@@ -57,7 +57,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   const payer: Retirement1099R = {
     recipient: "primary",
     payerName: elderly ? `${faker.company.name()} Pension Plan` : `${faker.company.name()} Disability Plan`,
-    payerTin: fakeTin(faker), payerStreet: faker.location.streetAddress(), payerCity: cityStateZip(faker),
+    payerTin: fakeEin(faker), payerStreet: faker.location.streetAddress(), payerCity: cityStateZip(faker),
     accountNumber: faker.string.numeric(10),
     grossDistribution: pension, taxableAmount: pension, taxableAmountNotDetermined: false, totalDistribution: false,
     federalWithheld: withheld, distributionCode: elderly ? "7" : "3", iraSepSimple: false,

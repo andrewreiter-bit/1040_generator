@@ -12,6 +12,7 @@
  */
 import { Faker } from "@faker-js/faker";
 import { FakeTaxpayer, HsaAccount } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { cityStateZip } from "./zip";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -29,7 +30,7 @@ export function addHsa(faker: Faker, t: FakeTaxpayer, limit: { self: number; fam
   const trustee = {
     name: `${faker.company.name()} HSA Bank`, street: faker.location.streetAddress(),
     city: cityStateZip(faker),
-    tin: `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`,
+    tin: fakeEin(faker),
   };
   const account = faker.string.numeric(10);
 
