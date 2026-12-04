@@ -25,6 +25,7 @@ export interface GenerateSettings {
   scan: "" | (typeof SCANS)[number];
   copyBOnly: boolean;
   workpaper?: boolean;      // returns only: Tax Workpaper Builder profile (and build, if the skill is set up)
+  plant?: number;           // with workpaper: issues planted in the client documents (src/workpaper/plant.ts)
 }
 
 export interface Step {
@@ -82,6 +83,8 @@ export function validate(s: GenerateSettings, root: string): string | null {
     const missing = s.years.filter((y) => !have.includes(y));
     if (missing.length) return `No forms for ${missing.join(", ")} (forms_${missing[0]}/ and templates_${missing[0]}/ are needed).`;
     if (!Number.isInteger(s.errors) || s.errors < 0 || s.errors > 10) return "Errors per return must be 0 to 10.";
+    if (s.plant && (!Number.isInteger(s.plant) || s.plant < 0 || s.plant > 4)) return "Document issues must be 0 to 4.";
+    if (s.plant && !s.workpaper) return "Document issues are planted in the workpaper's client documents; tick With workpaper.";
   } else {
     if (s.workpaper) return "With workpaper is for returns only; page tiers aren't tax-consistent.";
     if (!s.tiers?.length) return "Pick at least one page tier.";

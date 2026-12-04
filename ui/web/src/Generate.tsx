@@ -10,7 +10,7 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
   const [s, setS] = useState<Settings>({
     kind: "returns", profile: status.profiles.includes("rivera_mfj") ? "rivera_mfj" : status.profiles[0] ?? "",
     seed: 100, years: status.years.includes(2025) ? [2025] : status.years.slice(0, 1), tiers: ["10pg", "50pg"],
-    worksheets: false, itemize: false, errors: 0, scan: "", copyBOnly: false, workpaper: false,
+    worksheets: false, itemize: false, errors: 0, scan: "", copyBOnly: false, workpaper: false, plant: 0,
     packet: status.packets?.[0]?.folder ?? "",
   });
   const [otherPacket, setOtherPacket] = useState(!status.packets?.length);
@@ -31,7 +31,8 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
     setError("");
     // "With workpaper" is for returns only, and labelled errors aren't offered from a workpaper; both stay
     // set (but hidden) while another kind is picked.
-    const settings = { ...s, workpaper: s.kind === "returns" && s.workpaper, errors: s.kind === "workpaper" ? 0 : s.errors };
+    const settings = { ...s, workpaper: s.kind === "returns" && s.workpaper, errors: s.kind === "workpaper" ? 0 : s.errors,
+      plant: s.kind === "returns" && s.workpaper ? s.plant : 0 };
     try { const job = await api.start(settings); setJobs((j) => [job, ...j]); } catch (e) { setError((e as Error).message); }
   }
 
@@ -90,6 +91,14 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
           {returns && <label><input type="checkbox" checked={s.itemize} onChange={(e) => set({ itemize: e.target.checked })} /> Always itemize (Schedule A)</label>}
           {returns && <label><input type="checkbox" checked={s.workpaper} onChange={(e) => set({ workpaper: e.target.checked })} /> With workpaper (Tax Workpaper Builder)</label>}
           {returns && s.workpaper && <SkillSetup skill={status.workpaper} onSaved={onStatus} />}
+          {returns && s.workpaper && (
+            <div className="indent">
+              <label>Document issues per return{" "}
+                <input type="number" className="small" min={0} max={4} value={s.plant ?? 0} onChange={(e) => set({ plant: Number(e.target.value) })} />
+              </label>
+              <small className="hint">Planted in the client documents. With these or labelled errors, a combined answer key lists both.</small>
+            </div>
+          )}
           <label><input type="checkbox" checked={s.copyBOnly} onChange={(e) => set({ copyBOnly: e.target.checked })} /> Copy B only for W-2s and 1099s</label>
           {returns && (
             <label>Labelled errors per return{" "}
@@ -207,10 +216,17 @@ function Workpapers({ results, note }: { results: WorkpaperResult[]; note?: stri
               : w.built ? <span className={w.differs?.length ? "bad-text" : "ok-text"}>{w.ties} of {w.lines} lines tie{w.differs?.length ? ` (differs: ${w.differs.join(", ")})` : ""}</span>
               : "profile only"}{" "}
             <a href={api.fileUrl(w.profile)} target="_blank" rel="noreferrer">Profile</a>{" "}
+            {w.combined && <><a href={api.fileUrl(w.combined)} target="_blank" rel="noreferrer">Combined answer key</a>{" "}</>}
             {w.packet && <><a href={api.fileUrl(w.packet)} target="_blank" rel="noreferrer">Client documents</a>{" "}</>}
             {w.workbook && <><a href={api.fileUrl(w.workbook, true)}>Workbook</a>{" "}</>}
             {w.answerKey && <><a href={api.fileUrl(w.answerKey)} target="_blank" rel="noreferrer">Skill answer key</a>{" "}</>}
             {w.folder && <button className="link" onClick={() => api.open(w.folder!)}>Show folder</button>}
+            {w.combined && (
+              <div className="muted">
+                Planted: {w.returnErrors ?? 0} in the return, {w.planted ?? 0} in the client documents
+                {w.plantedRegistered !== undefined && w.planted ? ` (the skill's checks flag ${w.plantedRegistered} as planted)` : ""}
+              </div>
+            )}
             {(w.notCarried.length > 0 || (w.findings?.length ?? 0) > 0) && (
               <div className="muted">{[...(w.findings ?? []), ...w.notCarried.map((x) => `Not carried: ${x}`)].join(" · ")}</div>
             )}

@@ -48,7 +48,7 @@ function hash(text: string) {
   return h;
 }
 /** A made-up EIN that passes the skill's format rules (so it keeps it). */
-const madeUpEin = (text: string) => {
+export const madeUpEin = (text: string) => {
   const h = hash(text);
   return `${[20, 26, 27, 45, 46, 47, 81, 82, 83, 84, 85, 86, 87, 88][h % 14]}-${String(1000000 + (h % 8999999)).padStart(7, "0")}`;
 };

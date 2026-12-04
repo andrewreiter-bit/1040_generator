@@ -134,6 +134,9 @@ test("plan: With workpaper is for returns; page tiers turn it down", () => {
   assert.equal(wantsWorkpaper({ ...base, workpaper: false }), false);
   assert.equal(wantsWorkpaper({ ...base, kind: "tiers", tiers: ["10pg"] }), false);
   assert.match(validate({ ...base, kind: "tiers", tiers: ["10pg"] }, ROOT) ?? "", /returns only/);
+  assert.equal(validate({ ...base, plant: 3 }, ROOT), null);
+  assert.match(validate({ ...base, plant: 3, workpaper: false }, ROOT) ?? "", /tick With workpaper/);
+  assert.match(validate({ ...base, plant: 7 }, ROOT) ?? "", /0 to 4/);
 });
 
 /** A scenario folder as the skill lays it out, with only the profile (and, if asked, an answer key). */

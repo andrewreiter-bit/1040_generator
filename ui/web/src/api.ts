@@ -12,12 +12,14 @@ export type State = "queued" | "running" | "done" | "failed" | "cancelled";
 export interface Settings {
   kind: "returns" | "tiers" | "workpaper"; profile: string; seed: number; years: number[]; tiers: string[];
   packet?: string;           // workpaper: a scenario folder or profile .json
+  plant?: number;            // with workpaper: issues planted in the client documents
   worksheets: boolean; itemize: boolean; errors: number; scan: string; copyBOnly: boolean; workpaper: boolean;
 }
 /** One return's workpaper: the profile, and the skill's build if it ran. Paths are under output/. */
 export interface WorkpaperResult {
   taxYear: number; scenarioId: string; profile: string; built: boolean; error?: string;
   ties?: number; lines?: number; differs?: string[]; findings?: string[]; notCarried: string[];
+  planted?: number; returnErrors?: number; combined?: string; plantedRegistered?: number;
   folder?: string; packet?: string; workbook?: string; answerKey?: string;
 }
 /** A return made from a workpaper: how its lines tie to the skill's. Paths are under output/ when given. */
