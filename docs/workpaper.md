@@ -89,6 +89,28 @@ Everything after AGI is ours alone. A profile written from one of our returns co
 
 `tests/unit/workpaper-return.test.ts` round-trips our built-in profiles, checks a hand-written profile line by line, and adds each item the skill leaves out to a household on its own, with and without Social Security, to check its note names every line it moves.
 
-## Next steps
+## Planted issues on both sides
 
-- Plant errors on both sides: our `--errors` in the return, and the skill's `planted_issues` in the documents, in one combined answer key.
+A review exercise needs mistakes to find. They can be planted on both sides of the same household, with one answer key for both:
+
+- **In the return packet:** our labelled errors, from `--errors` when the return is made (math, transposed digits, a source document that disagrees, a wrong SSN, a missing document or schedule).
+- **In the client documents:** `npm run workpaper:profile -- <keys> --plant <n|types>` plants issues in the profile, which the skill's build carries into the documents. `--plant-seed` varies which ones without changing the household.
+
+| Type | In the client documents | The right handling |
+|---|---|---|
+| `wrong-year-estimate` | An extra federal estimated payment made in January and applied to the prior year | Leave it off line 26 |
+| `corrected-form` | A broker's original composite with a different 1099-DIV box 1b, and a CORRECTED one | Use the corrected box 1b on line 3a |
+| `nec-vs-books` | A customer's 1099-NEC reports more than the books show from them | Report the books' receipts on Schedule C line 1 |
+| `contradicting-note` | The client's handwritten note puts their wages at a figure that isn't the W-2's | Use the W-2 on line 1a |
+
+Each one is a trap whose right handling gives the return we already computed. So the profile's `return_targets` don't change, the skill's lines still tie, and the return in our answer key is right for both packets. Each goes in the profile's `planted_issues`, with a `doc_ref` naming the document IDs the skill's checks use. That way the skill marks its own warnings about them as planted, and the comparison doesn't show them as problems. A type the household has no place for is skipped and named: corrected forms need dividends on a broker composite (`k1_investor` has them), `nec-vs-books` needs a Schedule C, and `contradicting-note` needs a W-2.
+
+When a household has an issue on either side, `<key>_combined_answer_key.json` (and a `.md` to read) goes beside its profile. It lists every issue, with its side, type, document and line, the right value and what's shown, and what the reviewer should do. For a document issue, "shown" is what the line would be if the trap were taken. `--compare` (or the app, after the skill's build) adds the build's result: whether the lines still tie, and which document issues the skill's own checks flagged as planted. A client note raises no check of its own, so it's never flagged.
+
+```bash
+npm run workpaper:profile -- output/2026-12-04_review --plant 3
+```
+
+In the app, tick *With workpaper* and set *Document issues per return*, together with *Labelled errors per return* ([docs/ui.md](ui.md#with-workpaper)).
+
+`tests/unit/workpaper-combined.test.ts` checks each type's documents and `doc_ref`, that a planted profile still files our return, and the combined key before and after a stand-in build. `tests/unit/workpaper-profile.test.ts` redoes the skill's arithmetic on planted profiles and checks every line is unchanged.

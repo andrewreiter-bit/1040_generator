@@ -130,9 +130,12 @@ The skill isn't part of this project. Each person who wants the full client file
 
 Under the option, the app says whether it found both. Without them, a run still writes the profile, and you can build it by hand later with the command in [docs/workpaper.md](workpaper.md).
 
+**Document issues per return** (0 to 4), under the option, plants that many issues in each return's client documents: a payment applied to the wrong year, an original and a corrected broker form, a 1099-NEC that disagrees with the books, or a client note that contradicts a W-2. Each is a trap whose right handling is the return as made, so the lines still tie. When a return has document issues or *Labelled errors*, its workpaper gets a **combined answer key** listing both sides, with what's wrong and what to do about each ([docs/workpaper.md](workpaper.md#planted-issues-on-both-sides)).
+
 When the run finishes, its card has a **Workpaper** line for each return. It shows how many of the return's lines the skill's figures tie to, such as "17 of 17 lines tie", and names any line that differs. It also has these links:
 
 - **Profile:** the profile the skill was given.
+- **Combined answer key:** every planted issue in the return and the client documents, when there are any. The line under it counts each side and how many document issues the skill's checks flagged as planted.
 - **Client documents:** the skill's combined client packet (PDF).
 - **Workbook:** the Excel tie-out workbook. Open it in Excel so its formulas calculate.
 - **Skill answer key:** the skill's own answer key.

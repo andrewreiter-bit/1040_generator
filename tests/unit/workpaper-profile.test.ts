@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { computeReturn } from "../../src/tax/compute";
 import { loadProfile } from "../../src/faker/profiles";
 import { compareWithSkill, toWorkpaperProfile } from "../../src/workpaper/profile";
+import { DOCUMENT_ISSUE_TYPES, plantDocumentIssues } from "../../src/workpaper/plant";
 
 const PROFILES = ["original_random", "jordan_single", "rivera_mfj", "retired_single", "k1_investor"];
 const SEEDS = Array.from({ length: 12 }, (_, i) => 100 + i);
@@ -152,7 +153,8 @@ function skillLines(p: any) {
     interest, ordinary, qualified, capital, scheduleC, rentalNet, ira: taxable(true), pension: taxable(false),
     line6b: taxableSs, line8, line9: total, line10: halfSe + sli, line11: total - halfSe - sli,
     line25a: sum(p.w2.map((w: any) => w.box2)), line25b: withheld1099,
-    line26: sum(p.estimated_payments.federal.map((e: any) => e.amount)),
+    // As calc.py: a payment applied to another year isn't on line 26.
+    line26: sum(p.estimated_payments.federal.filter((e: any) => Number(e.applied_year ?? p.meta.tax_year) === p.meta.tax_year).map((e: any) => e.amount)),
   };
 }
 
@@ -233,4 +235,23 @@ test("compareWithSkill: ties within $1, as the skill's own Return target check; 
   const rows = compareWithSkill({ "1040.11": 1000, "1040.7": 0, "1040.2b": 50 },
     { lines: { "1040.11": { amount: 1000.6 }, "1040.2b": { amount: 48 } } });
   assert.deepEqual(rows.map((r) => [r.key, r.skill, r.ties]), [["1040.11", 1000.6, true], ["1040.7", null, true], ["1040.2b", 48, false]]);
+});
+
+test("planted document issues are traps: the skill's arithmetic gives the same lines, and the targets don't move", () => {
+  const seen = new Set<string>();
+  for (const { name, seed, p } of ALL) {
+    const at = `${name} seed ${seed}`;
+    const planted = JSON.parse(JSON.stringify(p));
+    const { planted: issues } = plantDocumentIssues(planted, { types: [...DOCUMENT_ISSUE_TYPES] });
+    issues.forEach((x) => seen.add(x.type));
+    assert.deepEqual(planted.return_targets, p.return_targets, at);
+    const before = skillLines(p), after = skillLines(planted);
+    for (const k of Object.keys(before) as (keyof typeof before)[]) {
+      const [x, y] = [[before[k]].flat() as number[], [after[k]].flat() as number[]];
+      assert.equal(y.length, x.length, `${at} ${String(k)}`);
+      x.forEach((v, i) => near(y[i], v, `${at} ${String(k)}`));
+    }
+    assert.equal(planted.planted_issues.length, issues.length, at);
+  }
+  assert.deepEqual([...seen].sort(), [...DOCUMENT_ISSUE_TYPES].sort(), "every type planted somewhere");
 });

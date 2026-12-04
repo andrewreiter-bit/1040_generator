@@ -27,7 +27,7 @@ import path from "path";
 import { checkPrereqs, availableYears, listProfiles, listRuns, packetFor, profileKinds, saveSpec, planSteps, validate, wantsWorkpaper, GenerateSettings, TIERS, SCANS, Step } from "./plan";
 import { writeWorkpaperProfiles } from "../../src/workpaper/files";
 import { addWorkpaperSection, listPackets, returnPdfName, WorkpaperPacket } from "../../src/workpaper/return";
-import { buildCommand, FromWorkpaperResult, saveSkillPath, skillStatus, summarizeBuild, summarizeReturn, WorkpaperResult } from "./workpaper";
+import { buildCommand, FromWorkpaperResult, profileResult, saveSkillPath, skillStatus, summarizeBuild, summarizeReturn, WorkpaperResult } from "./workpaper";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const OUTPUT = path.join(ROOT, "output");
@@ -133,7 +133,7 @@ async function runJob(job: Job, steps: Step[]) {
     job.folder = path.join(UI_OUT, made);
     const { kind, profile, seed, years, tiers, worksheets, itemize, errors, scan, copyBOnly } = job.settings;
     const saved = kind === "returns"
-      ? { kind, profile, seed, years, worksheets, itemize, errors, scan, copyBOnly, workpaper: wantsWorkpaper(job.settings) }
+      ? { kind, profile, seed, years, worksheets, itemize, errors, scan, copyBOnly, workpaper: wantsWorkpaper(job.settings), plant: wantsWorkpaper(job.settings) ? job.settings.plant ?? 0 : 0 }
       : kind === "workpaper" ? { kind, packet: packet!.profile, scenarioId: packet!.scenarioId, taxYear: packet!.taxYear, worksheets, scan, copyBOnly }
       : { kind, profile, seed, tiers, scan, copyBOnly };
     fs.writeFileSync(path.join(job.folder, "settings.json"), JSON.stringify({ ...saved, created: job.created }, null, 2));
@@ -160,12 +160,14 @@ async function workpapers(job: Job, first: number) {
   const out = path.join(folder, "workpaper");
   job.steps[first].state = "running";
   log(job, `▶ ${job.steps[first].label}`);
-  const { written } = writeWorkpaperProfiles(folder, out);
-  for (const w of written) log(job, `${path.basename(w.file)}  ${w.scenarioId}${w.notCarried.length ? `  (not carried: ${w.notCarried.join("; ")})` : ""}`);
+  const { written } = writeWorkpaperProfiles(folder, out, { plant: job.settings.plant ? { count: job.settings.plant } : null });
+  for (const w of written) {
+    log(job, `${path.basename(w.file)}  ${w.scenarioId}${w.notCarried.length ? `  (not carried: ${w.notCarried.join("; ")})` : ""}`);
+    if (w.combined) log(job, `  combined answer key: ${w.returnErrors} in the return, ${w.planted.length} in the documents${w.planted.length ? ` (${w.planted.map((x) => x.type).join(", ")})` : ""}`);
+  }
   job.steps[first].state = "done";
   const skill = skillStatus(UI_OUT);
-  const profileOnly = (w: (typeof written)[number]): WorkpaperResult =>
-    ({ taxYear: w.taxYear, scenarioId: w.scenarioId, profile: w.file, built: false, notCarried: w.notCarried });
+  const profileOnly = profileResult;
   // One build step per profile written (the plan guessed one per year when the job was queued).
   job.steps.splice(first + 1, job.steps.length, ...(skill.ready ? written.map((w) => ({ label: `${w.taxYear} workpaper`, state: "queued" as State })) : []));
   job.workpaper = written.map(profileOnly);
@@ -238,7 +240,7 @@ const rel = (p?: string) => p && posix(path.relative(ROOT, p));
 const publicJob = (j: Job) => ({
   ...j, folder: rel(j.folder),
   workpaper: j.workpaper?.map((w) => ({
-    ...w, profile: rel(w.profile), folder: rel(w.folder), packet: rel(w.packet), workbook: rel(w.workbook), answerKey: rel(w.answerKey),
+    ...w, profile: rel(w.profile), folder: rel(w.folder), packet: rel(w.packet), workbook: rel(w.workbook), answerKey: rel(w.answerKey), combined: rel(w.combined),
   })),
   // The skill's files open in the app only when they're under output/.
   fromWorkpaper: j.fromWorkpaper && {

@@ -11,7 +11,7 @@ import { spawnSync } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { BuildSummary, compareBuild, skillAnswerKeyPath, WrittenProfile } from "../../src/workpaper/files";
+import { BuildSummary, compareBuild, refreshCombined, skillAnswerKeyPath, WrittenProfile } from "../../src/workpaper/files";
 import { WorkpaperPacket, WorkpaperSection } from "../../src/workpaper/return";
 
 export const SKILL_SETTING = ".workpaper-skill.json";
@@ -98,20 +98,34 @@ export interface WorkpaperResult {
   differs?: string[];
   findings?: string[];
   notCarried: string[];
+  planted?: number;        // issues planted in the client documents
+  returnErrors?: number;   // labelled errors in the return
+  combined?: string;       // the combined answer key (.md), when either side has any
+  plantedRegistered?: number; // document issues the skill's checks flag as planted
   folder?: string;         // <out>/<scenario_id>/
   packet?: string;         // client_documents/00_Client_Packet_Combined.pdf
   workbook?: string;       // preparer/<id>_Tie-out_Workpaper.xlsx
   answerKey?: string;      // preparer/<id>_Answer_Key.md
 }
 
+/** A return's workpaper before (or without) the skill's build: its profile, and what was planted on each side. */
+export function profileResult(w: WrittenProfile): WorkpaperResult {
+  return {
+    taxYear: w.taxYear, scenarioId: w.scenarioId, profile: w.file, built: false, notCarried: w.notCarried,
+    ...(w.combined ? { planted: w.planted.length, returnErrors: w.returnErrors, combined: w.combined.replace(/\.json$/, ".md") } : {}),
+  };
+}
+
 /** After a build: find its files and compare its answer key with our return. */
 export function summarizeBuild(w: WrittenProfile, out: string): WorkpaperResult {
-  const base: WorkpaperResult = { taxYear: w.taxYear, scenarioId: w.scenarioId, profile: w.file, built: false, notCarried: w.notCarried };
+  const base = profileResult(w);
   const keyFile = skillAnswerKeyPath(out, w.scenarioId);
   if (!fs.existsSync(keyFile)) return { ...base, error: "The skill's build didn't write an answer key; see the log." };
-  let s: BuildSummary;
+  let s: BuildSummary, registered: number | undefined;
   try {
-    s = compareBuild(JSON.parse(fs.readFileSync(w.key, "utf8")), JSON.parse(fs.readFileSync(keyFile, "utf8")), w.household, path.basename(w.key));
+    const ours = JSON.parse(fs.readFileSync(w.key, "utf8"));
+    s = compareBuild(ours, JSON.parse(fs.readFileSync(keyFile, "utf8")), w.household, path.basename(w.key));
+    if (w.combined) registered = refreshCombined(w.combined, keyFile, ours, w.household)?.skillCheck?.plantedRegistered.length;
   } catch (e) {
     return { ...base, error: `Couldn't read the skill's answer key: ${(e as Error).message}` };
   }
@@ -119,6 +133,7 @@ export function summarizeBuild(w: WrittenProfile, out: string): WorkpaperResult 
   const existing = (p: string) => (fs.existsSync(p) ? p : undefined);
   return {
     ...base, built: true, ties: s.ties, lines: s.rows.length, differs: s.differs, findings: s.findings,
+    ...(registered !== undefined ? { plantedRegistered: registered } : {}),
     folder, packet: existing(path.join(folder, "client_documents", "00_Client_Packet_Combined.pdf")),
     workbook: existing(path.join(folder, "preparer", `${w.scenarioId}_Tie-out_Workpaper.xlsx`)),
     answerKey: existing(path.join(folder, "preparer", `${w.scenarioId}_Answer_Key.md`)),
