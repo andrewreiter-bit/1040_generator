@@ -14,6 +14,7 @@
  */
 import { Faker } from "@faker-js/faker";
 import { CapitalAssetSale } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { form8949Row } from "../tax/capital";
 import { cents } from "../tax/rounding";
 
@@ -25,7 +26,7 @@ export function buildCapitalSales(faker: Faker, targetNet: number, taxYear: numb
   const count = faker.number.int({ min: 1, max: 4 });
   const brokers = Array.from({ length: faker.number.int({ min: 1, max: Math.min(2, count) }) }, () => ({
     name: `${faker.person.lastName()} Securities LLC`,
-    tin: `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`,
+    tin: fakeEin(faker),
   }));
 
   // Column (h) gains: count − 1 free draws, the last one closes to the target.

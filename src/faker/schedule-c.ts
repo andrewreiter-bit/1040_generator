@@ -15,6 +15,7 @@
  */
 import { Faker } from "@faker-js/faker";
 import { ScheduleCBusiness, ScheduleCExpenses } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { SIMPLIFIED_HOME_OFFICE, yearConstants } from "../config/tax-year";
 import { scheduleC, standardMileageAmount, vehicleBusinessShare } from "../tax/business";
 import { cents } from "../tax/rounding";
@@ -152,7 +153,7 @@ export function addBusinessPayrollAndProperty(faker: Faker, b: ScheduleCBusiness
     b.expenses.wages = round2((b.expenses.wages ?? 0) + wages);
     b.grossReceipts = round2(b.grossReceipts + wages);
     b.w2WagesPaid = wages;
-    b.ein = `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`;
+    b.ein = fakeEin(faker);
   }
   if (faker.datatype.boolean({ probability: 0.3 })) b.ubia = dollars(faker, 5000, 120000);
 }

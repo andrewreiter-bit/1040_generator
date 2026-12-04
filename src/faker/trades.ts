@@ -9,6 +9,7 @@
  */
 import { Faker, en } from "@faker-js/faker";
 import { CapitalAssetSale, FakeTaxpayer } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { form8949Row } from "../tax/capital";
 import { cents } from "../tax/rounding";
 import { computeReturn } from "../tax/compute";
@@ -23,7 +24,7 @@ export function drawTrades(t: FakeTaxpayer, n: number): CapitalAssetSale[] {
   f.seed(t.seed * 7919 + 71);
   const brokers = Array.from({ length: f.number.int({ min: 1, max: 3 }) }, () => ({
     name: `${f.person.lastName()} ${f.helpers.arrayElement(["Securities LLC", "Wealth Management", "Brokerage Services", "Investments Inc."])}`,
-    tin: `${f.number.int({ min: 10, max: 99 })}-${f.string.numeric(7)}`,
+    tin: fakeEin(f),
     account: `${f.string.alphanumeric({ length: 4, casing: "upper" })}-${f.string.numeric(6)}`,
   }));
   const y = t.taxYear;

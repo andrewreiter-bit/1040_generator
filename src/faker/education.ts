@@ -16,6 +16,7 @@
  */
 import { Faker, en } from "@faker-js/faker";
 import { Education, EducationInstitution, EducationStudent, FakeTaxpayer } from "./taxpayer";
+import { fakeEin, fakeDependentSsn } from "./tin";
 import { cityStateZip } from "./zip";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -26,7 +27,7 @@ function institution(faker: Faker): EducationInstitution {
     name: `${faker.location.city()} ${faker.helpers.arrayElement(["State University", "Community College", "College", "Institute of Technology"])}`,
     street: faker.location.streetAddress(),
     city: cityStateZip(faker),
-    ein: `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`,
+    ein: fakeEin(faker),
   };
 }
 
@@ -39,7 +40,7 @@ export function buildEducation(faker: Faker, t: FakeTaxpayer): Education | undef
     t.dependents.push({
       firstName: faker.person.firstName(),
       lastName: t.lastName,
-      ssn: `${faker.number.int({ min: 100, max: 665 })}-${faker.string.numeric(2)}-${faker.string.numeric(4)}`,
+      ssn: fakeDependentSsn(faker),
       relationship: "Child",
       birthYear: t.taxYear - collegeAge,
       monthsInHome: 12,               // time away at school is a temporary absence
@@ -90,7 +91,7 @@ export function addStudentLoanInterest(t: FakeTaxpayer): void {
   const go = f.datatype.boolean({ probability: 0.25 });
   const paid = Math.round(f.number.float({ min: 200, max: 3200, fractionDigits: 2 }) * 100) / 100;
   const servicer = f.helpers.arrayElement(LOAN_SERVICERS);
-  const tin = `${f.number.int({ min: 10, max: 99 })}-${f.string.numeric(7)}`;
+  const tin = fakeEin(f);
   if (!young || !go) return;
   t.studentLoanInterestPaid = paid;
   t.studentLoanLender = { name: servicer, tin };

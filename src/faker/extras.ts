@@ -33,6 +33,7 @@
  */
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, Retirement1099R } from "./taxpayer";
+import { fakeEin } from "./tin";
 import { HSA_CATCH_UP, HSA_LIMIT, additionalStandardDeduction, standardDeduction } from "../config/tax-year";
 import { buildItemized } from "./schedules-ae";
 import { eicChildren } from "../tax/household";
@@ -53,7 +54,7 @@ export function addExtras(faker: Faker, t: FakeTaxpayer): void {
   const disGo = faker.datatype.boolean({ probability: 0.04 });
   const disAmt = dollars(faker, 6000, 22000);
   const disWithhold = faker.datatype.boolean({ probability: 0.5 });
-  const disPayer = { name: `${faker.company.name()} Disability Plan`, tin: `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`,
+  const disPayer = { name: `${faker.company.name()} Disability Plan`, tin: fakeEin(faker),
     street: faker.location.streetAddress(), city: cityStateZip(faker), acct: faker.string.numeric(10) };
   const mfsPtcGo = faker.datatype.boolean({ probability: 0.25 });
   const mfsPremium = dollars(faker, 4000, 9000);
@@ -69,7 +70,7 @@ export function addExtras(faker: Faker, t: FakeTaxpayer): void {
   const gambleAmt = y >= 2026 ? round2(2000 + (gambleDrawn - 1200) * (16000 / 16800)) : gambleDrawn;
   const gambleLottery = faker.datatype.boolean({ probability: 0.35 });
   const gambleSpouse = faker.datatype.boolean({ probability: 0.3 });
-  const gamblePayer = { name: `${faker.company.name()} Casino`, tin: `${faker.number.int({ min: 10, max: 99 })}-${faker.string.numeric(7)}`,
+  const gamblePayer = { name: `${faker.company.name()} Casino`, tin: fakeEin(faker),
     street: faker.location.streetAddress(), city: cityStateZip(faker) };
   const gambleMonth = faker.number.int({ min: 1, max: 12 }), gambleDay = faker.number.int({ min: 1, max: 28 });
   const gambleType = faker.helpers.arrayElement(["Slots", "Keno", "Bingo", "Poker tournament"]);

@@ -10,6 +10,7 @@ Four ways the project checks itself: the automated tests and CI, the validator (
   - **Engine arithmetic.** For every profile, 2023–2026 and 15 seeds, the Form 1040 adds up: line 11 = 9 − 10, line 15 = 11 − 12e − 12f − 13 − 13b, line 22 = 18 − 21, line 24 = 22 + 23, and the refund or amount owed is line 33 − 24.
   - **Reproducibility.** The same seed gives the same household and return.
   - **Snapshot.** The key 1040 lines for each profile, year and seeds 100–103 must match `tests/golden/engine-summary.json`. After an intended change to the engine or a profile, run `UPDATE_GOLDEN=1 npm test` and review that file's diff.
+  - **Identification numbers.** Every SSN and EIN each profile draws (40 seeds) passes IRS/SSA format rules: no EIN prefix the IRS doesn't issue (such as 96 or 17), no 000/666/9xx SSN area, no 00 group or 0000 serial, and no well-known sample SSN (`src/faker/tin.ts`, `tests/unit/tin.test.ts`). Generators draw the number as before and move only an invalid part, so a seed's household is otherwise unchanged.
   - **Packet options:** `--copies`, `--errors` and `--scan` parsing, the scan geometry, the manifest (including upgrading an older header) and the profile loader.
 - **Packet tests** (`tests/packets/`, about 30 seconds): fill real 2025 packets and check the answer key against the PDF, `--copies B`, `--errors`, `--scan fax` and the validator. They need `forms_2025/` and `templates_2025/`, which aren't in git, so they skip themselves without them. The scan test also skips without python3, pypdfium2, Pillow and numpy.
 
