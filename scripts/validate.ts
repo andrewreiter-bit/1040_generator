@@ -505,7 +505,7 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     // Line 8g: the household's Alaska Permanent Fund dividends (a spouse's only on a joint return).
     const pfd = (t.alaskaPermanentFundDividends?.primary ?? 0) + (t.filingStatus === "MFJ" ? t.alaskaPermanentFundDividends?.spouse ?? 0 : 0);
     tie(2, "sch1-8g-equals-alaska-pfd", n0(s1("line8g")), pfd, "Schedule 1 line 8g vs household PFD");
-    tie(2, "sch1-9-equals-8a-8z", n0(s1("line9")), round2(n0(s1("line8b")) + n0(s1("line8f")) + n0(s1("line8g"))), "Schedule 1 line 9 vs lines 8b + 8f + 8g (the modelled line 8 items)");
+    tie(2, "sch1-9-equals-8a-8z", n0(s1("line9")), round2(n0(s1("line8b")) + n0(s1("line8f")) + n0(s1("line8g")) + n0(s1("line8z"))), "Schedule 1 line 9 vs lines 8b + 8f + 8g + 8z (the modelled line 8 items)");
   }
   const s1a = keyed(docs.f1040s1a?.[0], "f1040s1a");
   if (docs.f1040s1a?.length) tie(2, "sch1A-38-equals-1040-13b", n0(s1a("line38")), n0(line("line13b")), "Schedule 1-A line 38 vs 1040 line 13b");

@@ -501,6 +501,14 @@ export interface InvestmentInterest {
 }
 
 /** Form W-2G, gambling winnings (Schedule 1 line 8b; box 4 withholding → Form 1040 line 25c). */
+export interface OtherIncome8z {
+  description: string;
+  amount: number;
+  recipient?: "primary" | "spouse";
+  payerName?: string;
+  payerTin?: string;
+}
+
 export interface GamblingWinnings {
   recipient: "primary" | "spouse";
   payerName: string;
@@ -710,6 +718,12 @@ export interface FakeTaxpayer {
   rothIraContributions?: { primary?: number; spouse?: number };
   /** Full-time student for some part of 5 months of the year (no Saver's credit for that person). */
   fullTimeStudent?: { primary?: boolean; spouse?: boolean };
+  /**
+   * Other income on Schedule 1 line 8z, such as 1099-MISC box 3 (prizes, awards, substitute payments
+   * from a broker). Not net investment income here (Form 8960 line 7 isn't modelled). A payer, when
+   * given, is the 1099-MISC behind it.
+   */
+  otherIncome8z?: OtherIncome8z[];
   /** Alaska Permanent Fund dividends received (Schedule 1 line 8g), per person. */
   alaskaPermanentFundDividends?: { primary?: number; spouse?: number };
   /** Pension, annuity and IRA distributions (Form 1040 lines 4a–5b). */

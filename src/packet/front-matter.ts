@@ -83,6 +83,8 @@ export function incomeDocuments(t: FakeTaxpayer): Statement[] {
   }
   for (const x of (t.retirement1099Rs ?? []).filter(mine)) rows.push({ doc: "1099-R", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.grossDistribution, withheld: x.federalWithheld, on: x.iraSepSimple ? "Form 1040 lines 4a–4b" : "Form 1040 lines 5a–5b" });
   for (const x of (t.ssa1099s ?? []).filter(mine)) rows.push({ doc: "SSA-1099", from: "Social Security Administration", to: who(x.recipient), amount: x.netBenefits, withheld: x.federalWithheld, on: "Form 1040 lines 6a–6b" });
+  for (const x of (t.otherIncome8z ?? []).filter((x) => x.payerName && x.amount && mine({ recipient: x.recipient ?? "primary" })))
+    rows.push({ doc: "1099-MISC", from: x.payerName!, tin: x.payerTin ?? "", to: who(x.recipient ?? "primary"), amount: x.amount, withheld: 0, on: "Schedule 1 line 8z" });
   for (const x of (t.gamblingWinnings ?? []).filter(mine)) rows.push({ doc: "W-2G", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.winnings, withheld: x.federalWithheld, on: "Schedule 1 line 8b" });
   for (const x of (t.unemployment1099Gs ?? []).filter(mine)) rows.push({ doc: "1099-G", from: x.payerName, tin: x.payerTin, to: who(x.recipient), amount: x.compensation, withheld: x.federalWithheld, on: "Schedule 1 line 7" });
   for (const k of includedK1s(t)) rows.push({ doc: k.type === "partnership" ? "K-1 (1065)" : k.type === "sCorp" ? "K-1 (1120-S)" : "K-1 (1041)", from: k.entityName, tin: k.ein, to: who(k.owner), amount: k.ordinaryIncome + k.rentalRealEstate, on: k.type === "trust" ? "Schedule E Part III" : "Schedule E Part II" });

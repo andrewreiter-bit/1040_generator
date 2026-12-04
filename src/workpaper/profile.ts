@@ -340,6 +340,13 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
   const prior_year: Record<string, any> = { itemized: false };
   if (t.capitalLossCarryover) prior_year.capital_loss_carryover = { st: t.capitalLossCarryover.shortTerm, lt: t.capitalLossCarryover.longTerm };
 
+  // ---- other income (Schedule 1 line 8z): a 1099-MISC box 3, which the skill puts on line 8z too
+  for (const x of (t.otherIncome8z ?? []).filter((x) => x.amount && (x.recipient !== "spouse" || t.filingStatus === "MFJ"))) {
+    const name = x.payerName || x.description;
+    f1099_misc.push({ id: id("MISC", f1099_misc.length), owner: owner(x.recipient ?? "primary"),
+      payer: { name, tin: x.payerTin || madeUpEin(name + t.ssn), ...poBox(name, t) }, account: "", box3: r2(x.amount) });
+  }
+
   // ---- inputs with no place in the skill's profile
   const skip: [unknown, string][] = [
     [t.hsa, "Health savings accounts (Form 8889, 1099-SA)"], [t.itemized, "Itemized deductions (Schedule A)"],
