@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { api, Job, Settings, Status } from "./api";
+import { api, Job, Settings, SkillStatus, Status, WorkpaperResult } from "./api";
 
 const TIER_NOTES: Record<string, string> = {
   "10pg": "small return with a child", "10pg:hsa": "small return with an HSA", "50pg": "main schedules",
   "100pg": "K-1s and many 1099s", "500pg": "large investor", "1000pg": "several minutes", "2000pg": "several minutes",
 };
 
-export function Generate({ status, ready }: { status: Status; ready: boolean }) {
+export function Generate({ status, ready, onStatus }: { status: Status; ready: boolean; onStatus: () => void }) {
   const [s, setS] = useState<Settings>({
     kind: "returns", profile: status.profiles.includes("rivera_mfj") ? "rivera_mfj" : status.profiles[0] ?? "",
     seed: 100, years: status.years.includes(2025) ? [2025] : status.years.slice(0, 1), tiers: ["10pg", "50pg"],
-    worksheets: false, itemize: false, errors: 0, scan: "", copyBOnly: false,
+    worksheets: false, itemize: false, errors: 0, scan: "", copyBOnly: false, workpaper: false,
   });
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState("");
@@ -27,7 +27,9 @@ export function Generate({ status, ready }: { status: Status; ready: boolean }) 
 
   async function start() {
     setError("");
-    try { const job = await api.start(s); setJobs((j) => [job, ...j]); } catch (e) { setError((e as Error).message); }
+    // "With workpaper" is for returns only; it stays ticked (but hidden) while page tiers are picked.
+    const settings = { ...s, workpaper: s.kind === "returns" && s.workpaper };
+    try { const job = await api.start(settings); setJobs((j) => [job, ...j]); } catch (e) { setError((e as Error).message); }
   }
 
   const returns = s.kind === "returns";
@@ -77,6 +79,8 @@ export function Generate({ status, ready }: { status: Status; ready: boolean }) 
           <span className="label">Options</span>
           {returns && <label><input type="checkbox" checked={s.worksheets} onChange={(e) => set({ worksheets: e.target.checked })} /> Worksheets and return summary</label>}
           {returns && <label><input type="checkbox" checked={s.itemize} onChange={(e) => set({ itemize: e.target.checked })} /> Always itemize (Schedule A)</label>}
+          {returns && <label><input type="checkbox" checked={s.workpaper} onChange={(e) => set({ workpaper: e.target.checked })} /> With workpaper (Tax Workpaper Builder)</label>}
+          {returns && s.workpaper && <SkillSetup skill={status.workpaper} onSaved={onStatus} />}
           <label><input type="checkbox" checked={s.copyBOnly} onChange={(e) => set({ copyBOnly: e.target.checked })} /> Copy B only for W-2s and 1099s</label>
           {returns && (
             <label>Labelled errors per return{" "}
@@ -140,10 +144,68 @@ function JobCard({ job, onCancel }: { job: Job; onCancel: () => void }) {
               );
             })}
           </ul>
+          {job.workpaper && <Workpapers results={job.workpaper} note={job.workpaperNote} />}
         </>
       )}
       <button className="link" onClick={() => setShowLog(!showLog)}>{showLog ? "Hide" : "Show"} log</button>
       {showLog && <pre className="log">{job.log.join("\n")}</pre>}
+    </div>
+  );
+}
+
+/** Where the skill is, or how to point the app at it. Shown under "With workpaper". */
+function SkillSetup({ skill, onSaved }: { skill?: SkillStatus; onSaved: () => void }) {
+  const [folder, setFolder] = useState("");
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  async function save() {
+    setError("");
+    try { await api.saveSkill(folder); setEditing(false); onSaved(); } catch (e) { setError((e as Error).message); }
+  }
+  // The screens are rebuilt in place, so an app started before this option existed serves them without it.
+  if (!skill) return <small className="warn">Restart the app to use this option: close its window, then run npm run ui again.</small>;
+  const askFolder = editing || !skill.scripts;
+  return (
+    <div className="skill">
+      {skill.ready
+        ? <small>Each return also gets the skill's client documents, tie-out workbook and answer key. {skill.detail}.{" "}
+            {!editing && <button className="link" onClick={() => setEditing(true)}>Change</button>}</small>
+        : <small className={skill.scripts ? "warn" : "muted"}>{skill.detail}. {skill.fix}</small>}
+      {askFolder && (
+        <div className="row">
+          <input type="text" placeholder="Folder that holds skills/build-workpaper-packet" value={folder} onChange={(e) => setFolder(e.target.value)} />
+          <button onClick={save} disabled={!folder.trim()}>Save</button>
+        </div>
+      )}
+      {error && <small className="warn">{error}</small>}
+    </div>
+  );
+}
+
+/** A run's workpapers: one line per return, with how it ties and links to what the skill made. */
+function Workpapers({ results, note }: { results: WorkpaperResult[]; note?: string }) {
+  return (
+    <div className="workpapers">
+      <span className="label">Workpaper</span>
+      <ul className="files">
+        {results.map((w) => (
+          <li key={w.scenarioId}>
+            {w.taxYear} · {w.scenarioId}:{" "}
+            {w.error ? <span className="bad-text">{w.error}</span>
+              : w.built ? <span className={w.differs?.length ? "bad-text" : "ok-text"}>{w.ties} of {w.lines} lines tie{w.differs?.length ? ` (differs: ${w.differs.join(", ")})` : ""}</span>
+              : "profile only"}{" "}
+            <a href={api.fileUrl(w.profile)} target="_blank" rel="noreferrer">Profile</a>{" "}
+            {w.packet && <><a href={api.fileUrl(w.packet)} target="_blank" rel="noreferrer">Client documents</a>{" "}</>}
+            {w.workbook && <><a href={api.fileUrl(w.workbook, true)}>Workbook</a>{" "}</>}
+            {w.answerKey && <><a href={api.fileUrl(w.answerKey)} target="_blank" rel="noreferrer">Skill answer key</a>{" "}</>}
+            {w.folder && <button className="link" onClick={() => api.open(w.folder!)}>Show folder</button>}
+            {(w.notCarried.length > 0 || (w.findings?.length ?? 0) > 0) && (
+              <div className="muted">{[...(w.findings ?? []), ...w.notCarried.map((x) => `Not carried: ${x}`)].join(" · ")}</div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {note && <small className="muted">{note}</small>}
     </div>
   );
 }

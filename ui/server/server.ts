@@ -17,13 +17,16 @@
  *   POST /api/profiles/save     {spec, overwrite} → profiles/<name>.json
  *   GET  /api/file?path=…       a file under output/ (PDF or answer key)
  *   POST /api/open {path}       show a folder under output/ in Finder
+ *   POST /api/workpaper-skill   {path} → save where the Tax Workpaper Builder skill is (ui/server/workpaper.ts)
  */
 import { spawn, ChildProcess } from "child_process";
 import { validateSpec } from "../../src/faker/profile-spec";
 import fs from "fs";
 import http from "http";
 import path from "path";
-import { checkPrereqs, availableYears, listProfiles, listRuns, profileKinds, saveSpec, planSteps, validate, GenerateSettings, TIERS, SCANS, Step } from "./plan";
+import { checkPrereqs, availableYears, listProfiles, listRuns, profileKinds, saveSpec, planSteps, validate, wantsWorkpaper, GenerateSettings, TIERS, SCANS, Step } from "./plan";
+import { writeWorkpaperProfiles } from "../../src/workpaper/files";
+import { buildCommand, saveSkillPath, skillStatus, summarizeBuild, WorkpaperResult } from "./workpaper";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const OUTPUT = path.join(ROOT, "output");
@@ -68,6 +71,7 @@ interface Job {
   id: string; settings: GenerateSettings; state: State; created: string;
   steps: { label: string; state: State }[];
   log: string[]; folder?: string; files: string[]; error?: string;
+  workpaper?: WorkpaperResult[]; workpaperNote?: string;
 }
 const jobs: Job[] = [];
 let running: { job: Job; child?: ChildProcess } | null = null;
@@ -80,8 +84,12 @@ function log(job: Job, text: string) {
 }
 
 function run(job: Job, args: string[], env: Record<string, string>): Promise<number> {
+  return follow(job, npm(["run", "-s", ...args], env));
+}
+
+/** Log a job's child process until it ends; Cancel stops it. */
+function follow(job: Job, child: ChildProcess): Promise<number> {
   return new Promise((resolve) => {
-    const child = npm(["run", "-s", ...args], env);
     running = { job, child };
     child.stdout!.on("data", (d) => log(job, String(d)));
     child.stderr!.on("data", (d) => log(job, String(d)));
@@ -111,9 +119,13 @@ async function runJob(job: Job, steps: Step[]) {
     if (!made) throw new Error("The dated copy wasn't found.");
     job.folder = path.join(UI_OUT, made);
     const { kind, profile, seed, years, tiers, worksheets, itemize, errors, scan, copyBOnly } = job.settings;
-    const saved = kind === "returns" ? { kind, profile, seed, years, worksheets, itemize, errors, scan, copyBOnly } : { kind, profile, seed, tiers, scan, copyBOnly };
+    const saved = kind === "returns"
+      ? { kind, profile, seed, years, worksheets, itemize, errors, scan, copyBOnly, workpaper: wantsWorkpaper(job.settings) }
+      : { kind, profile, seed, tiers, scan, copyBOnly };
     fs.writeFileSync(path.join(job.folder, "settings.json"), JSON.stringify({ ...saved, created: job.created }, null, 2));
     job.files = fs.readdirSync(job.folder).filter((f) => f.endsWith(".pdf")).sort();
+    if (wantsWorkpaper(job.settings)) await workpapers(job, steps.length);
+    if ((job.state as State) === "cancelled") return;
     job.state = "done";
   } catch (e) {
     if ((job.state as State) !== "cancelled") { job.state = "failed"; job.error = (e as Error).message; log(job, `✗ ${job.error}`); }
@@ -121,6 +133,42 @@ async function runJob(job: Job, steps: Step[]) {
     running = null;
     fs.rmSync(work, { recursive: true, force: true });
     next();
+  }
+}
+
+/**
+ * "With workpaper": a Tax Workpaper Builder profile per return into <run>/workpaper/, then, if the skill is
+ * set up here, its build for each one and how its answer key ties to our return. A failed build is shown
+ * on that return's workpaper line; the returns themselves are already made.
+ */
+async function workpapers(job: Job, first: number) {
+  const folder = job.folder!;
+  const out = path.join(folder, "workpaper");
+  job.steps[first].state = "running";
+  log(job, `▶ ${job.steps[first].label}`);
+  const { written } = writeWorkpaperProfiles(folder, out);
+  for (const w of written) log(job, `${path.basename(w.file)}  ${w.scenarioId}${w.notCarried.length ? `  (not carried: ${w.notCarried.join("; ")})` : ""}`);
+  job.steps[first].state = "done";
+  const skill = skillStatus(UI_OUT);
+  const profileOnly = (w: (typeof written)[number]): WorkpaperResult =>
+    ({ taxYear: w.taxYear, scenarioId: w.scenarioId, profile: w.file, built: false, notCarried: w.notCarried });
+  // One build step per profile written (the plan guessed one per year when the job was queued).
+  job.steps.splice(first + 1, job.steps.length, ...(skill.ready ? written.map((w) => ({ label: `${w.taxYear} workpaper`, state: "queued" as State })) : []));
+  job.workpaper = written.map(profileOnly);
+  if (!skill.ready) { job.workpaperNote = `${skill.detail}.`; log(job, job.workpaperNote); return; }
+  for (const [n, w] of written.entries()) {
+    const step = job.steps[first + 1 + n];
+    step.state = "running";
+    log(job, `▶ ${step.label}: the skill's build for ${w.scenarioId}`);
+    const c = buildCommand(skill, w.file, out);
+    const code = await follow(job, spawn(c.cmd, c.args, {
+      cwd: c.cwd, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" }, windowsHide: true, detached: !WINDOWS,
+    }));
+    if ((job.state as State) === "cancelled") { step.state = "cancelled"; return; }
+    const r = code === 0 ? summarizeBuild(w, out) : { ...profileOnly(w), error: `The skill's build failed (exit ${code}); see the log.` };
+    job.workpaper[n] = r;
+    step.state = r.error ? "failed" : "done";
+    log(job, r.error ?? `${w.scenarioId}: ${r.ties} of ${r.lines} lines tie${r.differs?.length ? ` (differs: ${r.differs.join(", ")})` : ""}`);
   }
 }
 
@@ -155,7 +203,8 @@ function insideOutput(p: string): string | null {
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
-  ".json": "application/json", ".pdf": "application/pdf", ".csv": "text/csv",
+  ".json": "application/json", ".pdf": "application/pdf", ".csv": "text/csv", ".md": "text/plain; charset=utf-8",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
@@ -171,7 +220,15 @@ function readBody(req: http.IncomingMessage): Promise<any> {
   });
 }
 
-const publicJob = (j: Job) => ({ ...j, folder: j.folder && posix(path.relative(ROOT, j.folder)) });
+const rel = (p?: string) => p && posix(path.relative(ROOT, p));
+const publicJob = (j: Job) => ({
+  ...j, folder: rel(j.folder),
+  workpaper: j.workpaper?.map((w) => ({
+    ...w, profile: rel(w.profile), folder: rel(w.folder), packet: rel(w.packet), workbook: rel(w.workbook), answerKey: rel(w.answerKey),
+  })),
+});
+/** What the Generate screen needs about the skill (not the Python command). */
+const publicSkill = () => { const { ready, scripts, detail, fix } = skillStatus(UI_OUT); return { ready, scripts, detail, fix }; };
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -179,8 +236,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/status") {
       return send(res, 200, {
         checks: checkPrereqs(ROOT), profiles: listProfiles(ROOT), profileKinds: profileKinds(ROOT),
-        years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS,
+        years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS, workpaper: publicSkill(),
       });
+    }
+    if (url.pathname === "/api/workpaper-skill" && req.method === "POST") {
+      const error = saveSkillPath(UI_OUT, String((await readBody(req)).path ?? ""));
+      return error ? send(res, 400, { error }) : send(res, 200, publicSkill());
     }
     if (url.pathname === "/api/profiles/check" && req.method === "POST") {
       const { spec } = await readBody(req);
@@ -204,9 +265,12 @@ const server = http.createServer(async (req, res) => {
       const problem = validate(settings, ROOT);
       if (problem) return send(res, 400, { error: problem });
       const steps = planSteps(settings);
+      // Workpaper steps run after the dated copy: the profiles, then (if the skill is set up) a build per year.
+      const extra = !wantsWorkpaper(settings) ? []
+        : ["Workpaper profiles", ...(skillStatus(UI_OUT).ready ? settings.years.map((y) => `${y} workpaper`) : [])];
       const job: Job = {
         id: Date.now().toString(36), settings, state: "queued", created: new Date().toISOString(),
-        steps: steps.map((s) => ({ label: s.label, state: "queued" as State })), log: [], files: [],
+        steps: [...steps.map((s) => s.label), ...extra].map((label) => ({ label, state: "queued" as State })), log: [], files: [],
       };
       jobs.unshift(job);
       next();

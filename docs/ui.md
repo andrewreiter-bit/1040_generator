@@ -115,9 +115,29 @@ This puts `1040_forms_2025.zip` (about 35 MB) on your Desktop, with the two fold
    - *Copy B only*: W-2s, 1099s and 1098s keep only the copy the taxpayer files with, instead of every copy.
    - *Labelled errors*: plants that many mistakes in each return and lists them in its answer key.
    - *Scan look*: makes the packet look scanned (image only, slightly tilted and noisy): light, office or fax.
+   - *With workpaper* (returns only): also makes each return's client file with the Tax Workpaper Builder skill, as in [docs/workpaper.md](workpaper.md). The app always writes the skill's profile for each return. If the skill is set up on your computer, it also runs the skill's build, which makes the client documents, the Excel tie-out workbook and the skill's answer key, and checks that they tie to the return. See [With workpaper](#with-workpaper) below.
 5. Click **Generate**. The run appears on the right with a progress bar. You can queue more runs; they go one at a time. **Cancel** stops a run.
 
 When a run finishes it lists its packets, each with **Open**, **Download** and **Answer key**, and **Show folder** opens its folder in Finder or File Explorer.
+
+### With workpaper
+
+The skill isn't part of this project. Each person who wants the full client file needs:
+
+- **The skill's folder** on their computer, such as `Tax workpaper builder` in Downloads. The app looks there first. If it's somewhere else, tick *With workpaper* and enter that folder (the one that holds `skills/build-workpaper-packet`), then click **Save**. The app remembers it in `output/ui/.workpaper-skill.json`.
+- **Python 3 with the skill's packages.** On a Mac, run `python3 -m pip install reportlab openpyxl pypdf` in Terminal. On a PC, run `py -3 -m pip install reportlab openpyxl pypdf`.
+
+Under the option, the app says whether it found both. Without them, a run still writes the profile, and you can build it by hand later with the command in [docs/workpaper.md](workpaper.md).
+
+When the run finishes, its card has a **Workpaper** line for each return. It shows how many of the return's lines the skill's figures tie to, such as "17 of 17 lines tie", and names any line that differs. It also has these links:
+
+- **Profile:** the profile the skill was given.
+- **Client documents:** the skill's combined client packet (PDF).
+- **Workbook:** the Excel tie-out workbook. Open it in Excel so its formulas calculate.
+- **Skill answer key:** the skill's own answer key.
+- **Show folder:** the skill's folder for that return.
+
+The line also lists anything the skill can't take from the return, and any warnings from the skill.
 
 ## Review
 
@@ -160,6 +180,9 @@ output/ui/2026-12-02_rivera_mfj/
   2026-12-02_rivera_mfj_2025_return.json    the answer key
   manifest.csv, manifest.jsonl              one row per packet
   settings.json                             what you picked, to make the run again
+  workpaper/                                with "With workpaper" only
+    2026-12-02_rivera_mfj_2025_return_workpaper_profile.json
+    RIVERA-2025-103/                        the skill's build: client_documents/ and preparer/
 ```
 
 A second run of the same profile on the same day goes to `2026-12-02_rivera_mfj_v2/`, with files named `2026-12-02_v2_…`. Page tiers go to `<date>_<profile>_tiers/`. This is the same dated copy that `npm run stamp` makes.
@@ -170,6 +193,7 @@ A second run of the same profile on the same day goes to `2026-12-02_rivera_mfj_
 - `npm run ui:dev` (Mac and Linux; it uses `sh`) runs the server and Vite's dev server (http://127.0.0.1:5173, hot reload, `/api` passed through to 5174).
 - `npm run ui:typecheck` checks the screens; `npm run typecheck` covers the server.
 - The server runs the existing npm scripts one job at a time, each into a work folder (`OUTPUT_DIR`), then `npm run stamp` makes the dated copy. `ui/server/plan.ts` turns a request into the commands and holds the prerequisite checks; `tests/unit/ui-plan.test.ts` tests it.
+- With workpaper: after the dated copy, the server writes the profiles (`writeWorkpaperProfiles` in `src/workpaper/files.ts`, as `npm run workpaper:profile` does). Then, if `skillStatus` in `ui/server/workpaper.ts` finds the skill and a Python with `reportlab`, `openpyxl` and `pypdf`, it runs the skill's `build.py` for each profile from the skill's `scripts/` folder and compares the skill's answer key with the return (`summarizeBuild`). The skill is looked for in `WORKPAPER_SKILL_DIR`, then the folder saved from the screen, then `~/Downloads/Tax workpaper builder`. `tests/unit/ui-workpaper.test.ts` tests this with a stand-in for the build.
 - File requests are limited to `output/`. Jobs live in memory, so the list clears when the server stops; the folders stay.
 - `GET /api/runs` (`listRuns` in `plan.ts`) finds the packets for Review: any folder up to three levels under `output/` with answer keys whose PDF exists.
 - Profiles: `POST /api/profiles/check` runs `ui/server/profile-tool.ts` in a child process (the spec on stdin, JSON out; nothing is saved), and `POST /api/profiles/save` validates with `validateSpec` and writes the file (`saveSpec` in `plan.ts`; it won't replace a built-in profile, or an existing spec without `overwrite`). The form ↔ spec mapping is `ui/web/src/spec-form.ts`.

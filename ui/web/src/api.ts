@@ -1,13 +1,25 @@
 export interface Check { name: string; ok: boolean; detail: string; fix?: string }
-export interface Status { checks: Check[]; profiles: string[]; profileKinds: { name: string; kind: "builtin" | "spec" }[]; years: number[]; tiers: string[]; scans: string[] }
+/** Is the Tax Workpaper Builder skill set up on this machine (ui/server/workpaper.ts)? */
+export interface SkillStatus { ready: boolean; scripts?: string; detail: string; fix?: string }
+export interface Status {
+  checks: Check[]; profiles: string[]; profileKinds: { name: string; kind: "builtin" | "spec" }[]; years: number[]; tiers: string[]; scans: string[];
+  workpaper?: SkillStatus;   // missing from a server started before the option existed
+}
 export type State = "queued" | "running" | "done" | "failed" | "cancelled";
 export interface Settings {
   kind: "returns" | "tiers"; profile: string; seed: number; years: number[]; tiers: string[];
-  worksheets: boolean; itemize: boolean; errors: number; scan: string; copyBOnly: boolean;
+  worksheets: boolean; itemize: boolean; errors: number; scan: string; copyBOnly: boolean; workpaper: boolean;
+}
+/** One return's workpaper: the profile, and the skill's build if it ran. Paths are under output/. */
+export interface WorkpaperResult {
+  taxYear: number; scenarioId: string; profile: string; built: boolean; error?: string;
+  ties?: number; lines?: number; differs?: string[]; findings?: string[]; notCarried: string[];
+  folder?: string; packet?: string; workbook?: string; answerKey?: string;
 }
 export interface Job {
   id: string; settings: Settings; state: State; created: string;
   steps: { label: string; state: State }[]; log: string[]; folder?: string; files: string[]; error?: string;
+  workpaper?: WorkpaperResult[]; workpaperNote?: string;
 }
 
 export interface PacketInfo {
@@ -34,6 +46,7 @@ export const api = {
   jobs: () => call<Job[]>("/api/jobs"),
   start: (s: Settings) => call<Job>("/api/jobs", post(s)),
   cancel: (id: string) => call<Job>(`/api/jobs/${id}/cancel`, post({})),
+  saveSkill: (path: string) => call<SkillStatus>("/api/workpaper-skill", post({ path })),
   open: (path: string) => call<{ ok: boolean }>("/api/open", post({ path })),
   fileUrl: (path: string, download = false) => `/api/file?path=${encodeURIComponent(path)}${download ? "&download" : ""}`,
 };

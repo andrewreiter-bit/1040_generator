@@ -42,6 +42,13 @@ a { color: var(--accent); }
 progress { width: 100%; }
 .files { margin: 0; padding-left: 18px; font-size: 14px; }
 .files a { margin-left: 6px; }
+.skill { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 4px 22px; }
+.skill .row { gap: 8px; }
+.skill input[type="text"] { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
+.warn, .bad-text { color: var(--bad); }
+.ok-text { color: var(--ok); }
+.workpapers { margin-top: 10px; }
+.workpapers .muted { font-size: 13px; }
 .log { max-height: 280px; overflow: auto; font-size: 12px; background: var(--bg); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
 
 /* Review */

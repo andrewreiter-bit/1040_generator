@@ -22,6 +22,7 @@ export interface GenerateSettings {
   errors: number;           // returns only; 0 = none
   scan: "" | (typeof SCANS)[number];
   copyBOnly: boolean;
+  workpaper?: boolean;      // returns only: Tax Workpaper Builder profile (and build, if the skill is set up)
 }
 
 export interface Step {
@@ -66,12 +67,16 @@ export function validate(s: GenerateSettings, root: string): string | null {
     if (missing.length) return `No forms for ${missing.join(", ")} (forms_${missing[0]}/ and templates_${missing[0]}/ are needed).`;
     if (!Number.isInteger(s.errors) || s.errors < 0 || s.errors > 10) return "Errors per return must be 0 to 10.";
   } else {
+    if (s.workpaper) return "With workpaper is for returns only; page tiers aren't tax-consistent.";
     if (!s.tiers?.length) return "Pick at least one page tier.";
     const bad = s.tiers.filter((t) => !(TIERS as readonly string[]).includes(t));
     if (bad.length) return `Unknown tier ${bad.join(", ")}.`;
   }
   return null;
 }
+
+/** Does this request want workpapers? Returns only: page tiers aren't tax-consistent. */
+export const wantsWorkpaper = (s: GenerateSettings) => s.kind === "returns" && !!s.workpaper;
 
 /** The commands for a request, in order. Each writes one merged packet and its answer key. */
 export function planSteps(s: GenerateSettings): Step[] {
