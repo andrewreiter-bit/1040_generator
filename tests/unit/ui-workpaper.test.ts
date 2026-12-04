@@ -11,8 +11,10 @@ import path from "path";
 import { computeReturn } from "../../src/tax/compute";
 import { loadProfile } from "../../src/faker/profiles";
 import { skillAnswerKeyPath, writeWorkpaperProfiles } from "../../src/workpaper/files";
-import { savedSkillPath, saveSkillPath, scriptsDir, skillStatus, summarizeBuild, buildCommand } from "../../ui/server/workpaper";
-import { GenerateSettings, validate, wantsWorkpaper } from "../../ui/server/plan";
+import { savedSkillPath, saveSkillPath, scriptsDir, skillStatus, summarizeBuild, summarizeReturn, buildCommand } from "../../ui/server/workpaper";
+import { GenerateSettings, planSteps, validate, wantsWorkpaper } from "../../ui/server/plan";
+import { toWorkpaperProfile } from "../../src/workpaper/profile";
+import { addWorkpaperSection, locatePacket } from "../../src/workpaper/return";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "wp-test-"));
@@ -132,4 +134,61 @@ test("plan: With workpaper is for returns; page tiers turn it down", () => {
   assert.equal(wantsWorkpaper({ ...base, workpaper: false }), false);
   assert.equal(wantsWorkpaper({ ...base, kind: "tiers", tiers: ["10pg"] }), false);
   assert.match(validate({ ...base, kind: "tiers", tiers: ["10pg"] }, ROOT) ?? "", /returns only/);
+});
+
+/** A scenario folder as the skill lays it out, with only the profile (and, if asked, an answer key). */
+function skillPacket(built: boolean) {
+  const t = loadProfile("rivera_mfj")(103, 2025);
+  const r = computeReturn(t);
+  const { profile } = toWorkpaperProfile(t, r);
+  const id = profile.meta.scenario_id;
+  const scenario = path.join(tmp(), id), preparer = path.join(scenario, "preparer");
+  fs.mkdirSync(preparer, { recursive: true });
+  fs.writeFileSync(path.join(preparer, `${id}_profile.json`), JSON.stringify(profile));
+  if (built) {
+    // Stand in for the skill: every target as its line, one off by $5.
+    const lines = Object.fromEntries(Object.entries(profile.return_targets as Record<string, number>).map(([k, v]) => [k, { amount: k === "1040.1a" ? v + 5 : v }]));
+    fs.writeFileSync(path.join(preparer, `${id}_answer_key.json`), JSON.stringify({ lines }));
+  }
+  return { scenario, id, t, r };
+}
+
+test("plan: From a workpaper needs a packet, forms for its year, and no labelled errors", () => {
+  const base: GenerateSettings = {
+    kind: "workpaper", profile: "", seed: 0, years: [], tiers: [], packet: "",
+    worksheets: true, itemize: false, errors: 0, scan: "fax", copyBOnly: true,
+  };
+  assert.match(validate(base, ROOT) ?? "", /Pick a workpaper packet/);
+  assert.match(validate({ ...base, packet: path.join(tmp(), "nope") }, ROOT) ?? "", /doesn't exist/);
+  const { scenario, id } = skillPacket(false);
+  const ok = { ...base, packet: scenario };
+  assert.equal(validate(ok, ROOT), null);
+  assert.match(validate({ ...ok, errors: 2 }, ROOT) ?? "", /Labelled errors/);
+  assert.match(validate({ ...ok, workpaper: true }, ROOT) ?? "", /other way/);
+
+  const [step] = planSteps(ok);
+  assert.equal(step.label, `2025 return from ${id}`);
+  const profile = path.join(scenario, "preparer", `${id}_profile.json`);
+  assert.deepEqual(step.args.slice(0, 7), ["fill:common", "--", "--profile", `workpaper:${profile}`, "-y", "2025", "--seed"]);
+  for (const a of ["--merge", "--clean", "--worksheets"]) assert.ok(step.args.includes(a), a);
+  assert.equal(step.args[step.args.indexOf("--merge-name") + 1], `${id}_return.pdf`);
+  assert.equal(step.args[step.args.indexOf("--scan") + 1], "fax");
+  assert.equal(step.args[step.args.indexOf("--copies") + 1], "B");
+});
+
+test("after the fill: the run card's summary of how the return ties to the skill", () => {
+  for (const built of [true, false]) {
+    const { scenario, id, t, r } = skillPacket(built);
+    // Our answer key as the fill writes it (the same household the profile came from).
+    const key = path.join(tmp(), `${id}_return.json`);
+    fs.writeFileSync(key, JSON.stringify({ schemaVersion: 1, packet: { file: `${id}_return.pdf` }, households: [{ taxpayer: t, return: r }] }));
+    const w = locatePacket(scenario);
+    const s = summarizeReturn(addWorkpaperSection(key, w), w);
+    assert.equal(s.scenarioId, id);
+    assert.equal(s.comparedWith, built ? "skill" : "profile");
+    assert.equal(s.ties, s.lines - (built ? 1 : 0));
+    assert.deepEqual(s.differs.map((d) => d.key), built ? ["1040.1a"] : []);
+    assert.equal(s.packet, undefined);                 // no client documents in the stand-in
+    assert.equal(JSON.parse(fs.readFileSync(key, "utf8")).workpaper.scenarioId, id);
+  }
 });

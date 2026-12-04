@@ -107,6 +107,7 @@ This puts `1040_forms_2025.zip` (about 35 MB) on your Desktop, with the two fold
 1. **What to make.**
    - **Returns**: one complete, tax-consistent packet per tax year, with its answer key. The same as `./generate_returns.sh`.
    - **Page tiers**: long packets sized by page count (10 to 2,000 pages) for volume and layout testing. They aren't tax-consistent. The same as `npm run fill:<tier>`.
+   - **From a workpaper**: the return that a Tax Workpaper Builder client packet supports. See [From a workpaper](#from-a-workpaper) below.
 2. **Profile** and **seed.** The profile is the kind of household; the seed picks the household. The same profile and seed always give the same household, so you can make it again later. Each year uses its own seed, the one you pick plus (year − 2022): 2025 is seed + 3, as `generate_returns.sh` does, so the app and the script make the same household.
 3. **Tax years** (returns) or **tiers**. Only years whose forms are in the project folder are listed. 2026 appears once its forms are downloaded.
 4. **Options.**
@@ -138,6 +139,16 @@ When the run finishes, its card has a **Workpaper** line for each return. It sho
 - **Show folder:** the skill's folder for that return.
 
 The line also lists anything the skill can't take from the return, and any warnings from the skill.
+
+### From a workpaper
+
+This goes the other way: you start from a client packet the skill built, and the app files the return its documents support. It's the same as `npm run workpaper:return` ([docs/workpaper.md](workpaper.md#a-return-from-a-workpaper)).
+
+1. Pick **From a workpaper** under *What to make*.
+2. Pick the packet. The list shows every packet the skill built under `output/`, newest first, such as the ones a *With workpaper* run makes. A packet marked *profile only* hasn't been built yet, so its return is checked against the profile's return targets instead of the skill's answer key. For a packet somewhere else, pick **Another folder or profile…** and enter the skill's scenario folder (the one holding `preparer/`) or a profile .json.
+3. The options that apply are *Worksheets and return summary*, *Copy B only* and *Scan look*. There's no profile or seed: the household and its ID numbers come from the packet, and the tax year is the packet's. Labelled errors aren't offered, since they'd change the lines that should tie.
+
+The run goes to `output/ui/<date>_<scenario ID>_from_workpaper/`. Its card has an **Against the workpaper** section: how many lines tie with the skill's answer key, a table of any line that differs and why (an expected difference, something not carried, or unexplained), the number of planted issues left as the documents show them, and what wasn't carried. When the packet is under `output/`, it also links to the skill's **Client documents** and **Skill answer key**. The return's own answer key has the full comparison in its `workpaper` section.
 
 ## Review
 

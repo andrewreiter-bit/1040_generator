@@ -49,6 +49,10 @@ progress { width: 100%; }
 .ok-text { color: var(--ok); }
 .workpapers { margin-top: 10px; }
 .workpapers .muted { font-size: 13px; }
+.workpapers table.differs { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+.workpapers table.differs th, .workpapers table.differs td { padding: 2px 10px 2px 0; text-align: right; }
+.workpapers table.differs th:first-child, .workpapers table.differs td:first-child, .workpapers table.differs td:last-child { text-align: left; }
+.field input[type="text"] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
 .log { max-height: 280px; overflow: auto; font-size: 12px; background: var(--bg); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
 
 /* Review */

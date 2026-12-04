@@ -24,9 +24,10 @@ import { validateSpec } from "../../src/faker/profile-spec";
 import fs from "fs";
 import http from "http";
 import path from "path";
-import { checkPrereqs, availableYears, listProfiles, listRuns, profileKinds, saveSpec, planSteps, validate, wantsWorkpaper, GenerateSettings, TIERS, SCANS, Step } from "./plan";
+import { checkPrereqs, availableYears, listProfiles, listRuns, packetFor, profileKinds, saveSpec, planSteps, validate, wantsWorkpaper, GenerateSettings, TIERS, SCANS, Step } from "./plan";
 import { writeWorkpaperProfiles } from "../../src/workpaper/files";
-import { buildCommand, saveSkillPath, skillStatus, summarizeBuild, WorkpaperResult } from "./workpaper";
+import { addWorkpaperSection, listPackets, returnPdfName, WorkpaperPacket } from "../../src/workpaper/return";
+import { buildCommand, FromWorkpaperResult, saveSkillPath, skillStatus, summarizeBuild, summarizeReturn, WorkpaperResult } from "./workpaper";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const OUTPUT = path.join(ROOT, "output");
@@ -72,6 +73,7 @@ interface Job {
   steps: { label: string; state: State }[];
   log: string[]; folder?: string; files: string[]; error?: string;
   workpaper?: WorkpaperResult[]; workpaperNote?: string;
+  fromWorkpaper?: FromWorkpaperResult;
 }
 const jobs: Job[] = [];
 let running: { job: Job; child?: ChildProcess } | null = null;
@@ -111,9 +113,20 @@ async function runJob(job: Job, steps: Step[]) {
       if (code !== 0) { job.steps[i].state = "failed"; throw new Error(`${step.label} failed (exit ${code}); see the log.`); }
       job.steps[i].state = "done";
     }
+    // From a workpaper: our lines beside the skill's, into the answer key before it's copied.
+    let packet: WorkpaperPacket | undefined;
+    if (job.settings.kind === "workpaper") {
+      const w = packetFor(job.settings);
+      if (typeof w === "string") throw new Error(w);
+      packet = w;
+      const section = addWorkpaperSection(path.join(work, returnPdfName(w).replace(/\.pdf$/, ".json")), w);
+      job.fromWorkpaper = summarizeReturn(section, w);
+      log(job, `${w.scenarioId}: ${job.fromWorkpaper.ties} of ${job.fromWorkpaper.lines} lines tie`);
+    }
     // Dated copy with the date in every file name, then the settings beside it.
     const before = new Set(fs.readdirSync(UI_OUT));
-    const code = await run(job, ["stamp", "--", work, "--name", job.settings.profile + (job.settings.kind === "tiers" ? "_tiers" : "")], {});
+    const name = packet ? `${packet.scenarioId}_from_workpaper` : job.settings.profile + (job.settings.kind === "tiers" ? "_tiers" : "");
+    const code = await run(job, ["stamp", "--", work, "--name", name], {});
     if (code !== 0) throw new Error("Making the dated copy failed; see the log.");
     const made = fs.readdirSync(UI_OUT).find((f) => !before.has(f) && !f.startsWith("."));
     if (!made) throw new Error("The dated copy wasn't found.");
@@ -121,6 +134,7 @@ async function runJob(job: Job, steps: Step[]) {
     const { kind, profile, seed, years, tiers, worksheets, itemize, errors, scan, copyBOnly } = job.settings;
     const saved = kind === "returns"
       ? { kind, profile, seed, years, worksheets, itemize, errors, scan, copyBOnly, workpaper: wantsWorkpaper(job.settings) }
+      : kind === "workpaper" ? { kind, packet: packet!.profile, scenarioId: packet!.scenarioId, taxYear: packet!.taxYear, worksheets, scan, copyBOnly }
       : { kind, profile, seed, tiers, scan, copyBOnly };
     fs.writeFileSync(path.join(job.folder, "settings.json"), JSON.stringify({ ...saved, created: job.created }, null, 2));
     job.files = fs.readdirSync(job.folder).filter((f) => f.endsWith(".pdf")).sort();
@@ -226,7 +240,16 @@ const publicJob = (j: Job) => ({
   workpaper: j.workpaper?.map((w) => ({
     ...w, profile: rel(w.profile), folder: rel(w.folder), packet: rel(w.packet), workbook: rel(w.workbook), answerKey: rel(w.answerKey),
   })),
+  // The skill's files open in the app only when they're under output/.
+  fromWorkpaper: j.fromWorkpaper && {
+    ...j.fromWorkpaper, scenario: underOutput(j.fromWorkpaper.scenario) ? rel(j.fromWorkpaper.scenario) : j.fromWorkpaper.scenario,
+    packet: underOutput(j.fromWorkpaper.packet) ? rel(j.fromWorkpaper.packet) : undefined,
+    answerKey: underOutput(j.fromWorkpaper.answerKey) ? rel(j.fromWorkpaper.answerKey) : undefined,
+  },
 });
+const underOutput = (p?: string) => !!p && !path.relative(OUTPUT, p).startsWith("..") && !path.isAbsolute(path.relative(OUTPUT, p));
+/** Skill-built packets under output/, for the "From a workpaper" picker. */
+const packets = () => listPackets(OUTPUT).map((p) => ({ ...p, folder: rel(p.folder)! }));
 /** What the Generate screen needs about the skill (not the Python command). */
 const publicSkill = () => { const { ready, scripts, detail, fix } = skillStatus(UI_OUT); return { ready, scripts, detail, fix }; };
 
@@ -236,7 +259,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/status") {
       return send(res, 200, {
         checks: checkPrereqs(ROOT), profiles: listProfiles(ROOT), profileKinds: profileKinds(ROOT),
-        years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS, workpaper: publicSkill(),
+        years: availableYears(ROOT).filter((y) => y >= 2025), tiers: TIERS, scans: SCANS, workpaper: publicSkill(), packets: packets(),
       });
     }
     if (url.pathname === "/api/workpaper-skill" && req.method === "POST") {
@@ -262,6 +285,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/jobs" && req.method === "GET") return send(res, 200, jobs.map(publicJob));
     if (url.pathname === "/api/jobs" && req.method === "POST") {
       const settings = (await readBody(req)) as GenerateSettings;
+      // A packet picked from the list is relative to the project; ~ and absolute paths are left as typed.
+      if (settings.kind === "workpaper" && settings.packet && !/^~|^[\\/]|^[A-Za-z]:/.test(settings.packet.trim())) settings.packet = path.join(ROOT, settings.packet.trim());
       const problem = validate(settings, ROOT);
       if (problem) return send(res, 400, { error: problem });
       const steps = planSteps(settings);

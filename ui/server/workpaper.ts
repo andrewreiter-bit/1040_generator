@@ -12,6 +12,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { BuildSummary, compareBuild, skillAnswerKeyPath, WrittenProfile } from "../../src/workpaper/files";
+import { WorkpaperPacket, WorkpaperSection } from "../../src/workpaper/return";
 
 export const SKILL_SETTING = ".workpaper-skill.json";
 const MODULES = ["reportlab", "openpyxl", "pypdf"];
@@ -121,5 +122,35 @@ export function summarizeBuild(w: WrittenProfile, out: string): WorkpaperResult 
     folder, packet: existing(path.join(folder, "client_documents", "00_Client_Packet_Combined.pdf")),
     workbook: existing(path.join(folder, "preparer", `${w.scenarioId}_Tie-out_Workpaper.xlsx`)),
     answerKey: existing(path.join(folder, "preparer", `${w.scenarioId}_Answer_Key.md`)),
+  };
+}
+
+/** What the run card shows for a return made from a workpaper; paths are absolute here. */
+export interface FromWorkpaperResult {
+  scenarioId: string;
+  taxYear: number;
+  comparedWith: "skill" | "profile" | null;   // the skill's answer key, or the profile's return_targets before a build
+  ties: number;
+  lines: number;
+  differs: { key: string; ours: number; skill: number | null; why?: string }[];
+  expectedDifferences: string[];
+  notCarried: string[];
+  plantedIssues: number;
+  scenario: string;        // the skill's scenario folder
+  packet?: string;         // its client_documents/00_Client_Packet_Combined.pdf
+  answerKey?: string;      // its preparer/<id>_Answer_Key.md
+}
+
+export function summarizeReturn(s: WorkpaperSection, w: WorkpaperPacket): FromWorkpaperResult {
+  const existing = (p: string) => (fs.existsSync(p) ? p : undefined);
+  return {
+    scenarioId: w.scenarioId, taxYear: w.taxYear,
+    comparedWith: w.skillKey ? "skill" : s.lines.length ? "profile" : null,
+    ties: s.lines.filter((r) => r.ties).length, lines: s.lines.length,
+    differs: s.lines.filter((r) => !r.ties).map(({ key, ours, skill, why }) => ({ key, ours, skill, ...(why ? { why } : {}) })),
+    expectedDifferences: s.expectedDifferences, notCarried: s.notCarried, plantedIssues: s.plantedIssues.length,
+    scenario: w.scenario,
+    packet: existing(path.join(w.scenario, "client_documents", "00_Client_Packet_Combined.pdf")),
+    answerKey: existing(path.join(w.scenario, "preparer", `${w.scenarioId}_Answer_Key.md`)),
   };
 }
