@@ -33,18 +33,18 @@ const ssn: Value = (_r, t) => t.ssn;
 
 interface Schedule1Layout {
   root: string;
-  line3: string; line5: string; line7: string; line8b: string; line8f: string; line8g: string; line9: string; line10: string; line13: string;
+  line3: string; line5: string; line7: string; line8b: string; line8f: string; line8g: string; line8zType: string; line8z: string; line9: string; line10: string; line13: string;
   /** 2025 only: "repaid" checkbox and amount beside line 7. */
   repaidBox?: string; repaidAmount?: string;
   line11: string; line15: string; line17: string; line18: string; line20: string; line21: string; line25: string; line26: string;
 }
 
 const S1: Record<number, Schedule1Layout> = {
-  2023: { root: "form1[0]", line3: "P1.f1_06", line5: "P1.f1_08", line7: "P1.f1_10", line8b: "P1.f1_12", line8f: "P1.f1_16", line8g: "P1.f1_17", line13: "P2.f2_03", line9: "P1.f1_35", line10: "P1.f1_36",
+  2023: { root: "form1[0]", line3: "P1.f1_06", line5: "P1.f1_08", line7: "P1.f1_10", line8b: "P1.f1_12", line8f: "P1.f1_16", line8g: "P1.f1_17", line8zType: "P1.Line8z_ReadOrder[0].f1_32", line8z: "P1.f1_34", line13: "P2.f2_03", line9: "P1.f1_35", line10: "P1.f1_36",
     line11: "P2.f2_01", line15: "P2.f2_05", line17: "P2.f2_07", line18: "P2.f2_08", line20: "P2.f2_12", line21: "P2.f2_13", line25: "P2.f2_30", line26: "P2.f2_31" },
-  2024: { root: "form1[0]", line3: "P1.f1_07", line5: "P1.f1_09", line7: "P1.f1_11", line8b: "P1.f1_13", line8f: "P1.f1_17", line8g: "P1.f1_18", line13: "P2.f2_03", line9: "P1.f1_37", line10: "P1.f1_38",
+  2024: { root: "form1[0]", line3: "P1.f1_07", line5: "P1.f1_09", line7: "P1.f1_11", line8b: "P1.f1_13", line8f: "P1.f1_17", line8g: "P1.f1_18", line8zType: "P1.Line8z_ReadOrder[0].f1_34", line8z: "P1.f1_36", line13: "P2.f2_03", line9: "P1.f1_37", line10: "P1.f1_38",
     line11: "P2.f2_01", line15: "P2.f2_05", line17: "P2.f2_07", line18: "P2.f2_08", line20: "P2.f2_12", line21: "P2.f2_13", line25: "P2.f2_30", line26: "P2.f2_31" },
-  2025: { root: "topmostSubform[0]", line3: "P1.f1_07", line5: "P1.f1_09", line7: "P1.f1_12", line8b: "P1.f1_14", line8f: "P1.f1_18", line8g: "P1.f1_19", line13: "P2.f2_03", line9: "P1.f1_37", line10: "P1.f1_38",
+  2025: { root: "topmostSubform[0]", line3: "P1.f1_07", line5: "P1.f1_09", line7: "P1.f1_12", line8b: "P1.f1_14", line8f: "P1.f1_18", line8g: "P1.f1_19", line8zType: "P1.Line8z_ReadOrder[0].f1_35", line8z: "P1.f1_36", line13: "P2.f2_03", line9: "P1.f1_37", line10: "P1.f1_38",
     repaidBox: "P1.Line7_ReadOrder[0].c1_3", repaidAmount: "P1.Line7_ReadOrder[0].f1_11",
     line11: "P2.f2_01", line15: "P2.f2_05", line17: "P2.f2_07", line18: "P2.f2_08", line20: "P2.f2_12", line21: "P2.f2_13", line25: "P2.f2_29", line26: "P2.f2_30" },
 };
@@ -70,6 +70,8 @@ function schedule1(taxYear: number): FieldMap {
   add(F(L.line8b), "line8b", (x) => moneyOrBlank(x.schedule1.gamblingWinnings));
   add(F(L.line8f), "line8f", (x) => moneyOrBlank(x.schedule1.hsaDistributions));
   add(F(L.line8g), "line8g", (x) => moneyOrBlank(x.schedule1.alaskaPfd));
+  add(F(L.line8zType), "line8z.type", (x) => (x.schedule1.otherIncome8z ? x.schedule1.otherIncome8zType || "Other income" : BLANK));
+  add(F(L.line8z), "line8z", (x) => moneyOrBlank(x.schedule1.otherIncome8z));
   add(F(L.line9), "line9", (x) => moneyOrBlank(x.schedule1.otherIncome));
   add(F(L.line10), "line10", (x) => money(x.schedule1.additionalIncome));
   add(F(L.line11), "line11", (x) => moneyOrBlank(x.schedule1.educatorExpenses));

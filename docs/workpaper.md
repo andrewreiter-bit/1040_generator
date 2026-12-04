@@ -58,8 +58,36 @@ A difference outside this list is worth a look: one of the two engines is wrong.
 
 `tests/unit/workpaper-profile.test.ts` redoes the skill's arithmetic (its `calc.py`) on profiles from every built-in profile: the income lines, Schedule C, rentals and retirement for every household, and lines 6b, 8, 9, 10, 11, 25a, 25b and 26 for households with nothing left out that changes them, no K-1s and no rental loss. It checks each lands on our line, within $1 as the skill's own check does: the student loan interest worksheet rounds its phase-out fraction to three places, the skill doesn't. It doesn't run the skill, so a full build is the real test.
 
+## A return from a workpaper
+
+The reverse direction files the return that one of the skill's client packets supports. Give `npm run workpaper:return` a scenario folder the skill built, or a profile .json:
+
+```bash
+npm run workpaper:return -- output/2026-12-04_review/workpaper/RIVERA-2025-103
+```
+
+From a folder it reads `preparer/<scenario_id>_profile.json`, the built profile, whose ID numbers are the ones printed on the client documents. It fills the return for the profile's tax year into a `return/` folder in the scenario folder (`--out` picks another), as `<scenario_id>_return.pdf` with its answer key. The answer key gets a `workpaper` section: what wasn't carried, the lines expected to differ, the skill's planted issues, and our lines beside the skill's answer key. With no build yet, it compares with the profile's `return_targets` instead. Each note that changes a line the skill checks starts with those lines, so a line that differs prints as `differs (expected)` or `differs (not carried)`. It exits with 1 only when a line differs that no note names.
+
+The same profile works anywhere a profile name does, as `workpaper:<path>`, for its own tax year only:
+
+```bash
+npm run fill:common -- --profile "workpaper:$PWD/output/2026-12-04_review/workpaper/RIVERA-2025-103/preparer/RIVERA-2025-103_profile.json" -y 2025 --merge
+```
+
+**What counts as right.** The documents as the skill's engine counts them, so lines 1a through 11 and the payments tie to its answer key:
+
+- **Planted issues stay planted.** A 1099-NEC that isn't tied to a Schedule C isn't counted (neither side counts it), a federal estimate applied to another year stays off line 26, and Schedule C receipts come from the books (`receipts_detail`), not the 1099-NECs.
+- **Where the law counts something the skill leaves out,** our return counts it and the answer key names the line: unemployment, K-1 guaranteed payments, half the self-employment tax on K-1 self-employment earnings, the early withdrawal penalty, broker withholding, and rental income on an estate or trust K-1. With Social Security in the household, each can also move line 6b, and the note says so.
+- **Not carried,** and named: tax-exempt interest, foreign tax, a taxable state refund, 1041 box 5, 1099-R codes we don't model, and vehicle methods other than the standard mileage rate. The state refund and 1041 box 5 change lines 8, 9 and 11; tax-exempt interest can change taxable Social Security.
+- **Other income** (1099-MISC box 3, and box 3 or box 8 substitute payments on a broker statement) goes on Schedule 1 line 8z, as in the skill. Going the other way, our line 8z items become a 1099-MISC box 3 in the profile.
+- **Computed the skill's way:** depreciation from its fixed assets (MACRS half-year, or straight line mid-month for buildings), 2026 mileage split evenly across the July 1 rate change unless the profile says otherwise, the simplified home office, and royalties on Schedule E or Schedule C as the profile treats them.
+- **Made up, from a seed fixed by the scenario ID:** the phone number and bank account. The return assumes no American opportunity credit was claimed in earlier years.
+
+Everything after AGI is ours alone. A profile written from one of our returns comes back to the same lines, apart from what that profile couldn't carry: Rivera's return from its built packet ties on all 17 lines but has no dependent care credit, since the skill's profile has no place for it. The skill's own Harper example ties on all 18.
+
+`tests/unit/workpaper-return.test.ts` round-trips our built-in profiles, checks a hand-written profile line by line, and adds each item the skill leaves out to a household on its own, with and without Social Security, to check its note names every line it moves.
+
 ## Next steps
 
 - Plant errors on both sides: our `--errors` in the return, and the skill's `planted_issues` in the documents, in one combined answer key.
-- A "With workpaper" option on the app's Generate screen, once the skill can be installed where the app runs.
-- The reverse direction: a return from one of the skill's profiles.
+- A "From workpaper" option in the app.

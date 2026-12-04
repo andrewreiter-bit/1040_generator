@@ -63,9 +63,12 @@ export interface Schedule1Lines {
   /** 8b: gambling winnings (Forms W-2G box 1); losses (Schedule A line 16) aren't modelled. */
   gamblingWinnings: number;
   hsaDistributions: number;    // 8f (taxable HSA distributions, Form 8889 line 16)
+  /** 8z: other income, and what it is (the items' descriptions, joined). */
+  otherIncome8z: number;
+  otherIncome8zType: string;
   hsaDeduction: number;        // 13 (Form 8889 line 13)
   hsa?: HsaLines;
-  otherIncome: number;         // 9 (lines 8a–8z; 8b, 8f and 8g are modelled)
+  otherIncome: number;         // 9 (lines 8a–8z; 8b, 8f, 8g and 8z are modelled)
   additionalIncome: number;    // 10 → 1040 line 8
   educatorExpenses: number;    // 11
   seTaxDeduction: number;      // 15
@@ -365,7 +368,10 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const hsaDeduction = hsa?.deduction ?? 0;
   const w2gs = (t.gamblingWinnings ?? []).filter((g) => g.recipient !== "spouse" || joint);
   const gamblingWinnings = sum(w2gs.map((g) => g.winnings));
-  const otherIncome = round2(gamblingWinnings + alaskaPfd + hsaDistributions);
+  const items8z = (t.otherIncome8z ?? []).filter((x) => x.recipient !== "spouse" || joint);
+  const otherIncome8z = sum(items8z.map((x) => x.amount));
+  const otherIncome8zType = [...new Set(items8z.filter((x) => x.amount).map((x) => x.description))].join("; ");
+  const otherIncome = round2(gamblingWinnings + alaskaPfd + hsaDistributions + otherIncome8z);
   const educatorExpenses = sum([
     Math.min(t.educatorExpenses?.primary ?? 0, yearConstants(t.taxYear).educatorExpenseLimit),
     joint ? Math.min(t.educatorExpenses?.spouse ?? 0, yearConstants(t.taxYear).educatorExpenseLimit) : 0,
@@ -465,7 +471,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   }
   const adjustments = sum([educatorExpenses, hsaDeduction, seTaxDeduction, healthInsurance, earlyWithdrawalPenalty, iraDeductionAmount, studentLoanInterest]);
   const schedule1: Schedule1Lines = {
-    businessIncome, rentalIncome, unemployment, unemploymentRepaid, alaskaPfd, gamblingWinnings, hsaDistributions, hsaDeduction, hsa, otherIncome, additionalIncome, educatorExpenses, seTaxDeduction,
+    businessIncome, rentalIncome, unemployment, unemploymentRepaid, alaskaPfd, gamblingWinnings, hsaDistributions, otherIncome8z, otherIncome8zType, hsaDeduction, hsa, otherIncome, additionalIncome, educatorExpenses, seTaxDeduction,
     healthInsurance, earlyWithdrawalPenalty, iraDeduction: iraDeductionAmount, iraWorksheet: ira, studentLoanInterest, adjustments,
     required: additionalIncome !== 0 || adjustments !== 0 || scheduleCs.length > 0 || g1099s.length > 0 || !!schE || k1s.length > 0,
   };
