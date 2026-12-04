@@ -42,7 +42,7 @@ The skill isn't part of this repo. Install it from the plugin, or keep its folde
 - **One brokerage statement per broker,** with every sale and any consolidated 1099-INT and 1099-DIV. The skill doesn't fill Form 1099-B, so sales always appear on a broker statement. A sale whose basis the broker didn't report gets a client note in the organizer with the basis from the client's records, so the amount on the return has a source.
 - **Schedule C from our computed lines,** so its net profit matches ours. The P&L's expense lines that the skill has no field for (such as depreciation or commissions) go in its "other expenses" list.
 - **Rentals, with the documents behind them.** Our model has a rental's mortgage interest and depreciation but no lender or asset list, so the converter makes them up: a Form 1098 from a local lender for the interest, and the building as a fixed asset (residential, straight line over 27.5 years, mid-month, in service a few years back) whose basis gives this year's depreciation exactly. The skill prints the prior-year depreciation schedule for it.
-- **`return_targets`:** our Form 1040 lines 1a, 2b, 3a, 3b, 4b, 5b, 6b, 7, 8, 9, 10, 11, 25a, 25b and 26, Schedule 1 lines 3 and 5, and each Schedule C's line 31.
+- **`return_targets`:** our Form 1040 lines 1a, 2b, 3a, 3b, 4b, 5b, 6b, 7, 8, 9, 10, 11, 25a, 25b and 26, Schedule 1 lines 3 and 5, and each Schedule C's line 31. One exception: a disability pension received before minimum retirement age (1099-R code 3) is wages on our line 1h, as the Form 1040 instructions require, but the skill puts every 1099-R on line 5b. So the 1040.5b target is our line 5b plus that pension, and `meta.notes` says so. Line 1a doesn't include it on either side, and lines 9 and 11 are the same.
 
 ## Where they differ
 
@@ -50,7 +50,7 @@ The skill computes income through AGI only; tax, credits and the refund are ours
 
 - **Not in the skill's profile:** HSAs, Schedule A, dependent care, ISOs, W-2G gambling winnings, investment interest, IRA contributions, educator expenses, vehicle loan interest, adoption, self-employed health insurance. Any of these that changes AGI also leaves line 10 or 11 short.
 - **In the profile, but not counted by the skill:** unemployment (1099-G box 1), the early withdrawal penalty, K-1 guaranteed payments, K-1 self-employment earnings, rental income on an estate or trust K-1, and federal tax withheld on a broker statement (line 25b).
-- **Counted differently:** the skill treats every rental as passive and uses a simplified Form 8582; it reads an IRA's taxable amount from 1099-R box 2a, ignoring Form 8606 basis; and it puts a disability pension received before minimum retirement age on line 5b, where we report it as wages.
+- **Counted differently:** the skill treats every rental as passive and uses a simplified Form 8582; it reads an IRA's taxable amount from 1099-R box 2a, ignoring Form 8606 basis; and it puts a disability pension received before minimum retirement age on line 5b, where we report it as wages on line 1h (the 5b target allows for this, so it ties).
 
 A difference outside this list is worth a look: one of the two engines is wrong.
 

@@ -170,8 +170,6 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
   }
 
   // ---- other information returns
-  if ((t.retirement1099Rs ?? []).some((d) => d.disabilityBeforeRetirementAge))
-    notCarried.push("Disability pension before minimum retirement age (1099-R code 3): our return reports it as wages (line 1h); the skill puts it on line 5b");
   if ((t.retirement1099Rs ?? []).some((d) => d.iraSepSimple) && t.form8606)
     notCarried.push("IRA basis (Form 8606): the skill takes the IRA's taxable amount from 1099-R box 2a");
   const f1099_r =(t.retirement1099Rs ?? []).map((d, i) => ({
@@ -356,10 +354,14 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
 
   // ---- targets: our lines in the skill's keys
   const s1 = ret?.schedule1 ?? {};
+  const disabilityPension = r2(ret.otherEarnedIncome ?? 0);
   const targets: Record<string, number> = {
     "1040.1a": r2(t.w2Records.reduce((a, w) => a + w.wages, 0)),
     "1040.2b": r2(ret.taxableInterest), "1040.3a": r2(ret.qualifiedDividends), "1040.3b": r2(ret.ordinaryDividends),
-    "1040.4b": r2(ret.retirement?.line4b ?? 0), "1040.5b": r2(ret.retirement?.line5b ?? 0), "1040.6b": r2(ret.socialSecurity?.taxable ?? 0),
+    // A disability pension before minimum retirement age (1099-R code 3) is wages on our line 1h, as the
+    // 1040 instructions say; the skill puts every 1099-R on 5b, so its 5b target carries it too.
+    "1040.4b": r2(ret.retirement?.line4b ?? 0), "1040.5b": r2((ret.retirement?.line5b ?? 0) + disabilityPension),
+    "1040.6b": r2(ret.socialSecurity?.taxable ?? 0),
     "1040.7": r2(ret.capitalGain), "1040.8": r2(ret.additionalIncome), "1040.9": r2(ret.totalIncome),
     "1040.10": r2(ret.adjustments), "1040.11": r2(ret.agi),
     "1040.25a": r2(ret.w2Withholding), "1040.25b": r2(ret.form1099Withholding), "1040.26": r2(ret.estimatedPayments),
@@ -389,6 +391,8 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
   if (brokerage.some((b) => b.int?.box4 || b.div?.box4) || (t.capitalSales ?? []).some((x) => x.federalWithheld))
     notCarried.push("Federal tax withheld on a broker statement: the skill leaves it out of line 25b");
   profile.meta.notes = `Built from a 1040 Generator return${opts.sourceFile ? ` (${opts.sourceFile})` : ""}. return_targets are that return's lines.`
+    + (disabilityPension ? ` 1040.5b also holds the $${disabilityPension.toLocaleString("en-US", { minimumFractionDigits: 2 })} disability pension`
+      + " (1099-R code 3) that our return reports as wages on line 1h, since the skill puts it on line 5b." : "")
     + (notCarried.length ? ` Not carried: ${notCarried.join("; ")}.` : "");
   return { profile, notCarried };
 }
