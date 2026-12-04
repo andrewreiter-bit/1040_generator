@@ -1,0 +1,234 @@
+/**
+ * Profiles for the Tax Workpaper Builder skill (src/workpaper/profile.ts). The skill itself lives outside
+ * the repo, so these tests redo its AGI-level arithmetic on the profile (calc.py: interest, dividends,
+ * capital gains, Schedule C line 31, rental net before Form 8582, retirement) and check it lands on our
+ * return's lines.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { computeReturn } from "../../src/tax/compute";
+import { loadProfile } from "../../src/faker/profiles";
+import { compareWithSkill, toWorkpaperProfile } from "../../src/workpaper/profile";
+
+const PROFILES = ["original_random", "jordan_single", "rivera_mfj", "retired_single", "k1_investor"];
+const SEEDS = Array.from({ length: 12 }, (_, i) => 100 + i);
+const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 0.02, `${what}: ${a} vs ${b}`);
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const SSN = /^\d{3}-\d{2}-\d{4}$/;
+
+function households() {
+  const out: { name: string; seed: number; t: any; r: any; p: any; notCarried: string[] }[] = [];
+  for (const name of PROFILES) {
+    const make = loadProfile(name);
+    for (const seed of SEEDS) {
+      const t = make(seed, 2025);
+      const r = computeReturn(t);
+      const { profile, notCarried } = toWorkpaperProfile(t, r);
+      out.push({ name, seed, t, r, p: profile, notCarried });
+    }
+  }
+  return out;
+}
+const ALL = households();
+
+test("household names, dates of birth and SSNs carry over, with preserve_ids", () => {
+  for (const { name, seed, t, p } of ALL) {
+    const at = `${name} seed ${seed}`;
+    assert.equal(p.meta.preserve_ids, true);
+    assert.equal(p.meta.tax_year, 2025);
+    assert.match(p.meta.scenario_id, /^[A-Z]+-2025-\d+$/, at);
+    assert.equal(p.household.taxpayer.ssn, t.ssn, at);
+    assert.equal(p.household.dependents.length, t.dependents.length, at);
+    for (const [i, d] of t.dependents.entries()) assert.equal(p.household.dependents[i].ssn, d.ssn, at);
+    if (t.spouseSSN) assert.equal(p.household.spouse.ssn, t.spouseSSN, at);
+    assert.match(p.household.taxpayer.dob, /^\d{4}-\d{2}-\d{2}$/, at);
+    for (const w of p.w2) assert.ok(w.employer.ein && w.employer.city, at);
+  }
+});
+
+test("every list item has an id unique in its section, and every issuer has an address", () => {
+  for (const { name, seed, p } of ALL) {
+    const at = `${name} seed ${seed}`;
+    for (const [section, items] of Object.entries(p)) {
+      if (!Array.isArray(items) || !items.length || typeof items[0] !== "object") continue;
+      if (["client_notes", "communications", "planted_issues"].includes(section)) continue;
+      const ids = (items as any[]).map((x) => x.id);
+      assert.ok(ids.every(Boolean), `${at}: ${section} without ids`);
+      assert.equal(new Set(ids).size, ids.length, `${at}: duplicate ids in ${section}`);
+    }
+    for (const x of [...p.f1099_int, ...p.f1099_div, ...p.f1099_r, ...p.f1099_g]) {
+      assert.ok(x.payer.street && x.payer.city && x.payer.state && x.payer.zip, `${at}: ${x.id} payer address`);
+    }
+    for (const b of p.brokerage) assert.ok(b.broker.street && b.account, `${at}: ${b.id}`);
+    for (const k of p.k1) assert.ok(k.entity.city && k.entity.state, `${at}: ${k.id} entity address`);
+  }
+});
+
+test("sales: ISO dates whose holding period agrees with the term; basis null only when not reported", () => {
+  let n = 0;
+  for (const { name, seed, p } of ALL) {
+    for (const b of p.brokerage) for (const s of b.sales) {
+      n++;
+      const days = (Date.parse(s.sold) - Date.parse(s.acquired)) / 86_400_000;
+      assert.equal(s.term === "LT", days > 365, `${name} seed ${seed}: ${s.desc} ${s.acquired} → ${s.sold} ${s.term}`);
+      assert.equal(s.basis === null, !s.covered);
+      assert.ok(!s.wash || s.proceeds < s.basis_per_client, `${name} seed ${seed}: wash sale on a gain`);
+    }
+  }
+  assert.ok(n > 100, `only ${n} sales checked`);
+});
+
+/** The skill's calc.py arithmetic for the lines a profile fully determines. */
+function skillLines(p: any) {
+  const k1 = (form: string, box: string) => sum(p.k1.filter((k: any) => k.form === form).map((k: any) => k.boxes[box] ?? 0));
+  const interest = sum(p.f1099_int.map((d: any) => d.box1 + (d.box3 ?? 0))) + sum(p.brokerage.map((b: any) => (b.int?.box1 ?? 0) + (b.int?.box3 ?? 0)))
+    + k1("1065", "5") + k1("1120S", "4") + k1("1041", "1");
+  const ordinary = sum(p.f1099_div.map((d: any) => d.box1a)) + sum(p.brokerage.map((b: any) => b.div?.box1a ?? 0))
+    + k1("1065", "6a") + k1("1120S", "5a") + k1("1041", "2a");
+  const qualified = sum(p.f1099_div.map((d: any) => d.box1b)) + sum(p.brokerage.map((b: any) => b.div?.box1b ?? 0))
+    + k1("1065", "6b") + k1("1120S", "5b") + k1("1041", "2b");
+  const gains = sum(p.brokerage.flatMap((b: any) => b.sales.map((s: any) => s.proceeds - (s.basis ?? s.basis_per_client) + (s.wash ?? 0))))
+    + k1("1065", "8") + k1("1065", "9a") + k1("1120S", "7") + k1("1120S", "8a") + k1("1041", "3") + k1("1041", "4a")
+    + sum(p.brokerage.map((b: any) => b.div?.box2a ?? 0)) + sum(p.f1099_div.map((d: any) => d.box2a ?? 0))
+    - (p.prior_year.capital_loss_carryover?.st ?? 0) - (p.prior_year.capital_loss_carryover?.lt ?? 0);
+  const limit = p.household.filing_status === "MFS" ? 1500 : 3000;
+  const scheduleC = p.schedule_c.map((sc: any) => {
+    const e = sc.expenses;
+    const gross = sum(sc.receipts_detail.map((x: any) => x.amount)) - sc.returns - sc.cogs + sc.other_income;
+    const car = sc.vehicle ? sc.vehicle.business_miles * 0.70 : 0;
+    const expenses = e.advertising + car + e.contract_labor + e.insurance + e.legal_professional + e.office + e.rent_other + e.repairs
+      + e.supplies + e.taxes_licenses + e.travel + e.meals_total * 0.5 + e.utilities + e.wages + sum(e.other.map((o: any) => o.amount));
+    const tentative = gross - expenses;
+    const home = sc.home_office ? Math.min(Math.min(sc.home_office.sq_ft, 300) * 5, Math.max(tentative, 0)) : 0;
+    return tentative - home;
+  });
+  // Depreciation from the rental's assets: buildings in service before this year, so a full year of straight line.
+  const assetDepreciation = (ids: string[] = []) => sum(ids.map((aid) => {
+    const a = p.fixed_assets.find((x: any) => x.id === aid);
+    return Math.round(((a.cost - a.land) / a.life) * 100) / 100;
+  }));
+  const rentalNet = p.rentals.map((re: any) => {
+    const e = re.expenses;
+    return re.rents - (e.insurance + e.management_fees + e.mortgage_interest + e.repairs + e.taxes + e.utilities
+      + assetDepreciation(re.assets) + sum(e.other.map((o: any) => o.amount)));
+  });
+  const taxable = (ira: boolean) => sum(p.f1099_r.filter((d: any) => d.ira_sep_simple === ira)
+    .map((d: any) => (["G", "H"].includes(d.box7) ? 0 : d.box2b_not_determined ? d.box1 : d.box2a)));
+  const capital = gains >= 0 ? gains : Math.max(gains, -limit);
+  const fs = p.household.filing_status;
+  // Lines 8–11 (calc.py), for households with no K-1s and no rental loss (so Form 8582 doesn't limit anything)
+  const wages = sum(p.w2.map((w: any) => w.box1));
+  const line8 = sum(scheduleC) + sum(rentalNet);
+  const otherIncome = wages + interest + ordinary + taxable(true) + taxable(false) + capital + line8;
+  const ss = sum(p.ssa1099.map((x: any) => x.box5));
+  let taxableSs = 0;
+  if (ss) {
+    const [b1, b2] = fs === "MFJ" ? [32000, 44000] : fs === "MFS" ? [0, 0] : [25000, 34000];
+    const prov = otherIncome + 0.5 * ss;
+    if (prov > b1) {
+      const t1 = Math.min(0.5 * (prov - b1), 0.5 * (b2 - b1));
+      taxableSs = prov > b2 ? Math.min(0.85 * ss, t1 + 0.85 * Math.max(0, prov - b2)) : Math.min(0.5 * ss, 0.5 * (prov - b1));
+    }
+  }
+  const total = otherIncome + taxableSs;
+  let halfSe = 0;
+  for (const who of fs === "MFJ" ? ["taxpayer", "spouse"] : ["taxpayer"]) {
+    const se = sum(p.schedule_c.map((sc: any, i: number) => (sc.owner === who ? scheduleC[i] : 0)));
+    const net = se * 0.9235;
+    if (se <= 0 || net < 400) continue;
+    const w2ss = sum(p.w2.filter((w: any) => w.owner === who).map((w: any) => w.box3 + (w.box7 ?? 0)));
+    const tax = Math.round((Math.max(0, Math.min(net, 176100 - w2ss)) * 0.124 + net * 0.029) * 100) / 100;
+    halfSe += Math.round((tax / 2) * 100) / 100;
+  }
+  const loanInterest = sum(p.f1098_e.map((x: any) => x.box1));
+  let sli = 0;
+  if (loanInterest) {
+    const [lo, hi] = fs === "MFJ" ? [170000, 200000] : [85000, 100000];
+    const magi = total - halfSe;
+    sli = Math.min(loanInterest, 2500) * (1 - (magi <= lo ? 0 : magi >= hi ? 1 : (magi - lo) / (hi - lo)));
+  }
+  const withheld1099 = sum([...p.f1099_r, ...p.f1099_int, ...p.f1099_div, ...p.f1099_g].map((x: any) => x.box4 ?? 0)) + sum(p.ssa1099.map((x: any) => x.box6));
+  return {
+    interest, ordinary, qualified, capital, scheduleC, rentalNet, ira: taxable(true), pension: taxable(false),
+    line6b: taxableSs, line8, line9: total, line10: halfSe + sli, line11: total - halfSe - sli,
+    line25a: sum(p.w2.map((w: any) => w.box2)), line25b: withheld1099,
+    line26: sum(p.estimated_payments.federal.map((e: any) => e.amount)),
+  };
+}
+
+/** Notes that don't touch any line through AGI or the payments. */
+const AGI_NEUTRAL = /Form 2441|Schedule A|Incentive stock options|Numbers the skill will replace|Household SSNs|IRA basis/;
+
+test("the skill's arithmetic on the profile reproduces our lines through AGI and the payments", () => {
+  let checked = 0, full = 0;
+  for (const { name, seed, t, r, p, notCarried } of ALL) {
+    const at = `${name} seed ${seed}`;
+    const s = skillLines(p);
+    near(s.interest, r.taxableInterest, `${at} interest`);
+    near(s.ordinary, r.ordinaryDividends, `${at} ordinary dividends`);
+    near(s.qualified, r.qualifiedDividends, `${at} qualified dividends`);
+    if (!notCarried.some((x) => /market discount/.test(x))) near(s.capital, r.capitalGain, `${at} capital gain`);
+    s.scheduleC.forEach((v: number, i: number) => near(v, r.scheduleC[i].netProfit, `${at} Schedule C ${i + 1}`));
+    s.rentalNet.forEach((v: number, i: number) => near(v, r.scheduleE.columns[i].net, `${at} rental ${i + 1}`));
+    if (!t.form8606 && !notCarried.some((x) => /Disability pension/.test(x))) { near(s.ira, r.retirement.line4b, `${at} line 4b`); near(s.pension, r.retirement.line5b, `${at} line 5b`); }
+    const fullyCarried = notCarried.every((x) => AGI_NEUTRAL.test(x)) && !p.k1.length && s.rentalNet.every((v: number) => v >= 0);
+    if (fullyCarried) {
+      for (const [line, ours] of [["line6b", r.socialSecurity.taxable], ["line8", r.additionalIncome], ["line9", r.totalIncome],
+        ["line10", r.adjustments], ["line11", r.agi], ["line25a", r.w2Withholding], ["line25b", r.form1099Withholding],
+        ["line26", r.estimatedPayments]] as const) {
+        // Within $1, as the skill's Return target check: the student loan worksheet rounds its phase-out
+        // fraction to three places (line 7) where calc.py doesn't.
+        assert.ok(Math.abs((s as any)[line] - ours) <= 1, `${at} ${line}: ${(s as any)[line]} vs ${ours}`);
+      }
+      full++;
+    }
+    near(p.return_targets["1040.11"], r.agi, `${at} AGI target`);
+    near(p.return_targets["1040.1a"], sum(t.w2Records.map((w: any) => w.wages)), `${at} wages target`);
+    checked++;
+  }
+  assert.equal(checked, PROFILES.length * SEEDS.length);
+  assert.ok(full >= 20, `only ${full} households checked through AGI`);
+});
+
+test("supporting documents: a Form 1098 for rental mortgage interest, a depreciation schedule, and noncovered basis", () => {
+  let rentals = 0, notes = 0;
+  for (const { name, seed, t, p } of ALL) {
+    const at = `${name} seed ${seed}`;
+    (t.rentals ?? []).forEach((prop: any, i: number) => {
+      const re = p.rentals[i];
+      rentals++;
+      const f1098 = p.f1098.filter((m: any) => m.rental === re.id);
+      assert.equal(f1098.length, prop.expenses.mortgageInterest ? 1 : 0, `${at}: ${re.id} Form 1098`);
+      if (f1098.length) {
+        assert.equal(f1098[0].box1, re.expenses.mortgage_interest, `${at}: 1098 box 1 = the ledger's interest`);
+        assert.equal(f1098[0].use, "rental");
+      }
+      for (const aid of re.assets ?? []) {
+        const a = p.fixed_assets.find((x: any) => x.id === aid);
+        assert.ok(a && a.activity === re.id && a.method === "SL" && a.convention === "MM", `${at}: ${aid}`);
+        assert.ok(Number(a.placed_in_service.slice(0, 4)) < 2025, `${at}: ${aid} in service before the tax year`);
+        near(Math.round(((a.cost - a.land) / a.life) * 100) / 100, prop.expenses.depreciation, `${at}: ${aid} depreciation`);
+      }
+      assert.ok(!re.expenses.other.some((o: any) => /Depreciation/.test(o.desc)), `${at}: depreciation listed twice`);
+    });
+    const noncovered = p.brokerage.flatMap((b: any) => b.sales.filter((x: any) => x.basis === null));
+    assert.equal(p.client_notes.length, noncovered.length, `${at}: one basis note per noncovered sale`);
+    notes += noncovered.length;
+  }
+  assert.ok(rentals >= 3 && notes >= 5, `${rentals} rentals, ${notes} basis notes`);
+});
+
+test("inputs the skill can't hold are named, not dropped silently", () => {
+  const care = ALL.find((h) => h.t.dependentCare);
+  assert.ok(care, "no household with dependent care");
+  assert.ok(care.notCarried.some((x) => /Form 2441/.test(x)));
+  assert.ok(care.p.meta.notes.includes("Not carried"));
+  const k1 = ALL.find((h) => h.t.k1s?.some((k: any) => k.guaranteedPayments));
+  if (k1) assert.ok(k1.notCarried.some((x) => /guaranteed payments/.test(x)));
+});
+
+test("compareWithSkill: ties within $1, as the skill's own Return target check; a missing line counts as 0", () => {
+  const rows = compareWithSkill({ "1040.11": 1000, "1040.7": 0, "1040.2b": 50 },
+    { lines: { "1040.11": { amount: 1000.6 }, "1040.2b": { amount: 48 } } });
+  assert.deepEqual(rows.map((r) => [r.key, r.skill, r.ties]), [["1040.11", 1000.6, true], ["1040.7", null, true], ["1040.2b", 48, false]]);
+});
