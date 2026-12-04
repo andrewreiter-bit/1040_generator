@@ -170,7 +170,9 @@ test("the skill's arithmetic on the profile reproduces our lines through AGI and
     if (!notCarried.some((x) => /market discount/.test(x))) near(s.capital, r.capitalGain, `${at} capital gain`);
     s.scheduleC.forEach((v: number, i: number) => near(v, r.scheduleC[i].netProfit, `${at} Schedule C ${i + 1}`));
     s.rentalNet.forEach((v: number, i: number) => near(v, r.scheduleE.columns[i].net, `${at} rental ${i + 1}`));
-    if (!t.form8606 && !notCarried.some((x) => /Disability pension/.test(x))) { near(s.ira, r.retirement.line4b, `${at} line 4b`); near(s.pension, r.retirement.line5b, `${at} line 5b`); }
+    if (!t.form8606) { near(s.ira, r.retirement.line4b, `${at} line 4b`); near(s.pension, p.return_targets["1040.5b"], `${at} line 5b`); }
+    // Our line 5b plus any code 3 disability pension, which we report as wages on line 1h.
+    near(p.return_targets["1040.5b"], r.retirement.line5b + r.otherEarnedIncome, `${at} 5b target`);
     const fullyCarried = notCarried.every((x) => AGI_NEUTRAL.test(x)) && !p.k1.length && s.rentalNet.every((v: number) => v >= 0);
     if (fullyCarried) {
       for (const [line, ours] of [["line6b", r.socialSecurity.taxable], ["line8", r.additionalIncome], ["line9", r.totalIncome],
