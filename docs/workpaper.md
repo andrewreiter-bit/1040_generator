@@ -10,6 +10,8 @@ The **Tax Workpaper Builder** skill, Blue J's `build-workpaper-packet` plugin by
 
 The skill isn't part of this repo. Install it from the plugin, or keep its folder anywhere; the steps below use its path.
 
+In the app, tick **With workpaper** on the Generate screen to do all of this for a run: the profiles, the skill's build and the comparison ([docs/ui.md](ui.md#with-workpaper)).
+
 ## Steps
 
 1. **Make the returns**, in the app or with `./generate_returns.sh`, as usual.

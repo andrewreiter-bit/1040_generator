@@ -5,56 +5,35 @@
  * Writes one client profile per household for the Tax Workpaper Builder skill (src/workpaper/profile.ts),
  * by default into a workpaper/ folder beside the answer keys. Build each with the skill:
  *   cd "<skill>/scripts" && python3 build.py <profile.json> --out <folder>
- * then --compare lines the skill's answer key up against our return.
+ * then --compare lines the skill's answer key up against our return. The app's "With workpaper" option
+ * does both (ui/server/workpaper.ts).
  */
 import fs from "fs";
 import path from "path";
-import { compareWithSkill, toWorkpaperProfile } from "../src/workpaper/profile";
+import { compareBuild, writeWorkpaperProfiles } from "../src/workpaper/files";
 
 const money = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-function answerKeys(target: string): string[] {
-  if (fs.statSync(target).isFile()) return [target];
-  return fs.readdirSync(target).filter((f) => f.endsWith(".json") && !f.startsWith("manifest") && f !== "settings.json" && !f.endsWith("_workpaper_profile.json"))
-    .map((f) => path.join(target, f));
-}
-
 function convert(target: string, outArg?: string) {
-  let written = 0;
-  for (const file of answerKeys(target)) {
-    let key: any;
-    try { key = JSON.parse(fs.readFileSync(file, "utf8")); } catch { continue; }
-    if (!key?.schemaVersion || !Array.isArray(key.households)) continue;
-    if (key.flags?.taxConsistent === false) { console.log(`skip ${path.basename(file)}: page-tier packet (not tax-consistent)`); continue; }
-    const out = outArg ?? path.join(path.dirname(file), "workpaper");
-    fs.mkdirSync(out, { recursive: true });
-    key.households.forEach((h: any, i: number) => {
-      if (!h.taxpayer || !h.return) return;
-      const { profile, notCarried } = toWorkpaperProfile(h.taxpayer, h.return, { sourceFile: path.basename(file) });
-      const name = `${path.basename(file, ".json")}${key.households.length > 1 ? `_h${i + 1}` : ""}_workpaper_profile.json`;
-      fs.writeFileSync(path.join(out, name), JSON.stringify(profile, null, 1) + "\n");
-      written++;
-      console.log(`${path.join(out, name)}\n  ${profile.meta.scenario_id}  AGI ${money(h.return.agi)}`
-        + (notCarried.length ? `\n  not carried: ${notCarried.join("\n               ")}` : ""));
-    });
+  const { written, skipped } = writeWorkpaperProfiles(target, outArg);
+  for (const f of skipped) console.log(`skip ${path.basename(f)}: page-tier packet (not tax-consistent)`);
+  for (const w of written) {
+    console.log(`${w.file}\n  ${w.scenarioId}  AGI ${money(w.agi)}`
+      + (w.notCarried.length ? `\n  not carried: ${w.notCarried.join("\n               ")}` : ""));
   }
-  if (!written) { console.error("No tax-consistent answer keys found."); process.exit(1); }
+  if (!written.length) { console.error("No tax-consistent answer keys found."); process.exit(1); }
 }
 
 function compare(oursFile: string, skillFile: string) {
   const ours = JSON.parse(fs.readFileSync(oursFile, "utf8"));
   const skill = JSON.parse(fs.readFileSync(skillFile, "utf8"));
-  const h = ours.households[0];
-  const { profile, notCarried } = toWorkpaperProfile(h.taxpayer, h.return, { sourceFile: path.basename(oursFile) });
-  const rows = compareWithSkill(profile.return_targets, skill);
+  const { rows, ties, notCarried, findings } = compareBuild(ours, skill, 0, path.basename(oursFile));
   console.log(`${"Line".padEnd(14)}${"Our return".padStart(15)}${"Skill".padStart(15)}  `);
   for (const r of rows) console.log(`${r.key.padEnd(14)}${money(r.ours).padStart(15)}${money(r.skill).padStart(15)}  ${r.ties ? "ties" : "DIFFERS"}`);
-  const off = rows.filter((r) => !r.ties);
-  console.log(`\n${rows.length - off.length} of ${rows.length} lines tie.`);
+  console.log(`\n${ties} of ${rows.length} lines tie.`);
   if (notCarried.length) console.log(`Not carried to the skill: ${notCarried.join("; ")}.`);
-  const findings = (skill.findings ?? []).filter((f: any) => f.severity !== "info" && !f.planted);
-  if (findings.length) { console.log("\nSkill findings:"); for (const f of findings) console.log(`  ${f.severity} ${f.check} ${f.doc}: ${f.message}`); }
-  process.exit(off.length ? 1 : 0);
+  if (findings.length) { console.log("\nSkill findings:"); for (const f of findings) console.log(`  ${f}`); }
+  process.exit(ties < rows.length ? 1 : 0);
 }
 
 const args = process.argv.slice(2);

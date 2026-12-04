@@ -32,7 +32,7 @@ export function App() {
             <ul>{failing.map((c) => <li key={c.name}><b>{c.name}:</b> {c.detail}. {c.fix}</li>)}</ul>
           </div>
         )}
-        {screen === "Generate" && status && <Generate status={status} ready={failing.length === 0} />}
+        {screen === "Generate" && status && <Generate status={status} ready={failing.length === 0} onStatus={loadStatus} />}
         {screen === "Review" && <Review />}
         {screen === "Profiles" && status && <Profiles status={status} onSaved={loadStatus} />}
       </main>
