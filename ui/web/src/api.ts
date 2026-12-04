@@ -4,10 +4,14 @@ export interface SkillStatus { ready: boolean; scripts?: string; detail: string;
 export interface Status {
   checks: Check[]; profiles: string[]; profileKinds: { name: string; kind: "builtin" | "spec" }[]; years: number[]; tiers: string[]; scans: string[];
   workpaper?: SkillStatus;   // missing from a server started before the option existed
+  packets?: PacketChoice[];  // skill-built packets under output/ (missing from an older server)
 }
+/** A packet the Tax Workpaper Builder skill built: <scenario>/preparer/<id>_profile.json. `built`: its answer key is there. */
+export interface PacketChoice { folder: string; scenarioId: string; taxYear: number; built: boolean }
 export type State = "queued" | "running" | "done" | "failed" | "cancelled";
 export interface Settings {
-  kind: "returns" | "tiers"; profile: string; seed: number; years: number[]; tiers: string[];
+  kind: "returns" | "tiers" | "workpaper"; profile: string; seed: number; years: number[]; tiers: string[];
+  packet?: string;           // workpaper: a scenario folder or profile .json
   worksheets: boolean; itemize: boolean; errors: number; scan: string; copyBOnly: boolean; workpaper: boolean;
 }
 /** One return's workpaper: the profile, and the skill's build if it ran. Paths are under output/. */
@@ -16,10 +20,18 @@ export interface WorkpaperResult {
   ties?: number; lines?: number; differs?: string[]; findings?: string[]; notCarried: string[];
   folder?: string; packet?: string; workbook?: string; answerKey?: string;
 }
+/** A return made from a workpaper: how its lines tie to the skill's. Paths are under output/ when given. */
+export interface FromWorkpaperResult {
+  scenarioId: string; taxYear: number; comparedWith: "skill" | "profile" | null; ties: number; lines: number;
+  differs: { key: string; ours: number; skill: number | null; why?: string }[];
+  expectedDifferences: string[]; notCarried: string[]; plantedIssues: number;
+  scenario: string; packet?: string; answerKey?: string;
+}
 export interface Job {
   id: string; settings: Settings; state: State; created: string;
   steps: { label: string; state: State }[]; log: string[]; folder?: string; files: string[]; error?: string;
   workpaper?: WorkpaperResult[]; workpaperNote?: string;
+  fromWorkpaper?: FromWorkpaperResult;
 }
 
 export interface PacketInfo {

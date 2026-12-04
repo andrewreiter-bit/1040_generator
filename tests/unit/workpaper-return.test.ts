@@ -13,7 +13,7 @@ import { computeReturn } from "../../src/tax/compute";
 import { loadProfile, profileName } from "../../src/faker/profiles";
 import { assetDepreciation, fromWorkpaperProfile, linesNamed } from "../../src/workpaper/from-profile";
 import { toWorkpaperProfile } from "../../src/workpaper/profile";
-import { locate } from "../../scripts/workpaper-return";
+import { listPackets, locatePacket } from "../../src/workpaper/return";
 
 const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 0.02, `${what}: ${a} vs ${b}`);
 /** Notes that don't touch any line through AGI or the payments (as in workpaper-profile.test.ts). */
@@ -213,8 +213,11 @@ test("the profile loader takes workpaper:<file>, for the profile's tax year only
   assert.throws(() => loadProfile(ref)(1, 2025), /-y 2026/);
 
   // The script finds the profile from the scenario folder or the file, and the skill's answer key once built.
-  assert.deepEqual(locate(scenario), { profile: file, scenario, skillKey: undefined });
+  assert.deepEqual(locatePacket(scenario), { profile: file, scenario, scenarioId: "TEST-2026-001", taxYear: 2026 });
+  assert.deepEqual(listPackets(dir), [{ folder: scenario, scenarioId: "TEST-2026-001", taxYear: 2026, built: false }]);
   fs.writeFileSync(path.join(preparer, "TEST-2026-001_answer_key.json"), "{}");
-  assert.equal(locate(file).skillKey, path.join(preparer, "TEST-2026-001_answer_key.json"));
-  assert.throws(() => locate(dir), /No \*_profile\.json/);
+  assert.equal(locatePacket(file).skillKey, path.join(preparer, "TEST-2026-001_answer_key.json"));
+  assert.equal(listPackets(dir)[0].built, true);
+  assert.throws(() => locatePacket(dir), /No \*_profile\.json/);
+  assert.throws(() => locatePacket(path.join(dir, "nope")), /doesn't exist/);
 });

@@ -66,6 +66,8 @@ The reverse direction files the return that one of the skill's client packets su
 npm run workpaper:return -- output/2026-12-04_review/workpaper/RIVERA-2025-103
 ```
 
+In the app, pick **From a workpaper** on the Generate screen ([docs/ui.md](ui.md#from-a-workpaper)).
+
 From a folder it reads `preparer/<scenario_id>_profile.json`, the built profile, whose ID numbers are the ones printed on the client documents. It fills the return for the profile's tax year into a `return/` folder in the scenario folder (`--out` picks another), as `<scenario_id>_return.pdf` with its answer key. The answer key gets a `workpaper` section: what wasn't carried, the lines expected to differ, the skill's planted issues, and our lines beside the skill's answer key. With no build yet, it compares with the profile's `return_targets` instead. Each note that changes a line the skill checks starts with those lines, so a line that differs prints as `differs (expected)` or `differs (not carried)`. It exits with 1 only when a line differs that no note names.
 
 The same profile works anywhere a profile name does, as `workpaper:<path>`, for its own tax year only:
@@ -90,4 +92,3 @@ Everything after AGI is ours alone. A profile written from one of our returns co
 ## Next steps
 
 - Plant errors on both sides: our `--errors` in the return, and the skill's `planted_issues` in the documents, in one combined answer key.
-- A "From workpaper" option in the app.

@@ -5,6 +5,7 @@
  */
 import fs from "fs";
 import path from "path";
+import { fillArgs, locatePacket, WorkpaperPacket } from "../../src/workpaper/return";
 
 export const TIERS = ["10pg", "10pg:hsa", "50pg", "100pg", "500pg", "1000pg", "2000pg"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -12,8 +13,9 @@ export const SCANS = ["light", "office", "fax"] as const;
 
 /** What the Generate screen sends. */
 export interface GenerateSettings {
-  kind: "returns" | "tiers";
-  profile: string;
+  kind: "returns" | "tiers" | "workpaper";
+  profile: string;          // returns and tiers
+  packet?: string;          // workpaper: a skill-built scenario folder or a profile .json (src/workpaper/return.ts)
   seed: number;
   years: number[];          // returns: one packet per year (seed + year − 2022, as generate_returns.sh does)
   tiers: Tier[];            // tiers: one packet per tier, all for the same household
@@ -54,12 +56,26 @@ export function availableYears(root: string): number[] {
     .sort();
 }
 
+/** The packet a "From a workpaper" request names, or the reason it can't be used. */
+export function packetFor(s: GenerateSettings): WorkpaperPacket | string {
+  if (!s.packet?.trim()) return "Pick a workpaper packet, or enter the folder of one.";
+  try { return locatePacket(s.packet); } catch (e) { return (e as Error).message; }
+}
+
 /** Returns an error message, or null when the settings can run. */
 export function validate(s: GenerateSettings, root: string): string | null {
-  if (s.kind !== "returns" && s.kind !== "tiers") return "Pick returns or page tiers.";
+  if (s.kind !== "returns" && s.kind !== "tiers" && s.kind !== "workpaper") return "Pick returns, page tiers or a workpaper.";
+  if (s.scan && !(SCANS as readonly string[]).includes(s.scan)) return `Unknown scan style "${s.scan}".`;
+  if (s.kind === "workpaper") {
+    const w = packetFor(s);
+    if (typeof w === "string") return w;
+    if (!availableYears(root).includes(w.taxYear)) return `The packet is for ${w.taxYear}, and there are no forms for it (forms_${w.taxYear}/ and templates_${w.taxYear}/ are needed).`;
+    if (s.errors) return "Labelled errors aren't offered for a return from a workpaper: they'd change the lines that tie to the skill.";
+    if (s.workpaper) return "With workpaper makes a workpaper from a return; this goes the other way.";
+    return null;
+  }
   if (!NAME.test(s.profile ?? "") || !listProfiles(root).includes(s.profile)) return `No profile named "${s.profile}".`;
   if (!Number.isInteger(s.seed) || s.seed < 0 || s.seed > 1e9) return "The seed must be a whole number from 0 to 1,000,000,000.";
-  if (s.scan && !(SCANS as readonly string[]).includes(s.scan)) return `Unknown scan style "${s.scan}".`;
   if (s.kind === "returns") {
     if (!s.years?.length) return "Pick at least one tax year.";
     const have = availableYears(root);
@@ -80,9 +96,16 @@ export const wantsWorkpaper = (s: GenerateSettings) => s.kind === "returns" && !
 
 /** The commands for a request, in order. Each writes one merged packet and its answer key. */
 export function planSteps(s: GenerateSettings): Step[] {
-  const shared = ["--profile", s.profile, "--merge", "--clean"];
-  if (s.scan) shared.push("--scan", s.scan);
-  if (s.copyBOnly) shared.push("--copies", "B");
+  const look: string[] = [];
+  if (s.scan) look.push("--scan", s.scan);
+  if (s.copyBOnly) look.push("--copies", "B");
+  if (s.kind === "workpaper") {
+    // The household and its ID numbers come from the packet, so the seed changes nothing that's shown.
+    const w = packetFor(s);
+    if (typeof w === "string") throw new Error(w);
+    return [{ label: `${w.taxYear} return from ${w.scenarioId}`, args: fillArgs(w, 1, [...look, ...(s.worksheets ? ["--worksheets"] : [])]), env: {} }];
+  }
+  const shared = ["--profile", s.profile, "--merge", "--clean", ...look];
   if (s.kind === "tiers") {
     // Same household in every tier: one seed, the 2025 forms (the tiers' own default year).
     return s.tiers.map((t) => ({

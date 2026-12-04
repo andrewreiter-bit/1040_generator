@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Job, Settings, SkillStatus, Status, WorkpaperResult } from "./api";
+import { api, FromWorkpaperResult, Job, PacketChoice, Settings, SkillStatus, Status, WorkpaperResult } from "./api";
 
 const TIER_NOTES: Record<string, string> = {
   "10pg": "small return with a child", "10pg:hsa": "small return with an HSA", "50pg": "main schedules",
@@ -11,7 +11,9 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
     kind: "returns", profile: status.profiles.includes("rivera_mfj") ? "rivera_mfj" : status.profiles[0] ?? "",
     seed: 100, years: status.years.includes(2025) ? [2025] : status.years.slice(0, 1), tiers: ["10pg", "50pg"],
     worksheets: false, itemize: false, errors: 0, scan: "", copyBOnly: false, workpaper: false,
+    packet: status.packets?.[0]?.folder ?? "",
   });
+  const [otherPacket, setOtherPacket] = useState(!status.packets?.length);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState("");
   const set = (patch: Partial<Settings>) => setS((old) => ({ ...old, ...patch }));
@@ -27,12 +29,13 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
 
   async function start() {
     setError("");
-    // "With workpaper" is for returns only; it stays ticked (but hidden) while page tiers are picked.
-    const settings = { ...s, workpaper: s.kind === "returns" && s.workpaper };
+    // "With workpaper" is for returns only, and labelled errors aren't offered from a workpaper; both stay
+    // set (but hidden) while another kind is picked.
+    const settings = { ...s, workpaper: s.kind === "returns" && s.workpaper, errors: s.kind === "workpaper" ? 0 : s.errors };
     try { const job = await api.start(settings); setJobs((j) => [job, ...j]); } catch (e) { setError((e as Error).message); }
   }
 
-  const returns = s.kind === "returns";
+  const returns = s.kind === "returns", fromWorkpaper = s.kind === "workpaper";
   return (
     <div className="generate">
       <section className="card form">
@@ -40,9 +43,14 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
         <div className="field">
           <span className="label">What to make</span>
           <label><input type="radio" checked={returns} onChange={() => set({ kind: "returns" })} /> Returns: one complete, tax-consistent packet per year</label>
-          <label><input type="radio" checked={!returns} onChange={() => set({ kind: "tiers" })} /> Page tiers: long packets sized by page count, for volume testing</label>
+          <label><input type="radio" checked={s.kind === "tiers"} onChange={() => set({ kind: "tiers" })} /> Page tiers: long packets sized by page count, for volume testing</label>
+          <label><input type="radio" checked={fromWorkpaper} onChange={() => set({ kind: "workpaper" })} /> From a workpaper: the return a Tax Workpaper Builder client packet supports</label>
         </div>
 
+        {fromWorkpaper ? (
+          <PacketPicker packets={status.packets} value={s.packet ?? ""} other={otherPacket}
+            onChange={(packet, other) => { set({ packet }); setOtherPacket(other); }} />
+        ) : (
         <div className="row">
           <label className="field">
             <span className="label">Profile</span>
@@ -56,8 +64,9 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
             <small>Same seed, same household.</small>
           </label>
         </div>
+        )}
 
-        {returns ? (
+        {fromWorkpaper ? null : returns ? (
           <div className="field">
             <span className="label">Tax years</span>
             {status.years.map((y) => (
@@ -77,7 +86,7 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
 
         <div className="field">
           <span className="label">Options</span>
-          {returns && <label><input type="checkbox" checked={s.worksheets} onChange={(e) => set({ worksheets: e.target.checked })} /> Worksheets and return summary</label>}
+          {s.kind !== "tiers" && <label><input type="checkbox" checked={s.worksheets} onChange={(e) => set({ worksheets: e.target.checked })} /> Worksheets and return summary</label>}
           {returns && <label><input type="checkbox" checked={s.itemize} onChange={(e) => set({ itemize: e.target.checked })} /> Always itemize (Schedule A)</label>}
           {returns && <label><input type="checkbox" checked={s.workpaper} onChange={(e) => set({ workpaper: e.target.checked })} /> With workpaper (Tax Workpaper Builder)</label>}
           {returns && s.workpaper && <SkillSetup skill={status.workpaper} onSaved={onStatus} />}
@@ -96,7 +105,7 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
         </div>
 
         {error && <p className="banner bad">{error}</p>}
-        <button className="primary" disabled={!ready} onClick={start}>Generate</button>
+        <button className="primary" disabled={!ready || (fromWorkpaper && !s.packet?.trim())} onClick={start}>Generate</button>
       </section>
 
       <section className="jobs">
@@ -111,12 +120,14 @@ export function Generate({ status, ready, onStatus }: { status: Status; ready: b
 function JobCard({ job, onCancel }: { job: Job; onCancel: () => void }) {
   const [showLog, setShowLog] = useState(false);
   const done = job.steps.filter((x) => x.state === "done").length;
-  const what = job.settings.kind === "returns" ? job.settings.years.join(", ") : `${job.steps.length} tier${job.steps.length === 1 ? "" : "s"}`;
+  const fw = job.settings.kind === "workpaper";
+  const what = fw ? "from a workpaper" : job.settings.kind === "returns" ? job.settings.years.join(", ") : `${job.steps.length} tier${job.steps.length === 1 ? "" : "s"}`;
+  const who = fw ? job.fromWorkpaper?.scenarioId ?? (job.settings.packet ?? "").split(/[\\/]/).filter(Boolean).pop() : job.settings.profile;
   return (
     <div className={`card job ${job.state}`}>
       <div className="job-head">
         <div>
-          <strong>{job.settings.profile}</strong> · {what} · seed {job.settings.seed}
+          <strong>{who}</strong> · {what}{fw ? "" : ` · seed ${job.settings.seed}`}
           <div className="muted">{new Date(job.created).toLocaleTimeString()} · {labelFor(job)}</div>
         </div>
         {(job.state === "queued" || job.state === "running") && <button onClick={onCancel}>Cancel</button>}
@@ -145,6 +156,7 @@ function JobCard({ job, onCancel }: { job: Job; onCancel: () => void }) {
             })}
           </ul>
           {job.workpaper && <Workpapers results={job.workpaper} note={job.workpaperNote} />}
+          {job.fromWorkpaper && <FromWorkpaper result={job.fromWorkpaper} />}
         </>
       )}
       <button className="link" onClick={() => setShowLog(!showLog)}>{showLog ? "Hide" : "Show"} log</button>
@@ -206,6 +218,63 @@ function Workpapers({ results, note }: { results: WorkpaperResult[]; note?: stri
         ))}
       </ul>
       {note && <small className="muted">{note}</small>}
+    </div>
+  );
+}
+
+/** Which skill-built packet to file: one found under output/, or a folder or profile typed in. */
+function PacketPicker({ packets, value, other, onChange }: {
+  packets?: PacketChoice[]; value: string; other: boolean; onChange: (packet: string, other: boolean) => void;
+}) {
+  if (!packets) return <p className="warn">Restart the app to use this option: close its window, then run npm run ui again.</p>;
+  return (
+    <div className="field">
+      <span className="label">Workpaper packet</span>
+      <select value={other ? "" : value} onChange={(e) => (e.target.value ? onChange(e.target.value, false) : onChange("", true))}>
+        {packets.map((p) => (
+          <option key={p.folder} value={p.folder}>{p.scenarioId} · {p.taxYear}{p.built ? "" : " · profile only"} · {p.folder}</option>
+        ))}
+        <option value="">Another folder or profile…</option>
+      </select>
+      {other && <input type="text" placeholder="The skill's scenario folder (holding preparer/), or a profile .json" value={value} onChange={(e) => onChange(e.target.value, true)} />}
+      <small>
+        {packets.length ? "Packets the skill built under output/, newest first. " : "No packets the skill built were found under output/. "}
+        The return uses the packet's household and ID numbers; the seed doesn't apply. Its lines are checked against the skill's answer key.
+      </small>
+    </div>
+  );
+}
+
+/** A return made from a workpaper: how its lines tie to the skill's, and what wasn't carried. */
+function FromWorkpaper({ result: r }: { result: FromWorkpaperResult }) {
+  const money = (n: number | null) => (n === null ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const unexplained = r.differs.filter((d) => !d.why).length;
+  const against = r.comparedWith === "skill" ? "the skill's answer key" : "the profile's return targets (the skill hasn't built it)";
+  return (
+    <div className="workpapers">
+      <span className="label">Against the workpaper</span>
+      {r.comparedWith
+        ? <div className={unexplained ? "bad-text" : "ok-text"}>{r.ties} of {r.lines} lines tie with {against}{r.differs.length > unexplained ? `; ${r.differs.length - unexplained} differ for a reason named below` : ""}{unexplained ? `; ${unexplained} differ unexplained` : ""}</div>
+        : <div className="muted">Nothing to compare with: no skill answer key or return targets.</div>}
+      {r.differs.length > 0 && (
+        <table className="differs">
+          <thead><tr><th>Line</th><th>Our return</th><th>Skill</th><th></th></tr></thead>
+          <tbody>{r.differs.map((d) => (
+            <tr key={d.key}><td>{d.key}</td><td>{money(d.ours)}</td><td>{money(d.skill)}</td><td className={d.why ? "muted" : "bad-text"}>{d.why ?? "unexplained"}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+      <ul className="files">
+        {r.packet && <li><a href={api.fileUrl(r.packet)} target="_blank" rel="noreferrer">Client documents</a></li>}
+        {r.answerKey && <li><a href={api.fileUrl(r.answerKey)} target="_blank" rel="noreferrer">Skill answer key</a></li>}
+      </ul>
+      <div className="muted">
+        {[
+          r.plantedIssues ? `${r.plantedIssues} planted issue${r.plantedIssues === 1 ? "" : "s"}, left as the documents show them` : "",
+          ...r.expectedDifferences.map((x) => `Expected difference: ${x}`),
+          ...r.notCarried.map((x) => `Not carried: ${x}`),
+        ].filter(Boolean).join(" · ")}
+      </div>
     </div>
   );
 }
