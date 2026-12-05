@@ -69,6 +69,19 @@ test("--errors records each injected error", { skip }, async () => {
   assert.ok(marked.length > 0);
 });
 
+test("--errors picks the same errors every run (documents fill in parallel, but the list keeps queue order)", { skip }, async () => {
+  // A household with several W-2s and 1099s, so a missing document has many to choose from. One at a time
+  // (-j 1) the documents finish in queue order; eight at a time they don't, and the picks must still match.
+  const pick = (k: any) => k.errors.map((e: any) => [e.type, e.document, e.line ?? "", e.expected, e.actual].join(" | "));
+  const runs = [];
+  for (const [name, j] of [["same1", "1"], ["same2", "8"], ["same3", "8"]]) {
+    runs.push(pick((await fill(name, "--profile", "k1_investor", "--seed", "103", "-j", j, "--errors", "missing-document,source-mismatch,transposition")).key));
+  }
+  assert.ok(runs[0].length >= 2, JSON.stringify(runs[0]));
+  assert.deepEqual(runs[1], runs[0]);
+  assert.deepEqual(runs[2], runs[0]);
+});
+
 test("--scan fax makes an image-only packet with moved rectangles", { skip: skip || (havePython ? false : "needs python3 with pypdfium2, Pillow, numpy") }, async () => {
   const { key, pages } = await fill("scan", "--forms", "f1040,fw2", "--scan", "fax");
   assert.equal(key.flags.scan, "fax");

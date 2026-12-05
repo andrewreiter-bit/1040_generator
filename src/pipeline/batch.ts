@@ -103,7 +103,9 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
   const createTaxpayer = loadProfile(opts.profile);
   const formSpecs = resolveFormSpecs(opts);
   const limit = pLimit(concurrency);
-  const results: BatchResult["results"] = [];
+  // Filled in by queue position, not finish order: documents fill in parallel, and the list must come out the
+  // same every run (the labelled errors are picked from it with a seeded draw).
+  const slots: Array<BatchResult["results"][number] | undefined> = [];
   const errors: BatchResult["errors"] = [];
   const noDocuments: BatchResult["noDocuments"] = [];
   const missingSchedules: BatchResult["missingSchedules"] = [];
@@ -169,6 +171,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
       // In same-taxpayer mode, always emit the exact requested count for every listed form
       if (sharedTaxpayer) {
         const docLabel = `${form.id} #${i + 1} of ${formCount}`;
+        const slot = tasks.length;
         tasks.push(
           limit(async () => {
             try {
@@ -180,14 +183,14 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 runId: formCount > 1 ? index : undefined,
                 flatten: opts.flatten,
               });
-              results.push({
+              slots[slot] = {
                 submission: index,
                 seed: taxpayer.seed,
                 docIndex: i + 1,
                 docCount: formCount,
                 docLabel,
                 ...result,
-              });
+              };
             } catch (err) {
               errors.push({
                 formId: form.id,
@@ -216,6 +219,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
       }
 
       for (const doc of docs) {
+        const slot = tasks.length;
         tasks.push(
           limit(async () => {
             try {
@@ -227,7 +231,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 docSuffix: doc.count > 1 ? `doc${doc.index}` : undefined,
                 flatten: opts.flatten,
               });
-              results.push({
+              slots[slot] = {
                 submission: index,
                 seed: taxpayer.seed,
                 docIndex: doc.index,
@@ -235,7 +239,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
                 docLabel: doc.label,
                 k1Index: doc.view.document?.k1Index,
                 ...result,
-              });
+              };
             } catch (err) {
               errors.push({
                 formId: form.id,
@@ -250,6 +254,7 @@ export async function runBatch(opts: BatchOptions = {}): Promise<BatchResult> {
   }
 
   await Promise.all(tasks);
+  const results = slots.filter((x): x is BatchResult["results"][number] => x !== undefined);
 
   return {
     totalAttempted: tasks.length,
