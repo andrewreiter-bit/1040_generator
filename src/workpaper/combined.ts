@@ -140,9 +140,10 @@ export function combinedMarkdown(k: CombinedKey): string {
   ];
   if (k.skillCheck) {
     const s = k.skillCheck, docs = k.issues.filter((i) => i.side === "documents").length;
+    const missed = k.issues.filter((i) => i.side === "documents" && !s.plantedRegistered.includes(i.id)).map((i) => i.id);
     L.push("## Checked against the skill's build", "",
       `- ${s.ties} of ${s.lines} lines tie with the skill's answer key${s.differs.length ? ` (differs: ${s.differs.join(", ")})` : ""}.`,
-      `- The skill's checks flag ${s.plantedRegistered.length} of ${docs} document issue${docs === 1 ? "" : "s"} as planted${s.plantedRegistered.length ? `: ${s.plantedRegistered.join(", ")}` : ""}. A client note raises no check of its own.`,
+      `- The skill's checks flag ${s.plantedRegistered.length} of ${docs} document issue${docs === 1 ? "" : "s"} as planted${s.plantedRegistered.length ? `: ${s.plantedRegistered.join(", ")}` : ""}.${missed.length ? ` Not flagged: ${missed.join(", ")}.` : ""}`,
       ...(s.findings.length ? [`- Other findings: ${s.findings.join("; ")}`] : []), "");
   } else L.push("The skill hasn't built the client documents yet.", "");
   return L.join("\n");
