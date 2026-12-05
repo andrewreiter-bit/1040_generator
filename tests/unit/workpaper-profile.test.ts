@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { computeReturn } from "../../src/tax/compute";
 import { loadProfile } from "../../src/faker/profiles";
 import { compareWithSkill, toWorkpaperProfile } from "../../src/workpaper/profile";
+import { dependentCareRate } from "../../src/tax/dependent-care";
 import { DOCUMENT_ISSUE_TYPES, plantDocumentIssues } from "../../src/workpaper/plant";
 
 const PROFILES = ["original_random", "jordan_single", "rivera_mfj", "retired_single", "k1_investor"];
@@ -228,10 +229,14 @@ test("supporting documents: a Form 1098 for rental mortgage interest, a deprecia
 });
 
 test("inputs the skill can't hold are named, not dropped silently", () => {
-  const care = ALL.find((h) => h.t.dependentCare);
-  assert.ok(care, "no household with dependent care");
-  assert.ok(care.notCarried.some((x) => /Form 2441/.test(x)));
-  assert.ok(care.p.meta.notes.includes("Not carried"));
+  const held = ALL.find((h) => h.t.itemized || h.t.hsa);
+  assert.ok(held, "no household with itemized deductions or an HSA");
+  assert.ok(held.notCarried.some((x) => /Schedule A|Form 8889/.test(x)));
+  assert.ok(held.p.meta.notes.includes("Not carried"));
+  // Child care is carried now (dependent_care), so it isn't listed.
+  for (const h of ALL.filter((x) => x.t.dependentCare && !x.t.dependentCare.priorYearExpensesPaid && !x.r.otherEarnedIncome)) {
+    assert.ok(h.p.dependent_care && !h.notCarried.some((x) => /Form 2441/.test(x)), `${h.name} seed ${h.seed}`);
+  }
   const k1 = ALL.find((h) => h.t.k1s?.some((k: any) => k.guaranteedPayments));
   if (k1) assert.ok(k1.notCarried.some((x) => /guaranteed payments/.test(x)));
 });
@@ -259,4 +264,67 @@ test("planted document issues are traps: the skill's arithmetic gives the same l
     assert.equal(planted.planted_issues.length, issues.length, at);
   }
   assert.deepEqual([...seen].sort(), [...DOCUMENT_ISSUE_TYPES].sort(), "every type planted somewhere");
+});
+
+/**
+ * Form 2441 Part II as the skill's calc.py computes it from `dependent_care`: qualifying persons are
+ * dependents under 13 at year end (by year of birth) or disabled; earned income is W-2 box 1 plus Schedule C
+ * line 31 and a general partner's K-1 box 14A, less the half-SE deduction; the rate steps down with AGI
+ * (2025: 35% to 20% over $15,000; 2026 on: 50% to 35% over $15,000, then to 20% over $75,000, $150,000 joint).
+ */
+function skill2441(p: any, agi: number, halfSe: Record<string, number>) {
+  const year = p.meta.tax_year, joint = p.household.filing_status === "MFJ";
+  const deps = p.household.dependents;
+  const qualifies = (i: number) => !!deps[i] && (year - Number(String(deps[i].dob).slice(0, 4)) < 13 || !!deps[i].disabled);
+  const persons = p.dependent_care.expenses.filter((e: any) => e.amount > 0 && qualifies(e.dependent));
+  const line3 = Math.min(sum(persons.map((e: any) => e.amount)), persons.length >= 2 ? 6000 : 3000);
+  const earned = (who: string) => Math.max(0,
+    sum(p.w2.filter((w: any) => w.owner === who).map((w: any) => w.box1))
+    + sum(p.schedule_c.filter((s: any) => s.owner === who).map((s: any) => s._line31))
+    + sum(p.k1.filter((k: any) => k.owner === who && k.form === "1065" && k.partner_type === "general")
+      .flatMap((k: any) => (k.coded?.["14"] ?? []).filter((x: any) => x.code === "A").map((x: any) => x.amount)))
+    - (halfSe[who] ?? 0));
+  const line4 = earned("taxpayer"), line5 = joint ? earned("spouse") : line4;
+  const line6 = Math.min(line3, line4, line5);
+  const steps = (over: number, per: number) => (over > 0 ? Math.ceil(over / per) : 0);
+  const rate = year < 2026 ? Math.max(20, 35 - steps(agi - 15000, 2000))
+    : Math.max(20, Math.max(35, 50 - steps(agi - 15000, 2000)) - steps(agi - (joint ? 150000 : 75000), joint ? 4000 : 2000));
+  return { line3, line4, line5, line6, rate: rate / 100, line9a: Math.round(line6 * rate) / 100 };
+}
+
+test("Form 2441: the skill's arithmetic on dependent_care gives our lines 3 to 9a, in 2025 and 2026", () => {
+  let checked = 0;
+  const years = new Set<number>();
+  for (const year of [2025, 2026]) {
+    for (const name of PROFILES) {
+      for (const seed of Array.from({ length: 30 }, (_, i) => 100 + i)) {
+        const t = loadProfile(name)(seed, year);
+        const r = computeReturn(t);
+        const { profile: p, notCarried } = toWorkpaperProfile(t, r);
+        if (!r.form2441) continue;
+        const at = `${name} ${year} seed ${seed}`;
+        assert.ok(p.dependent_care, `${at}: no dependent_care`);
+        if (notCarried.some((x) => /Form 2441/.test(x))) continue;
+        // Schedule C line 31 and the half-SE deduction already tie (tested above); use ours for them here.
+        p.schedule_c.forEach((s: any, i: number) => { s._line31 = r.scheduleC[i].netProfit; });
+        const halfSe = Object.fromEntries((r.scheduleSE ?? []).map((s: any) => [s.owner === "spouse" ? "spouse" : "taxpayer", s.deduction]));
+        const s = skill2441(p, r.agi, halfSe);
+        for (const l of ["3", "4", "5", "6", "9a"] as const) {
+          near((s as any)[`line${l}`], r.form2441[`line${l}`], `${at} line ${l}`);
+          near(p.return_targets[`2441.${l}`], r.form2441[`line${l}`], `${at} 2441.${l} target`);
+        }
+        checked++;
+        years.add(year);
+      }
+    }
+  }
+  assert.ok(checked >= 10, `only ${checked} households with Form 2441`);
+  assert.deepEqual([...years].sort(), [2025, 2026]);
+});
+
+test("Form 2441 rate: the skill's table matches ours at every AGI step, 2025 and 2026, joint or not", () => {
+  const p = (year: number, fs: string) => ({ meta: { tax_year: year }, household: { filing_status: fs, dependents: [] }, dependent_care: { expenses: [] }, w2: [], schedule_c: [], k1: [] });
+  for (const year of [2025, 2026]) for (const fs of ["S", "MFJ"]) for (let agi = 0; agi <= 260000; agi += 250) {
+    assert.equal(skill2441(p(year, fs), agi, {}).rate, dependentCareRate(agi, year, fs === "MFJ"), `${year} ${fs} AGI ${agi}`);
+  }
 });

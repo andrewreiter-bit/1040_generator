@@ -138,7 +138,7 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     const under17 = taxYear - birthYear < 17 && ["Child", "Stepchild", "Foster child", "Grandchild", "Sibling", "Niece", "Nephew"].includes(relationship);
     return {
       firstName: d.first, lastName: d.last, ssn: d.ssn ?? "", relationship, birthYear, monthsInHome: 12,
-      fullTimeStudent: !!d.student, ...(d.itin ? { ssnValidForEmployment: false } : {}),
+      fullTimeStudent: !!d.student, ...(d.disabled ? { disabled: true } : {}), ...(d.itin ? { ssnValidForEmployment: false } : {}),
       qualifiesChildTaxCredit: under17, qualifiesOtherDependent: !under17,
     };
   });
@@ -436,6 +436,17 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
   const otherWithholding = sum([...(p.f1099_nec ?? []), ...(p.f1099_misc ?? [])].map((d: any) => r2(d.box4)));
   const carry = py.capital_loss_carryover;
 
+  // ---- child and dependent care (Form 2441)
+  const dc = p.dependent_care;
+  const dependentCare = dc && ((dc.providers ?? []).length || (dc.expenses ?? []).length) ? {
+    providers: (dc.providers ?? []).map((x: any) => ({
+      name: x.name ?? "", street: x.street ?? "", city: [x.city, [x.state, x.zip].filter(Boolean).join(" ")].filter(Boolean).join(", "),
+      tin: x.ein ?? x.ssn ?? x.tin ?? "", amountPaid: r2(x.amount_paid), ...(x.household_employee ? { householdEmployee: true } : {}),
+    })),
+    expenses: (dc.expenses ?? []).filter((e: any) => dependents[e.dependent]).map((e: any) => ({ dependentIndex: Number(e.dependent), amount: r2(e.amount) })),
+    ...(r2(dc.prior_year_paid) ? { priorYearExpensesPaid: r2(dc.prior_year_paid) } : {}),
+  } : undefined;
+
   // ---- what the skill has that the return doesn't use
   if ((p.closing_statements ?? []).length) notCarried.push("Settlement statements (closing_statements): documents only; nothing on the return comes from them");
 
@@ -468,6 +479,7 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     ...(capitalSales.length ? { capitalSales } : {}),
     ...(rentals.length || royaltyColumns.length ? { rentals: [...rentals, ...royaltyColumns] } : {}),
     ...(k1s.length ? { k1s } : {}),
+    ...(dependentCare ? { dependentCare } : {}),
     ...(retirement1099Rs.length ? { retirement1099Rs } : {}),
     ...(ssa1099s.length ? { ssa1099s } : {}),
     ...(unemployment1099Gs.length ? { unemployment1099Gs } : {}),
