@@ -19,6 +19,16 @@ import { addWorkpaperSection, locatePacket } from "../../src/workpaper/return";
 const ROOT = path.resolve(__dirname, "..", "..");
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "wp-test-"));
 
+/** A project root with the profiles and (empty) forms_2025/ and templates_2025/, which aren't in git, so
+ *  validate() passes the forms check on CI as it does locally. */
+function rootWithForms() {
+  const root = tmp();
+  fs.symlinkSync(path.join(ROOT, "profiles"), path.join(root, "profiles"), "dir");
+  for (const d of ["forms_2025", "templates_2025"]) fs.mkdirSync(path.join(root, d));
+  return root;
+}
+const FORMS = rootWithForms();
+
 /** A skill folder laid out as the plugin ships it: <top>/skills/build-workpaper-packet/scripts/build.py. */
 function fakeSkill() {
   const top = tmp();
@@ -133,10 +143,10 @@ test("plan: With workpaper is for returns; page tiers turn it down", () => {
   assert.equal(wantsWorkpaper(base), true);
   assert.equal(wantsWorkpaper({ ...base, workpaper: false }), false);
   assert.equal(wantsWorkpaper({ ...base, kind: "tiers", tiers: ["10pg"] }), false);
-  assert.match(validate({ ...base, kind: "tiers", tiers: ["10pg"] }, ROOT) ?? "", /returns only/);
-  assert.equal(validate({ ...base, plant: 3 }, ROOT), null);
-  assert.match(validate({ ...base, plant: 3, workpaper: false }, ROOT) ?? "", /tick With workpaper/);
-  assert.match(validate({ ...base, plant: 7 }, ROOT) ?? "", /0 to 4/);
+  assert.match(validate({ ...base, kind: "tiers", tiers: ["10pg"] }, FORMS) ?? "", /returns only/);
+  assert.equal(validate({ ...base, plant: 3 }, FORMS), null);
+  assert.match(validate({ ...base, plant: 3, workpaper: false }, FORMS) ?? "", /tick With workpaper/);
+  assert.match(validate({ ...base, plant: 7 }, FORMS) ?? "", /0 to 4/);
 });
 
 /** A scenario folder as the skill lays it out, with only the profile (and, if asked, an answer key). */
@@ -161,13 +171,13 @@ test("plan: From a workpaper needs a packet, forms for its year, and no labelled
     kind: "workpaper", profile: "", seed: 0, years: [], tiers: [], packet: "",
     worksheets: true, itemize: false, errors: 0, scan: "fax", copyBOnly: true,
   };
-  assert.match(validate(base, ROOT) ?? "", /Pick a workpaper packet/);
-  assert.match(validate({ ...base, packet: path.join(tmp(), "nope") }, ROOT) ?? "", /doesn't exist/);
+  assert.match(validate(base, FORMS) ?? "", /Pick a workpaper packet/);
+  assert.match(validate({ ...base, packet: path.join(tmp(), "nope") }, FORMS) ?? "", /doesn't exist/);
   const { scenario, id } = skillPacket(false);
   const ok = { ...base, packet: scenario };
-  assert.equal(validate(ok, ROOT), null);
-  assert.match(validate({ ...ok, errors: 2 }, ROOT) ?? "", /Labelled errors/);
-  assert.match(validate({ ...ok, workpaper: true }, ROOT) ?? "", /other way/);
+  assert.equal(validate(ok, FORMS), null);
+  assert.match(validate({ ...ok, errors: 2 }, FORMS) ?? "", /Labelled errors/);
+  assert.match(validate({ ...ok, workpaper: true }, FORMS) ?? "", /other way/);
 
   const [step] = planSteps(ok);
   assert.equal(step.label, `2025 return from ${id}`);
