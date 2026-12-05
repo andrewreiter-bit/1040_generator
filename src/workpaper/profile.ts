@@ -86,7 +86,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     taxpayer: { first: t.firstName, middle: t.middleInitial ?? "", last: t.lastName, ssn: t.ssn, dob: iso(t.dateOfBirth), occupation: t.occupation },
     dependents: t.dependents.map((d) => ({
       first: d.firstName, last: d.lastName, ssn: d.ssn, dob: `${d.birthYear}-07-01`,
-      relationship: d.relationship, student: !!d.fullTimeStudent,
+      relationship: d.relationship, student: !!d.fullTimeStudent, ...(d.disabled ? { disabled: true } : {}),
     })),
   };
   if (t.spouseFirstName) {
@@ -346,10 +346,28 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
       payer: { name, tin: x.payerTin || madeUpEin(name + t.ssn), ...poBox(name, t) }, account: "", box3: r2(x.amount) });
   }
 
+  // ---- child and dependent care (Form 2441 Part II): who was paid, and each child's expenses
+  let dependent_care: Record<string, any> | undefined;
+  const care = t.dependentCare;
+  if (care) {
+    dependent_care = {
+      providers: care.providers.map((x, i) => {
+        // A daycare center has an EIN, an individual sitter an SSN.
+        const tin = /^\d{2}-\d{7}$/.test(x.tin) ? { ein: x.tin } : { ssn: x.tin };
+        return { id: id("DC", i), name: x.name, ...tin, ...splitAddress(x.city, x.street), household_employee: !!x.householdEmployee, amount_paid: r2(x.amountPaid) };
+      }),
+      expenses: care.expenses.filter((e) => e.amount > 0).map((e) => ({ dependent: e.dependentIndex, amount: r2(e.amount) })),
+      prior_year_paid: r2(care.priorYearExpensesPaid ?? 0),
+    };
+    if (care.providers.some((x) => x.householdEmployee)) notCarried.push("Form 2441: a household employee care provider (Schedule H)");
+    if ((care.priorYearExpensesPaid ?? 0) > 0) notCarried.push("Form 2441 line 9b: prior-year care expenses paid this year");
+    if ((ret?.otherEarnedIncome ?? 0) > 0) notCarried.push("Form 2441 earned income: our line 1h disability pension counts; the skill puts it on line 5b, so its lines 4 and 5 can be lower");
+  }
+
   // ---- inputs with no place in the skill's profile
   const skip: [unknown, string][] = [
     [t.hsa, "Health savings accounts (Form 8889, 1099-SA)"], [t.itemized, "Itemized deductions (Schedule A)"],
-    [t.dependentCare, "Child and dependent care (Form 2441)"], [t.isoExercises?.length, "Incentive stock options (Form 3921)"],
+    [t.isoExercises?.length, "Incentive stock options (Form 3921)"],
 [t.gamblingWinnings?.length, "Gambling winnings (Form W-2G)"],
     [t.investmentInterest, "Investment interest (Form 4952)"], [t.traditionalIraContributions, "Traditional IRA contributions (IRA deduction)"],
     [t.educatorExpenses, "Educator expenses"], [t.vehicleLoans?.length, "Vehicle loan interest (Schedule 1-A)"],
@@ -374,6 +392,9 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     "Sch1.3": r2(s1.businessIncome ?? 0), "Sch1.5": r2(s1.rentalIncome ?? 0),
   };
   schedule_c.forEach((sc: any, i: number) => { targets[`SchC.${sc.id}.31`] = r2(ret.scheduleC[i].netProfit); });
+  // Form 2441 Part II through the tentative credit (line 9a); lines 10 and 11 need the tax, which the skill doesn't compute.
+  const f2441 = ret?.form2441;
+  if (dependent_care && f2441) for (const l of ["3", "4", "5", "6", "9a"] as const) targets[`2441.${l}`] = r2(f2441[`line${l}`]);
 
   const persona = t.k1s?.length || t.scheduleCs?.length ? "small_business_owner"
     : !t.w2Records.length && (t.ssa1099s?.length || t.retirement1099Rs?.length) ? "retiree"
@@ -391,6 +412,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     },
     household, w2, f1099_int, f1099_div, f1099_misc, f1099_nec: [], f1099_g, f1099_r, ssa1099, f1098, f1098_t, f1098_e, f1095_a,
     brokerage, k1, schedule_c, rentals, royalties, fixed_assets: fixedAssets, closing_statements: [],
+    ...(dependent_care ? { dependent_care } : {}),
     estimated_payments: { federal, state: [] }, prior_year, client_notes: clientNotes, planted_issues: [], return_targets: targets, communications: [],
   };
   notCarried.push(...idsTheSkillReplaces(profile));
