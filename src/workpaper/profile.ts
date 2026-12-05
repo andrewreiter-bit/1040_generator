@@ -328,7 +328,6 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     return out;
   });
   if ((t.k1s ?? []).some((k) => k.guaranteedPayments)) notCarried.push("K-1 guaranteed payments (1065 box 4c): printed, but the skill leaves them out of Schedule E");
-  if ((t.k1s ?? []).some((k) => k.type === "partnership" && k.generalPartner && k.selfEmploymentEarnings)) notCarried.push("K-1 self-employment earnings (1065 box 14A): the skill doesn't compute SE tax on them");
   if ((t.k1s ?? []).some((k) => k.type === "trust" && k.rentalRealEstate)) notCarried.push("Estate/trust K-1 rental income (1041 box 7): the skill leaves it out of Schedule E");
 
   // ---- payments, prior year
