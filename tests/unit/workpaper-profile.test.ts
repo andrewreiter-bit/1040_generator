@@ -134,7 +134,10 @@ function skillLines(p: any) {
   const total = otherIncome + taxableSs;
   let halfSe = 0;
   for (const who of fs === "MFJ" ? ["taxpayer", "spouse"] : ["taxpayer"]) {
-    const se = sum(p.schedule_c.map((sc: any, i: number) => (sc.owner === who ? scheduleC[i] : 0)));
+    // Schedule C profit, plus a general partner's K-1 box 14 code A.
+    const se = sum(p.schedule_c.map((sc: any, i: number) => (sc.owner === who ? scheduleC[i] : 0)))
+      + sum(p.k1.filter((k: any) => k.owner === who && k.form === "1065" && k.partner_type === "general")
+        .flatMap((k: any) => (k.coded?.["14"] ?? []).filter((x: any) => x.code === "A").map((x: any) => x.amount)));
     const net = se * 0.9235;
     if (se <= 0 || net < 400) continue;
     const w2ss = sum(p.w2.filter((w: any) => w.owner === who).map((w: any) => w.box3 + (w.box7 ?? 0)));
@@ -150,7 +153,7 @@ function skillLines(p: any) {
   }
   const withheld1099 = sum([...p.f1099_r, ...p.f1099_int, ...p.f1099_div, ...p.f1099_g].map((x: any) => x.box4 ?? 0)) + sum(p.ssa1099.map((x: any) => x.box6));
   return {
-    interest, ordinary, qualified, capital, scheduleC, rentalNet, ira: taxable(true), pension: taxable(false),
+    interest, ordinary, qualified, capital, scheduleC, rentalNet, ira: taxable(true), pension: taxable(false), halfSe,
     line6b: taxableSs, line8, line9: total, line10: halfSe + sli, line11: total - halfSe - sli,
     line25a: sum(p.w2.map((w: any) => w.box2)), line25b: withheld1099,
     // As calc.py: a payment applied to another year isn't on line 26.
@@ -175,6 +178,8 @@ test("the skill's arithmetic on the profile reproduces our lines through AGI and
     if (!t.form8606) { near(s.ira, r.retirement.line4b, `${at} line 4b`); near(s.pension, p.return_targets["1040.5b"], `${at} line 5b`); }
     // Our line 5b plus any code 3 disability pension, which we report as wages on line 1h.
     near(p.return_targets["1040.5b"], r.retirement.line5b + r.otherEarnedIncome, `${at} 5b target`);
+    // The deductible half of SE tax, from Schedule C and K-1 box 14A alike.
+    if (s.scheduleC.every((v: number, i: number) => Math.abs(v - r.scheduleC[i].netProfit) <= 0.01)) near(s.halfSe, r.schedule1.seTaxDeduction ?? 0, `${at} half SE tax`);
     const fullyCarried = notCarried.every((x) => AGI_NEUTRAL.test(x)) && !p.k1.length && s.rentalNet.every((v: number) => v >= 0);
     if (fullyCarried) {
       for (const [line, ours] of [["line6b", r.socialSecurity.taxable], ["line8", r.additionalIncome], ["line9", r.totalIncome],
