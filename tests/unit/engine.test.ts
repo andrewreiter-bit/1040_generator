@@ -50,6 +50,21 @@ test("the same seed gives the same household and return", () => {
   }
 });
 
+test("child care providers are in the household's city, state and ZIP", () => {
+  let providers = 0;
+  for (const profile of PROFILES) {
+    const create = loadProfile(profile === "(random)" ? undefined : profile);
+    for (const year of YEARS) for (const seed of SEEDS) {
+      const t = create(seed, year);
+      for (const p of t.dependentCare?.providers ?? []) {
+        assert.equal(p.city, `${t.city}, ${t.state} ${t.zipCode}`, `${profile} ${year} seed ${seed} ${p.name}`);
+        providers++;
+      }
+    }
+  }
+  assert.ok(providers >= 20, `only ${providers} care providers drawn`);
+});
+
 test("key 1040 lines match the stored snapshot", () => {
   const file = path.join(__dirname, "..", "golden", "engine-summary.json");
   const current: Record<string, unknown> = {};
