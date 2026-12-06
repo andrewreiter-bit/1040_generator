@@ -15,6 +15,7 @@
  */
 import type { FakeTaxpayer } from "../faker/taxpayer";
 import { isValidEin, isValidSsn } from "../faker/tin";
+import { stableHash } from "../faker/extras";
 
 type Owner = "taxpayer" | "spouse" | "joint";
 export interface WorkpaperProfile { profile: Record<string, any>; notCarried: string[] }
@@ -23,6 +24,11 @@ const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 const iso = (mdy: string | null | undefined) => {
   const m = String(mdy ?? "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   return m ? `${m[3]}-${m[1]}-${m[2]}` : "";
+};
+/** A child's birth date: the household has only the birth year, so the month and day come from the SSN (the same every run). */
+const childDob = (d: { ssn: string; birthYear: number }) => {
+  const h = stableHash(`${d.ssn}:dob`);
+  return `${d.birthYear}-${String(1 + (h % 12)).padStart(2, "0")}-${String(1 + (Math.floor(h / 12) % 28)).padStart(2, "0")}`;
 };
 const owner = (who: string | undefined): Owner => (who === "spouse" ? "spouse" : who === "joint" ? "joint" : "taxpayer");
 const id = (prefix: string, i: number) => `${prefix}-${String(i + 1).padStart(2, "0")}`;
@@ -85,7 +91,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     address: { street: t.streetAddress + (t.aptNumber ? ` ${t.aptNumber}` : ""), city: t.city, state: t.state, zip: t.zipCode },
     taxpayer: { first: t.firstName, middle: t.middleInitial ?? "", last: t.lastName, ssn: t.ssn, dob: iso(t.dateOfBirth), occupation: t.occupation },
     dependents: t.dependents.map((d) => ({
-      first: d.firstName, last: d.lastName, ssn: d.ssn, dob: `${d.birthYear}-07-01`,
+      first: d.firstName, last: d.lastName, ssn: d.ssn, dob: childDob(d),
       relationship: d.relationship, student: !!d.fullTimeStudent, ...(d.disabled ? { disabled: true } : {}),
     })),
   };
@@ -201,8 +207,8 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
   const covered = [
     { name: personName("primary"), ssn: t.ssn, dob: iso(t.dateOfBirth) },
     ...(t.spouseFirstName ? [{ name: personName("spouse"), ssn: t.spouseSSN, dob: iso(t.spouseDateOfBirth) }] : []),
-    ...t.dependents.map((d) => ({ name: `${d.firstName} ${d.lastName}`, ssn: d.ssn, dob: `${d.birthYear}-07-01` })),
-  ].slice(0, 5).map((c) => ({ ...c, start: `${year}-01-01`, end: `${year}-12-31` }));
+    ...t.dependents.map((d) => ({ name: `${d.firstName} ${d.lastName}`, ssn: d.ssn, dob: childDob(d) })),
+  ].slice(0, 5).map((c) => ({ ...c, start: c.dob > `${year}-01-01` ? c.dob : `${year}-01-01`, end: `${year}-12-31` }));
   const f1095_a = (t.marketplace1095As ?? []).map((m, i) => ({
     id: id("1095A", i), marketplace_id: m.marketplaceId, policy_number: m.policyNumber, issuer: m.issuer,
     ...(t.spouseFirstName ? { spouse_name: personName("spouse"), spouse_ssn: t.spouseSSN, spouse_dob: iso(t.spouseDateOfBirth) } : {}),
