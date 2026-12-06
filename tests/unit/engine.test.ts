@@ -65,6 +65,25 @@ test("child care providers are in the household's city, state and ZIP", () => {
   assert.ok(providers >= 20, `only ${providers} care providers drawn`);
 });
 
+test("filers are at least 18 when their oldest child was born", () => {
+  let checked = 0;
+  for (const profile of PROFILES) {
+    const create = loadProfile(profile === "(random)" ? undefined : profile);
+    for (const year of YEARS) for (const seed of SEEDS) {
+      const t = create(seed, year);
+      const kids = t.dependents.filter((d) => d.relationship === "Child" || d.relationship === "Stepchild");
+      if (!kids.length) continue;
+      const oldest = Math.min(...kids.map((d) => d.birthYear));
+      for (const dob of [t.dateOfBirth, t.spouseDateOfBirth]) {
+        if (!dob) continue;
+        assert.ok(oldest - Number(dob.split("/")[2]) >= 18, `${profile} ${year} seed ${seed}: born ${dob}, oldest child ${oldest}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked >= 50, `only ${checked} parents checked`);
+});
+
 test("key 1040 lines match the stored snapshot", () => {
   const file = path.join(__dirname, "..", "golden", "engine-summary.json");
   const current: Record<string, unknown> = {};

@@ -4,6 +4,7 @@
  * the conditions only decide whether a value is used. No computeReturn here (it's memoized per
  * taxpayer object, so a call mid-construction would cache a stale return).
  *
+ * - First, a filer too young to be their oldest child's parent is made older (keepParentsOlder).
  * - IRA basis (Form 8606): ~60% of households with a traditional IRA code 7 distribution, for
  *   one person with no code 1 distribution. The distributions are line 7, nothing converted.
  * - Disability pension (code 3, Form 1040 line 1h; Schedule R when income allows): ~4% of
@@ -44,7 +45,33 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const dollars = (faker: Faker, min: number, max: number) => round2(faker.number.float({ min, max, fractionDigits: 2 }));
 const age = (dob: string | null | undefined, y: number) => (dob ? y - Number(dob.split("/")[2]) : NaN);
 
+/** A small, stable hash of a string (FNV-1a), for values that mustn't use up a seed's draws. */
+export function stableHash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+/**
+ * A filer is at least 18 when their oldest child was born. A filer drawn younger than that is moved back
+ * to 20–30 years older than the child (picked from the SSN, so no draw is used and every seed keeps its
+ * other values). It runs before the draws below, so they see the filer's real age.
+ */
+export function keepParentsOlder(t: FakeTaxpayer): void {
+  const kids = t.dependents.filter((d) => d.relationship === "Child" || d.relationship === "Stepchild");
+  if (!kids.length) return;
+  const oldest = Math.min(...kids.map((d) => d.birthYear));
+  for (const key of ["dateOfBirth", "spouseDateOfBirth"] as const) {
+    const dob = t[key];
+    if (!dob) continue;
+    const [m, d, yr] = dob.split("/");
+    if (oldest - Number(yr) >= 18) continue;
+    t[key] = `${m}/${d}/${oldest - 20 - (stableHash(`${t.ssn}:${key}`) % 11)}`;
+  }
+}
+
 export function addExtras(faker: Faker, t: FakeTaxpayer): void {
+  keepParentsOlder(t);
   const y = t.taxYear;
   const joint = t.filingStatus === "MFJ";
   // ── Draws (fixed order) ──

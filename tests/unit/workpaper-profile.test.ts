@@ -34,6 +34,7 @@ function households() {
 const ALL = households();
 
 test("household names, dates of birth and SSNs carry over, with preserve_ids", () => {
+  const dobs = new Set<string>();   // children's month and day: spread over the year, not all one date
   for (const { name, seed, t, p } of ALL) {
     const at = `${name} seed ${seed}`;
     assert.equal(p.meta.preserve_ids, true);
@@ -41,11 +42,19 @@ test("household names, dates of birth and SSNs carry over, with preserve_ids", (
     assert.match(p.meta.scenario_id, /^[A-Z]+-2025-\d+$/, at);
     assert.equal(p.household.taxpayer.ssn, t.ssn, at);
     assert.equal(p.household.dependents.length, t.dependents.length, at);
-    for (const [i, d] of t.dependents.entries()) assert.equal(p.household.dependents[i].ssn, d.ssn, at);
+    for (const [i, d] of t.dependents.entries()) {
+      assert.equal(p.household.dependents[i].ssn, d.ssn, at);
+      const dob = p.household.dependents[i].dob;
+      assert.match(dob, /^\d{4}-\d{2}-\d{2}$/, at);
+      assert.equal(Number(dob.slice(0, 4)), d.birthYear, `${at}: ${dob} is in the birth year`);
+      assert.ok(!Number.isNaN(Date.parse(dob)), `${at}: ${dob}`);
+      dobs.add(dob.slice(5));
+    }
     if (t.spouseSSN) assert.equal(p.household.spouse.ssn, t.spouseSSN, at);
     assert.match(p.household.taxpayer.dob, /^\d{4}-\d{2}-\d{2}$/, at);
     for (const w of p.w2) assert.ok(w.employer.ein && w.employer.city, at);
   }
+  assert.ok(dobs.size >= 10, `children's birthdays: ${[...dobs].join(", ")}`);
 });
 
 test("every list item has an id unique in its section, and every issuer has an address", () => {
