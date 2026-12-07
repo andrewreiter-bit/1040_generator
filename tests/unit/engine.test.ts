@@ -84,20 +84,21 @@ test("filers are at least 18 when their oldest child was born", () => {
   assert.ok(checked >= 50, `only ${checked} parents checked`);
 });
 
-test("no state withholding from a state with no wage tax", () => {
+test("W-2s withhold for the home state, and nothing for a state with no wage tax", () => {
   const { NO_WAGE_TAX_STATES } = require("../../src/faker/state-tax");
-  let blank = 0, taxed = 0;
+  let blank = 0, taxed = 0, elsewhere = 0;
   for (const profile of PROFILES) {
     const create = loadProfile(profile === "(random)" ? undefined : profile);
     for (const year of YEARS) for (const seed of SEEDS) {
       const t = create(seed, year);
       for (const w of t.w2Records) {
-        const at = `${profile} ${year} seed ${seed} ${w.employerName} (${w.employerState})`;
-        if (NO_WAGE_TAX_STATES.has(w.employerState)) {
+        const at = `${profile} ${year} seed ${seed} ${w.employerName} (${w.employerState}, home ${t.state})`;
+        if (w.employerState !== t.state) elsewhere++;
+        if (NO_WAGE_TAX_STATES.has(t.state)) {
           assert.ok(w.stateCode === "" && w.stateWages === 0 && w.stateWithheld === 0, at);
           blank++;
         } else if (w.stateCode) {
-          assert.equal(w.stateCode, w.employerState, at);
+          assert.equal(w.stateCode, t.state, at);
           taxed++;
         }
       }
@@ -106,7 +107,7 @@ test("no state withholding from a state with no wage tax", () => {
       }
     }
   }
-  assert.ok(blank >= 10 && taxed >= 100, `${blank} blank, ${taxed} with state boxes`);
+  assert.ok(blank >= 10 && taxed >= 100 && elsewhere >= 5, `${blank} blank, ${taxed} with state boxes, ${elsewhere} from another state`);
 });
 
 test("dependents are a son or daughter whose name fits", () => {
