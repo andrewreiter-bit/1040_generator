@@ -55,7 +55,25 @@ export interface ReferenceOptions {
   forms?: string[];
   /** Leave out the K-1 and 1099 statements, worksheets and the return summary page. */
   fieldsOnly?: boolean;
+  /**
+   * A short list near the size of a hand-written one: the return overview, Form 1040 and Schedules 1-3, A, B, D
+   * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
+   * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
+   * that repeats an amount already listed from the same form (1z after 1a).
+   */
+  short?: boolean;
 }
+
+/** Forms in the short list, and which of their lines (all if no test). */
+const SHORT: Record<string, ((line: string | null) => boolean) | null> = {
+  f1040: null, f1040sr: null, f1040s1: null, f1040s2: null, f1040s3: null, f1040sa: null, f1040sb: null, f1040sd: null, f1040se: null,
+  fw2: (l) => l === "1" || l === "2",
+  // Income boxes: 1-11 on a partnership K-1, 1-10 on an S corporation's, 1-8 on an estate or trust's.
+  f1065sk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 11,
+  f1120ssk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 10,
+  f1041sk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 8,
+};
+const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
 const STATES: Record<string, string> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
@@ -146,6 +164,14 @@ const NAMES: Record<string, Record<string, string>> = {
     "35a": "Refund", "36": "Applied to next year's estimated tax", "37": "Amount you owe", "38": "Estimated tax penalty",
   },
   f1041sk1: { "1": "Interest income" },
+  f1065sk1: { "1": "Ordinary business income (loss)" },
+  f1120ssk1: { "1": "Ordinary business income (loss)" },
+};
+
+/** K-1 item L's boxes, whose labels are cut off ("Close parenthesis"). */
+const ITEM_L: Record<string, string> = {
+  beginning: "Beginning capital account", contributed: "Capital contributed during the year", currentYear: "Current year net income (loss)",
+  otherIncrease: "Other increase (decrease)", withdrawals: "Withdrawals and distributions", ending: "Ending capital account",
 };
 
 const phraseOf = (item: string) => {
@@ -192,7 +218,8 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
   const hh = key.households?.[h];
   if (!hh) throw new Error(`household ${h} isn't in this answer key (it has ${key.households?.length ?? 0})`);
   const t = hh.taxpayer;
-  const docs: any[] = (key.documents ?? []).filter((d: any) => (d.household ?? 0) === h && (!opts.forms || opts.forms.includes(d.formId)));
+  const docs: any[] = (key.documents ?? []).filter((d: any) => (d.household ?? 0) === h && (!opts.forms || opts.forms.includes(d.formId))
+    && (!opts.short || inShort(d.formId)));
   const lines: Omit<ReferenceLine, "line">[] = [];
   const entities = new Set<string>();
 
@@ -241,9 +268,17 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       if (f.page) g.positions.push({ page: f.page, rect: f.rect ?? [] });
       groups.set(id, g);
     }
+    const listed = new Set<number>();   // short list: amounts already listed from this form
     for (const { f, positions } of groups.values()) {
       const a = parseAmount(f.value)!;
       const line = lineOf(f);
+      if (opts.short) {
+        const keep = SHORT[doc.formId];
+        // Schedule B's payer rows and Schedule E's row per K-1 repeat the documents: their totals stay.
+        const perPayer = /^(int|div)\d+\./.test(f.key ?? "") || /^line(28|33)\.[A-Z]\./.test(f.key ?? "");
+        if (a.amount === 0 || (keep && !keep(line)) || perPayer || listed.has(a.amount)) continue;
+        listed.add(a.amount);
+      }
       const code = /\.amount$/.test(f.key ?? "") ? (doc.fields ?? []).find((g: any) => g.key === f.key.replace(/\.amount$/, ".code"))?.value : undefined;
       let { item, phrase } = describe(doc.formId, String(f.label ?? f.key ?? ""), line, code ? `Code ${code}` : undefined);
       // K-1 items J, K and L label each box only "Beginning" or "Ending": name it from the key ("Profit, beginning").
@@ -251,6 +286,8 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
         const parts = String(f.key).split(".").slice(1).map((x: string) => x.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase());
         if (parts.length) { item = parts.join(", ").replace(/^./, (c: string) => c.toUpperCase()); phrase = null; }
       }
+      const l = String(f.key ?? "").match(/^L\.(\w+)$/);
+      if (line === "item L" && l && ITEM_L[l[1]]) { item = ITEM_L[l[1]]; phrase = phraseOf(item); }
       const where = line ? `${fo.title}, ${/^item /.test(line) ? line : `${fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line"} ${line}`}` : fo.title;
       const anchors: string[][] = [];
       const lineWord = fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line";
@@ -273,6 +310,7 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       });
     }
     if (opts.fieldsOnly) continue;
+    if (opts.short && doc.formId !== "f1099bc") continue;
 
     // ── Printed statements (K-1 detail, consolidated 1099) and worksheets ──
     // A $0 on a statement or worksheet is a blank to a reader: left out, so it can't be matched by chance.
@@ -288,13 +326,14 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       });
     };
     for (const st of doc.statements ?? []) {
+      if (opts.short && !/summary/i.test(`${st.id} ${st.title}`)) continue;
       for (const l of st.lines ?? []) if (typeof l.amount === "number") statement(`${fo.title} statement`, `Statement ${st.id}: ${st.title}`, st.page, l.label, l.line ?? null, l.amount, `${doc.formId}:statement ${st.id}`);
       const tb = st.table;
       if (tb) for (const row of [...(tb.rows ?? []), ...(tb.totals ? [tb.totals] : [])]) for (const c of tb.columns ?? []) {
         if (c.money && typeof row[c.key] === "number") statement(`${fo.title} statement`, `Statement ${st.id}: ${st.title}`, st.page, `${row.desc ?? ""}: ${c.label}`, null, row[c.key], `${doc.formId}:statement ${st.id} table`);
       }
     }
-    for (const ws of doc.worksheets ?? []) for (const l of ws.lines ?? []) {
+    if (!opts.short) for (const ws of doc.worksheets ?? []) for (const l of ws.lines ?? []) {
       if (typeof l.amount !== "number" || l.amount === 0) continue;
       const negative = l.amount < 0, abs = Math.abs(l.amount), phrase = phraseOf(String(l.label));
       lines.push({
@@ -310,7 +349,7 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
 
   // ── The return summary page ──
   const rs = key.returnSummary;
-  if (rs && !opts.fieldsOnly && !opts.forms && h === 0) {
+  if (rs && !opts.fieldsOnly && !opts.forms && !opts.short && h === 0) {
     const pages = Array.from({ length: rs.pages ?? 1 }, (_, i) => rs.page + i);
     for (const sec of rs.sections ?? []) for (const l of sec.lines ?? []) {
       if (typeof l.amount !== "number" || l.amount === 0) continue;

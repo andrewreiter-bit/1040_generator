@@ -1,5 +1,5 @@
 /**
- * npm run reference-lines -- <answer key .json> [--household <n>] [--forms f1040,f1040s1] [--fields-only] [--out <file>]
+ * npm run reference-lines -- <answer key .json> [--household <n>] [--forms f1040,f1040s1] [--short | --fields-only] [--out <file>]
  *
  * Writes reference lines for the document reader evaluation from one of our return answer keys: one line
  * per value the packet prints (form fields, K-1 and 1099 statements, worksheets, the return summary page),
@@ -15,9 +15,9 @@ function main() {
   const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
   const on = (name: string) => { const i = args.indexOf(name); return i >= 0 ? (args.splice(i, 1), true) : false; };
   const household = Number(flag("--household") ?? 0), forms = flag("--forms")?.split(",").filter(Boolean);
-  const out = flag("--out"), fieldsOnly = on("--fields-only");
+  const out = flag("--out"), fieldsOnly = on("--fields-only"), short = on("--short");
   if (!args[0] || !Number.isInteger(household)) {
-    console.error("Usage: npm run reference-lines -- <answer key .json> [--household <n>] [--forms f1040,f1040s1] [--fields-only] [--out <file>]");
+    console.error("Usage: npm run reference-lines -- <answer key .json> [--household <n>] [--forms f1040,f1040s1] [--short | --fields-only] [--out <file>]");
     process.exit(2);
   }
   const key = JSON.parse(fs.readFileSync(args[0], "utf8"));
@@ -26,8 +26,8 @@ function main() {
       + (key.packet?.note ? `: ${key.packet.note}.` : " (is it a return answer key?)."));
     process.exit(2);
   }
-  const r = referenceLines(key, { household, forms, fieldsOnly });
-  const file = out ?? args[0].replace(/\.json$/, "") + (household ? `_h${household}` : "") + "_reference_lines.json";
+  const r = referenceLines(key, { household, forms, fieldsOnly, short });
+  const file = out ?? args[0].replace(/\.json$/, "") + (household ? `_h${household}` : "") + (short ? "_reference_lines_short.json" : "_reference_lines.json");
   fs.writeFileSync(file, JSON.stringify(r, null, 2) + "\n");
   const amounts = r.lines.filter((l) => l.kind === "amount");
   const shared = amounts.filter((l) => l.same_amount_lines).length;
