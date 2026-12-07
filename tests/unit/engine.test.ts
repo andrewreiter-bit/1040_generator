@@ -131,6 +131,34 @@ test("dependents are a son or daughter whose name fits", () => {
   assert.ok((seen.Son ?? 0) >= 50 && (seen.Daughter ?? 0) >= 50, JSON.stringify(seen));
 });
 
+test("2026: itemize only when Schedule A after the § 68 limit beats the standard deduction", () => {
+  // k1_investor seed 100 (single, 37% bracket) with state tax withheld: Schedule A is 17,142.69 before § 68,
+  // above 16,100 + the 1,000 line 12f charity, but 16,216.06 after the 2/37 reduction, below it.
+  const t = loadProfile("k1_investor")(100, 2026);
+  t.w2Records.forEach((w) => { w.stateCode = t.state; w.stateWages = w.wages; w.stateWithheld = Math.round(w.wages * 0.04 * 100) / 100; });
+  const std = computeReturn(t);
+  assert.equal(std.itemizes, false);
+  assert.equal(std.itemizedLimitation, 0);
+  assert.ok(std.charitableDeduction > 0, "line 12f charity taken with the standard deduction");
+  const elected = structuredClone(t);
+  elected.itemized = { ...elected.itemized!, electToItemize: true };
+  const it = computeReturn(elected);
+  assert.ok(it.itemizes && it.itemizedLimitation > 0, "electing to itemize still itemizes, with the limit");
+  assert.ok(it.scheduleA!.line17 > std.deduction + std.charitableDeduction, "Schedule A beats the standard deduction before § 68");
+  assert.ok(it.deduction < std.deduction + std.charitableDeduction, "but not after it");
+  assert.ok(it.taxableIncome > std.taxableIncome, "so the standard deduction leaves less taxable income");
+
+  // Every 2026 return that itemizes without electing to keeps more than the standard deduction after § 68.
+  for (const profile of PROFILES) {
+    const create = loadProfile(profile === "(random)" ? undefined : profile);
+    for (const seed of SEEDS) {
+      const r = computeReturn(create(seed, 2026));
+      if (!r.itemizes || r.scheduleA?.electToItemize) continue;
+      assert.ok(r.deduction > r.standardDeductionAmount, `${profile} seed ${seed}: itemizes ${r.deduction} after § 68`);
+    }
+  }
+});
+
 test("key 1040 lines match the stored snapshot", () => {
   const file = path.join(__dirname, "..", "golden", "engine-summary.json");
   const current: Record<string, unknown> = {};
