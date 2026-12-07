@@ -131,6 +131,25 @@ test("reference lines: the short list keeps the main lines once, without zeros, 
   assert.ok(src.some((s) => s.startsWith("fw2:")) && src.includes("taxpayer.filingStatus"));
 });
 
+test("reference lines: Schedule E rows are named by column and entity, totals by column", () => {
+  const key = structuredClone(KEY) as any;
+  key.documents.push({ formId: "f1040se", household: 0, document: "f1040se", pages: { start: 8, end: 9 }, fields: [
+    { key: "line28.A.a", line: "28", label: "28. Row: A. Column: (a) Name.", type: "text", value: "Sample Partners LP", page: 9, rect: [0, 0, 1, 1] },
+    { key: "line28.A.h", label: "Row: A. Column: Passive Income and Loss. (h) Passive income from Schedule K-1.", type: "dollar_amount", value: "500", page: 9, rect: [0, 0, 1, 1] },
+    { key: "line28.A.g", label: "Row: A. Column: Passive Income and Loss. (g) Passive loss allowed (attach Form 8582 if required).", type: "dollar_amount", value: "70", page: 9, rect: [0, 0, 1, 1] },
+    { key: "line29b.g", line: "29b", label: "29b. Totals. (g) Passive loss allowed (attach Form 8582 if required).", type: "dollar_amount", value: "70", page: 9, rect: [0, 0, 1, 1] },
+    { key: "line34b.c", line: "34b", label: "34b. Totals. (c) Passive deduction or loss allowed (attach Form 8582 if", type: "dollar_amount", value: "30", page: 9, rect: [0, 0, 1, 1] },
+  ] });
+  const r = referenceLines(key);
+  const by = (src: string) => r.lines.find((l) => l.source === src)!;
+  assert.equal(by("f1040se:line28.A.h").item, "Passive income from Schedule K-1, column (h), row A (Sample Partners LP)");
+  assert.deepEqual(by("f1040se:line28.A.h").anchors.slice(0, 2), [["schedule e", "28"], ["sample partners lp", "28"]]);
+  assert.equal(by("f1040se:line28.A.g").item, "Passive loss allowed, column (g), row A (Sample Partners LP)");
+  assert.equal(by("f1040se:line29b.g").item, "Total passive loss allowed, column (g)");
+  assert.equal(by("f1040se:line34b.c").item, "Total passive deduction or loss allowed, column (c)");
+  assert.deepEqual(unmatchable(r.lines).map((l) => l.source), []);
+});
+
 test("reference lines: form names, amounts and anchor words", () => {
   assert.deepEqual(formOf("f1040se"), { form: "1040", schedule: "E", title: "Schedule E" });
   assert.deepEqual(formOf("f1120ssk1"), { form: "1120-S", schedule: "K-1", title: "Schedule K-1 (Form 1120-S)" });

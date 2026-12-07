@@ -164,6 +164,7 @@ const NAMES: Record<string, Record<string, string>> = {
     "35a": "Refund", "36": "Applied to next year's estimated tax", "37": "Amount you owe", "38": "Estimated tax penalty",
   },
   f1041sk1: { "1": "Interest income" },
+  f1040sse: { "2": "Net profit or (loss) from Schedule C and Schedule K-1 (Form 1065), box 14, code A" },
   f1065sk1: { "1": "Ordinary business income (loss)" },
   f1120ssk1: { "1": "Ordinary business income (loss)" },
 };
@@ -194,10 +195,24 @@ function describe(formId: string, label: string, line: string | null, sibling?: 
       if (m![2]) s = s.replace(new RegExp(`(^|: | )${m![2]}\\. `), "$1");
     }
   }
-  const col = s.match(/Column: (?:Open parenthesis\. )?(?:\([a-z]\) )?([^.]+)/);
-  if (col) s = col[1];
+  // "Column: Passive Income and Loss. (h) Passive income from Schedule K-1": the column, not its group's heading.
+  // A column's letter goes at the end: "Passive income from Schedule K-1, column (h)".
+  let letter = "", group = "";
+  const col = s.match(/Column: (?:Open parenthesis\. )?(?:([^.()]+)\. (?=\([a-z]\) ))?(?:\(([a-z])\) )?([^.]+)/);
+  if (col) { s = col[3]; letter = col[2] ?? ""; group = col[1] ?? ""; }
+  const total = s.match(/^(Totals\. )?\(([a-z])\) (.+)$/);   // Schedule E 29a/29b/34a/34b: "Totals. (g) Passive loss allowed"
+  if (total) { s = `Total ${total[3].replace(/^./, (c) => c.toLowerCase())}`; letter = total[2]; }
   s = s.replace(/^(Part [IVX ]+\. [^.]*\. )+/, "").replace(/^Row: [^.]*\. /, "");
-  let item = (s.split(/\. (?=[A-Z])/)[0] ?? s).replace(/[.:]$/, "").trim().slice(0, 90);
+  let item = (s.split(/\. (?=[A-Z])/)[0] ?? s).replace(/[.:]$/, "").trim().slice(0, 90)
+    .replace(/\s*\((attach|see|if)\b[^)]*\)?$/i, "")   // "(attach Form 8582 if required)", cut off or not
+    .replace(/\s+See (the )?(Note|instructions)\b.*$/i, "");
+  // A label cut off inside parentheses ("(enter the amount from Part V, column (c"): cut at the first one left open.
+  const opens: number[] = [];
+  for (let i = 0; i < item.length; i++) if (item[i] === "(") opens.push(i); else if (item[i] === ")") opens.pop();
+  if (opens.length && opens[0] > 0) item = item.slice(0, opens[0]).trim();
+  // A short column name under a group heading keeps the heading: "Overall gain or loss: gain".
+  if (group && item && item.split(" ").length <= 2) item = `${group}: ${item.replace(/^./, (c) => c.toLowerCase())}`;
+  if (letter && item && !/column \(/i.test(item)) item = `${item}, column (${letter})`;
   if (/^amount$/i.test(item) && sibling) item = `${sibling} amount`;
   else if (/^amount$/i.test(item) && line) item = `Line ${line} amount`;
   return { item: item || label.slice(0, 90), phrase: /^line \S+ amount$/i.test(item) ? null : phraseOf(item) };
@@ -288,6 +303,10 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       }
       const l = String(f.key ?? "").match(/^L\.(\w+)$/);
       if (line === "item L" && l && ITEM_L[l[1]]) { item = ITEM_L[l[1]]; phrase = phraseOf(item); }
+      // Schedule E rows (line 28 A-D, line 33 A-B): name the row's partnership, S corporation, estate or trust.
+      const row = String(f.key ?? "").match(/^line(28|33)\.([A-Z])\.([a-z])$/);
+      const rowName = row ? (doc.fields ?? []).find((g: any) => g.key === `line${row[1]}.${row[2]}.a`)?.value : undefined;
+      if (row) item = `${item}, row ${row[2]}${rowName ? ` (${rowName})` : ""}`;
       const where = line ? `${fo.title}, ${/^item /.test(line) ? line : `${fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line"} ${line}`}` : fo.title;
       const anchors: string[][] = [];
       const lineWord = fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line";
@@ -299,6 +318,7 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
         else if (fo.schedule && fo.form === "1040") anchors.push([`schedule ${norm(fo.schedule)}`, norm(line)]);
         else anchors.push([norm(fo.form), norm(line)]);
       }
+      if (row && rowName) anchors.push([norm(String(rowName)), `${norm(line ?? "")}`].filter(Boolean));
       if (!entity && phrase) anchors.push([phrase]);
       lines.push({
         table, item, reference: `${money(a.amount, a.negative)}. ${where}${entity ? ` (${entity})` : ""}`, file, kind: "amount",
