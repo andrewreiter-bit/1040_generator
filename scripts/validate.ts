@@ -21,6 +21,7 @@ import fs from "fs-extra";
 import os from "os";
 import path from "path";
 import { FakeTaxpayer } from "../src/faker/taxpayer";
+import { relationshipLabel } from "../src/faker/relationship";
 import { FormTemplate, FieldDefinition } from "../src/templates/schema";
 import { loadTemplate } from "../src/templates/store";
 import { fillForm, FillResult } from "../src/filler/index";
@@ -209,7 +210,7 @@ function f1040Checks(t: FakeTaxpayer, runs: Record<string, FormRun>): Check[] {
     if (digits(ssn) !== digits(dep?.ssn)) depProblems.push(`dep${i + 1} ssn "${ssn}"`);
     if (dep ? !name.includes(dep.firstName) : name !== "") depProblems.push(`dep${i + 1} name "${name}"`);
     if ((k(`dep${i + 1}.ctc`) === "Yes") !== (!!dep && qualifiesForChildTaxCredit(dep, t))) depProblems.push(`dep${i + 1} CTC box`);
-    if ((k(`dep${i + 1}.relationship`) ?? "") !== (dep?.relationship ?? "")) depProblems.push(`dep${i + 1} relationship`);
+    if ((k(`dep${i + 1}.relationship`) ?? "") !== (dep ? relationshipLabel(dep) : "")) depProblems.push(`dep${i + 1} relationship`);
   }
   checks.push({ phase: 1, id: "1040-dependents", ok: !depProblems.length, detail: depProblems.join("; ") || `${t.dependents.length} dependent(s)` });
 

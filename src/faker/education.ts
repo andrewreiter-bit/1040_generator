@@ -37,11 +37,14 @@ export function buildEducation(faker: Faker, t: FakeTaxpayer): Education | undef
   const addCollegeChild = faker.datatype.boolean({ probability: 0.25 });
   const collegeAge = faker.number.int({ min: 18, max: 23 });
   if (addCollegeChild && t.filingStatus !== "MFS" && t.taxYear - birthYear(t.dateOfBirth) >= 38) {
+    // The college age's parity picks the sex, so no new draw; firstName(sex) is one draw like firstName().
+    const sex = collegeAge % 2 ? "male" : "female";
     t.dependents.push({
-      firstName: faker.person.firstName(),
+      firstName: faker.person.firstName(sex),
       lastName: t.lastName,
       ssn: fakeDependentSsn(faker),
       relationship: "Child",
+      sex,
       birthYear: t.taxYear - collegeAge,
       monthsInHome: 12,               // time away at school is a temporary absence
       fullTimeStudent: true,

@@ -14,6 +14,7 @@
  * findings and as DIFFERS in --compare, which is the point of the cross-check.
  */
 import type { FakeTaxpayer } from "../faker/taxpayer";
+import { relationshipLabel } from "../faker/relationship";
 import { isValidEin, isValidSsn } from "../faker/tin";
 import { stableHash } from "../faker/extras";
 
@@ -92,7 +93,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     taxpayer: { first: t.firstName, middle: t.middleInitial ?? "", last: t.lastName, ssn: t.ssn, dob: iso(t.dateOfBirth), occupation: t.occupation },
     dependents: t.dependents.map((d) => ({
       first: d.firstName, last: d.lastName, ssn: d.ssn, dob: childDob(d),
-      relationship: d.relationship, student: !!d.fullTimeStudent, ...(d.disabled ? { disabled: true } : {}),
+      relationship: relationshipLabel(d), student: !!d.fullTimeStudent, ...(d.disabled ? { disabled: true } : {}),
     })),
   };
   if (t.spouseFirstName) {

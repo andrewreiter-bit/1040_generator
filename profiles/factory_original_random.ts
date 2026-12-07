@@ -82,18 +82,19 @@ function fakeDollar(faker: Faker, min: number, max: number): number {
 // ─── Dependent Builder ────────────────────────────────────────────────────────
 
 function buildDependent(faker: Faker, taxYear: number, familyName: string): Dependent {
-  // Unused, but kept so every later draw (and so every seed's household) stays the same.
-  faker.number.int({ min: 20, max: 35 });
+  // Once unused; its parity now picks the child's sex, so every later draw (and so every seed's household) stays the same.
+  const sex = faker.number.int({ min: 20, max: 35 }) % 2 ? "male" : "female";
   // Age 0–17 at the end of the tax year (not "today"), so no child is born after the
   // tax year and the same seed gives the same household whenever it runs.
   const childBirthYear = taxYear - faker.number.int({ min: 0, max: 17 });
-  const firstName = faker.person.firstName();
+  const firstName = faker.person.firstName(sex); // one draw, like firstName(), from that sex's list
   faker.person.lastName(); // drawn but unused (children take the family name), so every later draw stays the same
   return {
     firstName,
     lastName: familyName,
     ssn: fakeSSN(faker),
     relationship: "Child",
+    sex,
     birthYear: childBirthYear,
     monthsInHome: faker.number.int({ min: 6, max: 12 }),
     qualifiesChildTaxCredit: childBirthYear > taxYear - 17, // informational; credits use tax/household

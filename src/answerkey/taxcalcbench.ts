@@ -15,6 +15,7 @@
 import fs from "fs";
 import path from "path";
 import { CapitalAssetSale, CasualtyEvent, Dependent, DistributionCode, Education, EducationStudent, FakeTaxpayer, FilingStatus, GamblingWinnings, HsaAccount, IsoExercise, ItemizedDeductions, RentalProperty, Retirement1099R, ScheduleCBusiness, W2Record } from "../faker/taxpayer";
+import { sexFromRelationship } from "../faker/relationship";
 import { ReturnLines } from "../tax/compute";
 import { isQualifyingChild } from "../tax/household";
 import { mergeSourceDocuments } from "./ty25-documents";
@@ -415,6 +416,7 @@ export function toTaxpayer(input: Json, taxYear = 2024): Conversion {
       // TY25 gives no relationship: a child of the current spouse is the couple's child; otherwise
       // a child is assumed, and the case is put out of scope if any credit depends on it (below).
       relationship: RELATIONSHIP[rel] ?? (rel ? "Other" : "Child"),
+      sex: sexFromRelationship(rel),
       birthYear: Number(String(val(d, "dependent_date_of_birth") ?? "").slice(0, 4)),
       // Residency for a qualifying child counts months in the taxpayer's home in the U.S.
       monthsInHome: Math.min(num(val(d, "dependent_months_lived")), monthsInUs == null ? 12 : num(monthsInUs)),

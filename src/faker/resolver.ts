@@ -2,6 +2,7 @@ import { Faker, en } from "@faker-js/faker";
 import { FieldDefinition } from "../templates/schema";
 import { FieldType } from "../templates/classifier";
 import { FakeTaxpayer } from "./taxpayer";
+import { relationshipLabel } from "./relationship";
 import { FakePayer } from "./payer";
 
 const faker = new Faker({ locale: [en] });
@@ -265,7 +266,7 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
     case "dependent_ssn":
       return t.dependents[dependentIndex(label)]?.ssn ?? "";
     case "relationship":
-      return t.dependents[dependentIndex(label)]?.relationship ?? "";
+      { const d = t.dependents[dependentIndex(label)]; return d ? relationshipLabel(d) : ""; }
 
     // ── Financial ─────────────────────────────────────────────────────────
     case "dollar_amount":
