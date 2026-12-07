@@ -19,6 +19,7 @@ import { Faker } from "@faker-js/faker";
 import { DistributionCode, FakeTaxpayer, Retirement1099R } from "./taxpayer";
 import { fakeEin } from "./tin";
 import { cityStateZip } from "./zip";
+import { taxesWages } from "./state-tax";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const dollars = (faker: Faker, min: number, max: number) => round2(faker.number.float({ min, max, fractionDigits: 2 }));
@@ -52,7 +53,8 @@ function distribution(
   if (code === "G" || code === "Q") withheld = 0;
   else if (kind === "plan") withheld = round2(taxable * 0.2);
   else if (faker.datatype.boolean({ probability: 0.6 })) withheld = round2(taxable * faker.helpers.arrayElement([0.1, 0.1, 0.12, 0.15]));
-  const stateWithholds = withheld > 0 && faker.datatype.boolean({ probability: 0.3 });
+  // Drawn either way (to keep the seed's draws); no state withholding for a recipient in a state with no income tax.
+  const stateWithholds = withheld > 0 && faker.datatype.boolean({ probability: 0.3 }) && taxesWages(t.state);
   return {
     recipient,
     ...payer(faker, kind),
@@ -153,7 +155,7 @@ export function addRetirementSavings(faker: Faker, t: FakeTaxpayer, ssWageBase: 
     if (roth > 0) {
       w.box12 = [...(w.box12 ?? []), { code: "D", amount: round2(deferral - roth) }, { code: "AA", amount: roth }];
       w.wages = round2(w.wages + roth);
-      w.stateWages = round2(w.stateWages + roth);
+      if (w.stateCode) w.stateWages = round2(w.stateWages + roth);   // no state wages where there's no wage tax
       t.totalWages = round2(t.totalWages + roth);
     } else {
       w.box12 = [...(w.box12 ?? []), { code: "D", amount: deferral }];
