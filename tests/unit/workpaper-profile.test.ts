@@ -232,6 +232,7 @@ test("supporting documents: a Form 1098 for rental mortgage interest, a deprecia
     });
     const noncovered = p.brokerage.flatMap((b: any) => b.sales.filter((x: any) => x.basis === null));
     assert.equal(p.client_notes.length, noncovered.length, `${at}: one basis note per noncovered sale`);
+    for (const n of p.client_notes) assert.ok(!/shares of [\d.,]+ sh /i.test(n), `${at}: share count said twice: ${n}`);
     notes += noncovered.length;
   }
   assert.ok(rentals >= 3 && notes >= 5, `${rentals} rentals, ${notes} basis notes`);
