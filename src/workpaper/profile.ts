@@ -173,7 +173,9 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
   for (const b of brokerage) for (const sale of b.sales) {
     if (sale.basis !== null) continue;
     const basis = sale.basis_per_client.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    clientNotes.push(`Cost basis for the ${sale.qty} shares of ${sale.desc} sold ${sale.sold} (${b.broker.name}): $${basis}, from our purchase records.`);
+    // The 1099-B description may start with the share count ("423 SH ..."); the note already says it.
+    const what = sale.desc.replace(/^[\d.,]+\s+sh\s+/i, "");
+    clientNotes.push(`Cost basis for the ${sale.qty} shares of ${what} sold ${sale.sold} (${b.broker.name}): $${basis}, from our purchase records.`);
   }
 
   // ---- other information returns
