@@ -166,13 +166,15 @@ export function addOwnerW2s(t: FakeTaxpayer): void {
     const [street, city = "", stZip = ""] = k.entityAddress.split(", ");
     const [state = t.state, zip = ""] = stZip.split(" ");
     const ssWages = Math.min(wages, ssWageBase(t.taxYear));
-    const taxed = taxesWages(state);   // no state boxes from a corporation in a state with no wage tax
+    // The owner works from home, and wages are generally taxed where the work is done, so the corporation
+    // withholds for the owner's home state, not its own; none in a state with no wage tax. The rate is drawn either way.
+    const taxed = taxesWages(t.state);
     t.w2Records.push({
       employerName: k.entityName, employerEin: k.ein, employerStreet: street, employerCity: city, employerState: state, employerZip: zip,
       wages, federalWithheld: round2(wages * fedRate),
       socialSecurityWages: ssWages, ssWithheld: round2(ssWages * 0.062),
       medicareWages: wages, medicareWithheld: round2(wages * 0.0145),
-      stateWages: taxed ? wages : 0, stateWithheld: taxed ? round2(wages * stateRate) : 0, stateCode: taxed ? state : "",
+      stateWages: taxed ? wages : 0, stateWithheld: taxed ? round2(wages * stateRate) : 0, stateCode: taxed ? t.state : "",
       employee: k.owner === "spouse" ? "spouse" : undefined,
     });
   }
