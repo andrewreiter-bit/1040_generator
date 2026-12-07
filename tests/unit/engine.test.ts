@@ -109,6 +109,28 @@ test("no state withholding from a state with no wage tax", () => {
   assert.ok(blank >= 10 && taxed >= 100, `${blank} blank, ${taxed} with state boxes`);
 });
 
+test("dependents are a son or daughter whose name fits", () => {
+  const { relationshipLabel } = require("../../src/faker/relationship");
+  const { en } = require("@faker-js/faker");
+  const names = { female: new Set<string>(en.person.female_first_name), male: new Set<string>(en.person.male_first_name) };
+  const seen: Record<string, number> = {};
+  for (const profile of PROFILES) {
+    const create = loadProfile(profile === "(random)" ? undefined : profile);
+    for (const year of YEARS) for (const seed of SEEDS) {
+      for (const d of create(seed, year).dependents) {
+        const at = `${profile} ${year} seed ${seed} ${d.firstName}`;
+        assert.ok(d.sex, `${at}: no sex`);
+        const other = d.sex === "female" ? "male" : "female";
+        assert.ok(!(names[other].has(d.firstName) && !names[d.sex as "female" | "male"].has(d.firstName)), `${at}: a ${other} name for a ${d.sex} child`);
+        const label = relationshipLabel(d);
+        assert.notEqual(label, d.relationship, `${at}: still "${d.relationship}"`);
+        seen[label] = (seen[label] ?? 0) + 1;
+      }
+    }
+  }
+  assert.ok((seen.Son ?? 0) >= 50 && (seen.Daughter ?? 0) >= 50, JSON.stringify(seen));
+});
+
 test("key 1040 lines match the stored snapshot", () => {
   const file = path.join(__dirname, "..", "golden", "engine-summary.json");
   const current: Record<string, unknown> = {};

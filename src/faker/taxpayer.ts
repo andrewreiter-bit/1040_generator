@@ -9,6 +9,8 @@ export interface Dependent {
   lastName: string;
   ssn: string;
   relationship: "Child" | "Stepchild" | "Foster child" | "Grandchild" | "Sibling" | "Niece" | "Nephew" | "Parent" | "Other";
+  /** Picks son or daughter (and so on) for the forms' relationship column; see relationshipLabel. */
+  sex?: "female" | "male";
   birthYear: number;
   /** Months the dependent lived with the taxpayer in the U.S. */
   monthsInHome: number;

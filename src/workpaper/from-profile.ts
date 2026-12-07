@@ -17,6 +17,7 @@ import type {
   ItemizedDeductions, Marketplace1095A, OtherIncome8z, RentalProperty, Retirement1099R, ScheduleCBusiness, ScheduleK1, SSA1099,
   Unemployment1099G, W2Record,
 } from "../faker/taxpayer";
+import { sexFromRelationship } from "../faker/relationship";
 
 export interface FromWorkpaper {
   taxpayer: FakeTaxpayer;
@@ -136,8 +137,9 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     const birthYear = Number(String(d.dob ?? "").slice(0, 4)) || taxYear - 10;
     const relationship = RELATIONSHIPS.find(([re]) => re.test(String(d.relationship ?? "")))?.[1] ?? "Other";
     const under17 = taxYear - birthYear < 17 && ["Child", "Stepchild", "Foster child", "Grandchild", "Sibling", "Niece", "Nephew"].includes(relationship);
+    const sex = sexFromRelationship(String(d.relationship ?? ""));
     return {
-      firstName: d.first, lastName: d.last, ssn: d.ssn ?? "", relationship, birthYear, monthsInHome: 12,
+      firstName: d.first, lastName: d.last, ssn: d.ssn ?? "", relationship, ...(sex ? { sex } : {}), birthYear, monthsInHome: 12,
       fullTimeStudent: !!d.student, ...(d.disabled ? { disabled: true } : {}), ...(d.itin ? { ssnValidForEmployment: false } : {}),
       qualifiesChildTaxCredit: under17, qualifiesOtherDependent: !under17,
     };

@@ -12,6 +12,7 @@
  * need them (born in or before tax year − 19).
  */
 import { Dependent, FakeTaxpayer } from "../faker/taxpayer";
+import { relationshipLabel } from "../faker/relationship";
 import { computeReturn, ReturnLines } from "../tax/compute";
 import { ageAtYearEnd, eicChildren, namesOnReturn } from "../tax/household";
 import { yearConstants } from "../config/tax-year";
@@ -129,7 +130,7 @@ function scheduleEic(taxYear: number): FieldMap {
     add(`${P1}${no4a}c1_${c4a[i]}[0]`, `${k}.line4a.no`, (_r, t) => checkIf(asked(t) && !student(t)));
     add(`${P1}${yes4b}c1_${c4b[i]}[0]`, `${k}.line4b.yes`, (_r, t) => checkIf(asked(t) && !student(t) && !!kid(t, i).disabled));
     add(`${P1}${no4b}c1_${c4b[i]}[0]`, `${k}.line4b.no`, (_r, t) => checkIf(asked(t) && !student(t) && !kid(t, i).disabled));
-    add(`${P1}${f(21 + i)}`, `${k}.relationship`, (_r, t) => kid(t, i)?.relationship ?? BLANK, true);
+    add(`${P1}${f(21 + i)}`, `${k}.relationship`, (_r, t) => (kid(t, i) ? relationshipLabel(kid(t, i)) : BLANK), true);
     const months = i === 0 ? "Line6_Child1_ReadOrder[0]." : i === 1 ? "Line6_Child2_ReadOrder[0]." : "";
     add(`${P1}${months}${f(24 + i)}`, `${k}.months`, (_r, t) =>
       (kid(t, i) ? String(kid(t, i).birthYear === taxYear ? 12 : Math.min(12, kid(t, i).monthsInHome)) : BLANK), true);

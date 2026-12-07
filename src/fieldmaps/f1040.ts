@@ -9,6 +9,7 @@
  * left blank / unchecked.
  */
 import { FakeTaxpayer, FilingStatus } from "../faker/taxpayer";
+import { relationshipLabel } from "../faker/relationship";
 import { computeReturn } from "../tax/compute";
 import { qualifiesForChildTaxCredit, qualifiesForOtherDependentCredit } from "../tax/household";
 import { BLANK, CHECK, FieldMap, FieldValue, MappedField, OFF, checkIf, money } from "./types";
@@ -180,7 +181,7 @@ function buildMap(taxYear: number, layout: Layout1040): FieldMap {
     if (slot.first) add(slot.first, `${k}.first`, (t) => dep(t)?.firstName ?? BLANK);
     if (slot.last)  add(slot.last,  `${k}.last`,  (t) => dep(t)?.lastName ?? BLANK);
     add(slot.ssn,          `${k}.ssn`,          (t) => dep(t)?.ssn ?? BLANK);
-    add(slot.relationship, `${k}.relationship`, (t) => dep(t)?.relationship ?? BLANK);
+    add(slot.relationship, `${k}.relationship`, (t) => (dep(t) ? relationshipLabel(dep(t)) : BLANK));
     add(slot.ctc,          `${k}.ctc`,          (t) => checkIf(!!dep(t) && qualifiesForChildTaxCredit(dep(t), t)));
     add(slot.odc,          `${k}.odc`,          (t) => checkIf(!!dep(t) && qualifiesForOtherDependentCredit(dep(t), t)));
     const livedHalfYear = (t: FakeTaxpayer) => checkIf(!!dep(t) && dep(t).monthsInHome > 6);
