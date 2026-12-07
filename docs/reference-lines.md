@@ -1,0 +1,59 @@
+# Reference lines for a document reader evaluation
+
+`npm run reference-lines` turns a return's answer key into the "reference lines" a document reader is scored against: one line per value the packet prints, with what an answer must contain to count as finding it. The format follows the document reader experiment's `reference-lines.json` (`note`, `entities`, `lines` of `amounts` or `keywords`, `anchors`, `locators` and `pages`), so its reach and cited-right scripts can run on our synthetic packets as well as on real client files. Every value is synthetic.
+
+```bash
+npm run reference-lines -- output/<set>/<packet>.json
+```
+
+It writes `<packet>_reference_lines.json` beside the key. Options:
+
+| Option | What it does |
+|---|---|
+| `--household <n>` | Which household of a multi-household packet (default 0); the file name gets `_h<n>` |
+| `--forms f1040,f1040s1` | Only these form ids (no return summary lines) |
+| `--fields-only` | Form fields only: no K-1 or 1099 statements, worksheets or return summary page |
+| `--out <file>` | Write somewhere else |
+
+## What's in a line
+
+Each line has the original schema's fields:
+
+- `kind` is `"amount"` or `"text"`.
+- `amounts` holds the absolute value.
+- `keywords` (on text lines) is a list of alternatives. An answer matches if it contains every word of one of them.
+- `anchors` works the same way. An amount answer must also name one anchor alternative, such as `["line 9"]`, `["schedule e", "26"]`, or `["mann crona partners lp", "box 1"]`. Anchors are lowercase words and digits, like the original's.
+- `locators` gives the form, schedule and printed line (`line12` prints as "12e" in 2025).
+- `pages` lists the pages in the merged packet PDF where the value is printed.
+
+Lines come from:
+
+- **Return overview** (text): the taxpayer's names, filing status, tax year, state of residence, the number of dependents, and each dependent's name with the relationship the 1040 prints (Son, Daughter).
+- **Form fields:** every printed amount on every form. Identifiers (SSNs, EINs, ZIP codes, account and routing numbers, dates, the tax year) are left out. The copies of a W-2 (A, 1, B, C, 2, D) count as one line, which lists every page the value is printed on.
+- **Statements:** the K-1 detail statements and the consolidated 1099's sections, including table rows and totals.
+- **Worksheets** printed in the packet (Qualified Dividends and Capital Gain, Credit Limit Worksheet A, ...).
+- **The return summary page.**
+
+$0 values on statements, worksheets and the summary are left out, because a reader sees them as blanks. A $0 printed in a form field stays in.
+
+Extra fields beyond the original schema (readers of the original format can ignore them):
+
+| Field | Meaning |
+|---|---|
+| `value` | The value as printed |
+| `negative` | The value prints as negative, or in parentheses, on the form. `amounts` holds the absolute value, as in the original, so this field keeps the sign |
+| `positions` | `{page, rect}` for each copy: PDF points `[x0, y0, x1, y1]` from the page's bottom-left, for scoring where a citation points |
+| `planted_error` | The printed value is a planted error (`--errors`). `correct` is what the line should say. The line keeps the printed value, because that is what a reader should report |
+| `same_amount_lines` | Other lines with the same nonzero amount. An answer giving that amount matches any of them on the number alone, so the scorer has to check the anchor (line 1z repeats 1a, line 11b repeats 11a, and a K-1's business income often repeats on its § 199A statement) |
+| `source` | Where the line came from in the answer key (form id and field key, statement or worksheet) |
+
+The top level also has `file`, `tax_year`, `household` and `planted_errors` (the key's `errors` for that household).
+
+## What it isn't
+
+- **There's no state return.** We don't fill state returns.
+- **There's no carryover report or basis worksheet.**
+- **Packets don't chain across years.** One household's 2025 packet doesn't carry its 2024 carryovers.
+- **There's nothing to export for 2026 yet.** A 2026 return has no filled PDF until the IRS posts the 2026 forms, so its key has no printed values. The tool says so and stops.
+
+A real client file's reference lines are written by hand, and some lines are judgement calls (`check_by_hand`). This tool writes every printed value. To get a short list like the original's, filter by `table` or `source`, or pass `--forms`.

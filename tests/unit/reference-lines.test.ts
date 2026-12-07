@@ -1,0 +1,131 @@
+/**
+ * Reference lines for a document reader evaluation (src/answerkey/reference-lines.ts), from a small
+ * hand-made answer key shaped like the ones the fill writes.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { formOf, norm, parseAmount, referenceLines } from "../../src/answerkey/reference-lines";
+
+const KEY = {
+  packet: { file: "sample_return.pdf", taxYear: 2025 },
+  households: [{
+    taxpayer: {
+      firstName: "Pat", lastName: "Example", filingStatus: "HOH", state: "SD",
+      dependents: [{ firstName: "Sam", lastName: "Example", relationship: "Child", sex: "male" }],
+    },
+  }],
+  errors: [{ id: "E2", type: "transposition", household: 0, description: "Form 1040 line 25a shows 64193.45 instead of 61493.45." }],
+  returnSummary: { page: 1, pages: 1, sections: [{ id: "income", title: "Income", lines: [{ label: "Total income", amount: 400 }, { label: "Blank", amount: 0 }] }] },
+  documents: [
+    {
+      formId: "f1040", household: 0, document: "f1040", pages: { start: 2, end: 3 },
+      fields: [
+        { key: "firstName", label: "First name", type: "name", value: "Pat", page: 2, rect: [0, 0, 1, 1] },
+        { key: "dep1.relationship", label: "Relationship", type: "relationship", value: "Son", page: 2, rect: [0, 0, 1, 1] },
+        { key: "ssn", label: "SSN", type: "ssn", value: "400-00-0001", page: 2, rect: [0, 0, 1, 1] },
+        { key: "line1a", line: "1a", label: "Income. Attach Form(s) W-2 here. If you did n", type: "dollar_amount", value: "400", page: 2, rect: [1, 2, 3, 4] },
+        { label: "1z. Add lines 1a through 1h.", type: "dollar_amount", value: "400", page: 2, rect: [1, 2, 3, 4] },
+        { key: "line9", line: "9", label: "9. Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7a, and 8.", type: "dollar_amount", value: "400", page: 2, rect: [1, 2, 3, 4] },
+        { key: "line10", line: "10", label: "10. Adjustments to income.", type: "dollar_amount", value: "-25", page: 2, rect: [1, 2, 3, 4] },
+        { key: "line25a", line: "25a", label: "Payments and Refundable Credits. 25. Federal income tax withheld from: a. Form(s) W-2.", type: "dollar_amount", value: "64193.45", page: 3, rect: [1, 2, 3, 4], error: "E2", expected: "61493.45" },
+        { key: "line35a", line: "35a", label: "35a. Amount.", type: "dollar_amount", value: "e-file", page: 3, rect: [1, 2, 3, 4] },
+      ],
+    },
+    {
+      formId: "fw2", household: 0, document: "W-2 #1 (primary, Acme, Widgets and Co.)", pages: { start: 4, end: 5 },
+      fields: [
+        { key: "CopyB.box1", line: "1", label: "1. Wages, tips, other compensation.", type: "dollar_amount", value: "400.00", page: 4, rect: [5, 5, 6, 6] },
+        { key: "Copy2.box1", line: "1", label: "1. Wages, tips, other compensation.", type: "dollar_amount", value: "400.00", page: 5, rect: [5, 5, 6, 6] },
+        { key: "CopyB.box12a.code", line: "12a", label: "12a. Code.", type: "dollar_amount", value: "D", page: 4, rect: [0, 0, 1, 1] },
+        { key: "CopyB.box12a.amount", line: "12a", label: "12a. Amount.", type: "dollar_amount", value: "50", page: 4, rect: [0, 0, 1, 1] },
+        { key: "CopyB.employerEin", label: "b. Employer identification number", type: "employer_ein", value: "12-3456789", page: 4, rect: [0, 0, 1, 1] },
+      ],
+    },
+    {
+      formId: "f1065sk1", household: 0, document: "K-1 (1065) #1 (primary, Sample Partners LP)", pages: { start: 6, end: 7 },
+      fields: [{ key: "line1", line: "1", label: "Part I I I. Partner's Share. 1. Ordinary business income (loss).", type: "dollar_amount", value: "(120)", page: 6, rect: [0, 0, 1, 1] }],
+      worksheets: [{ id: "qdcg", title: "Qualified Dividends and Capital Gain Tax Worksheet — Line 16", page: 3, lines: [{ line: "10", label: "The smaller of line 1 or line 4", amount: 75, from: "x" }] }],
+      statements: [{ id: "A", title: "Section 199A information", page: 7, lines: [{ label: "QBI or qualified PTP items", amount: -120 }, { label: "W-2 wages", amount: 0 }] }],
+    },
+  ],
+};
+
+test("reference lines: return overview, form fields, W-2 copies, entities and planted errors", () => {
+  const r = referenceLines(KEY);
+  const by = (src: string) => r.lines.find((l) => l.source === src)!;
+  assert.deepEqual(r.lines.map((l) => l.line), r.lines.map((_, i) => i + 1));
+  assert.deepEqual(r.entities, ["Acme, Widgets and Co.", "Sample Partners LP"]);
+  assert.deepEqual(r.planted_errors.map((e) => e.id), ["E2"]);
+
+  // Overview: text lines matched on keywords, the dependent with the relationship the 1040 prints.
+  assert.deepEqual(by("taxpayer.filingStatus").keywords, [["head of household"], ["hoh"]]);
+  assert.deepEqual(by("taxpayer.state").keywords, [["south dakota"]]);
+  assert.match(by("taxpayer.dependents[0]").reference, /^Sam Example, Son\./);
+  assert.equal(by("taxpayer.name").kind, "text");
+
+  // 1040 lines: bare-number lines anchor on "line N", lettered ones on the line itself; names for generic labels.
+  const l1a = by("f1040:line1a"), l9 = by("f1040:line9");
+  assert.deepEqual([l1a.amounts, l1a.item, l1a.anchors[0], l1a.pages], [[400], "Wages from Form(s) W-2, box 1", ["1a"], [2]]);
+  assert.deepEqual(l9.anchors[0], ["line 9"]);
+  assert.deepEqual(by("f1040:1z. Add lines 1a through 1h.").locators, [{ form: "1040", schedule: null, line: "1z" }]);
+  assert.equal(by("f1040:line10").negative, true);
+  assert.equal(by("f1040:line10").reference, "($25). Form 1040, line 10");
+  assert.equal(by("f1040:line25a").item, "Federal income tax withheld from: Form(s) W-2");
+  assert.deepEqual(by("f1040:line25a").planted_error, { id: "E2", correct: "61493.45" });
+  assert.ok(!r.lines.some((l) => l.source === "f1040:ssn" || l.source === "f1040:line35a"), "identifiers and text values aren't amounts");
+
+  // W-2: the copies are one line with both pages; box 12 named by its code; the EIN left out.
+  const w1 = r.lines.filter((l) => /^fw2:Copy\w+\.box1$/.test(l.source));
+  assert.equal(w1.length, 1);
+  assert.deepEqual(w1[0].pages, [4, 5]);
+  assert.deepEqual(w1[0].anchors[0], ["acme widgets and co", "box 1"]);
+  assert.equal(r.lines.find((l) => /box12a\.amount$/.test(l.source))!.item, "Code D amount");
+  assert.ok(!r.lines.some((l) => /employerEin/.test(l.source)));
+
+  // K-1: a parenthesized loss, its statement line, no $0 statement line; the return summary without its $0.
+  const k1 = by("f1065sk1:line1");
+  assert.deepEqual([k1.amounts, k1.negative, k1.locators![0]], [[120], true, { form: "1065", schedule: "K-1", line: "1" }]);
+  assert.equal(r.lines.filter((l) => l.source === "f1065sk1:statement A").length, 1);
+  assert.equal(r.lines.filter((l) => l.source.startsWith("returnSummary")).length, 1);
+
+  // Lines that share an amount point at each other.
+  assert.ok(l1a.same_amount_lines!.includes(l9.line));
+  assert.ok(by("f1065sk1:statement A").same_amount_lines!.includes(k1.line));
+});
+
+/** Every amount line can be found: its own item and reference, as an answer, hit one anchor alternative. */
+function unmatchable(lines: ReturnType<typeof referenceLines>["lines"]) {
+  return lines.filter((l) => {
+    if (l.kind !== "amount") return false;
+    const said = ` ${norm(`${l.item} ${l.reference}`)} `;
+    return !l.anchors.some((alt) => alt.every((w) => said.includes(` ${w} `)));
+  });
+}
+
+test("reference lines: every amount line's own description meets one of its anchors", () => {
+  const r = referenceLines(KEY);
+  assert.deepEqual(unmatchable(r.lines).map((l) => l.source), []);
+  assert.deepEqual(r.lines.find((l) => l.source.endsWith(":worksheet qdcg"))!.anchors[0], ["worksheet", "10"]);
+});
+
+test("reference lines: --forms and --fields-only narrow the lines", () => {
+  const only1040 = referenceLines(KEY, { forms: ["f1040"] });
+  assert.ok(only1040.lines.every((l) => l.kind === "text" || l.source.startsWith("f1040:")));
+  const fields = referenceLines(KEY, { fieldsOnly: true });
+  assert.ok(!fields.lines.some((l) => /statement|returnSummary|worksheet/.test(l.source)));
+  assert.throws(() => referenceLines(KEY, { household: 3 }), /household 3/);
+});
+
+test("reference lines: form names, amounts and anchor words", () => {
+  assert.deepEqual(formOf("f1040se"), { form: "1040", schedule: "E", title: "Schedule E" });
+  assert.deepEqual(formOf("f1120ssk1"), { form: "1120-S", schedule: "K-1", title: "Schedule K-1 (Form 1120-S)" });
+  assert.equal(formOf("f8995ac").title, "Form 8995-A, Schedule C");
+  assert.equal(formOf("f1099div").form, "1099-DIV");
+  assert.equal(formOf("fw2").form, "W-2");
+  assert.deepEqual(parseAmount("(1,234.50)"), { amount: 1234.5, negative: true });
+  assert.deepEqual(parseAmount("$-7"), null);
+  assert.deepEqual(parseAmount("-7"), { amount: 7, negative: true });
+  assert.equal(parseAmount("e-file"), null);
+  assert.equal(parseAmount("12-3456789"), null);
+  assert.equal(norm("K-1 (P)"), "k 1 p");
+});
