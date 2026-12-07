@@ -287,7 +287,13 @@ const UNCOLLECTED_TAX_CODES = new Set(["A", "B", "M", "N"]);
 export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const cached = memo.get(t);
   if (cached) return cached;
+  const result = computeWith(t, false);
+  memo.set(t, result);
+  return result;
+}
 
+/** forceStandard: take the standard deduction although Schedule A is larger before the § 68 limit (see below). */
+function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const c = yearConstants(t.taxYear);
   const R = rounderFor(t);
   const round2 = R;
@@ -519,7 +525,7 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
   const nonItemizerCharity = y26 && !spouseItemizes
     ? Math.min(R(qualifyingCash), t.filingStatus === "MFJ" ? OBBBA_2026.nonItemizerCharity.joint : OBBBA_2026.nonItemizerCharity.other)
     : 0;
-  const itemizes = itemizedAmount > round2(standardWithDisaster + nonItemizerCharity) || (!!schA && (schA.electToItemize || spouseItemizes));
+  const itemizes = !forceStandard && (itemizedAmount > round2(standardWithDisaster + nonItemizerCharity) || (!!schA && (schA.electToItemize || spouseItemizes)));
   const charitableDeduction = itemizes ? 0 : nonItemizerCharity;
   let deduction = itemizes ? itemizedAmount : standardWithDisaster;
   if (schA) unsupported.push(...schA.casualtyUnsupported);
@@ -617,6 +623,10 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
     // The QBI deduction itself depends on taxable income after § 68: not modelled together.
     if (itemizedLimitation > 0 && qbiDeduction > 0) unsupported.push("§ 68 itemized deduction limitation together with a QBI deduction");
     deduction = round2(deduction - itemizedLimitation);
+    // The choice above compared Schedule A before § 68, which needs the QBI deduction, which needs the choice.
+    // If the limited amount no longer beats the standard deduction (plus line 12f's charity), the standard
+    // deduction is better: work the return again with it, unless itemizing is elected or required (MFS).
+    if (deduction <= round2(standardWithDisaster + nonItemizerCharity) && !schA?.electToItemize && !spouseItemizes) return computeWith(t, true);
   }
   const totalDeductions = round2(deduction + charitableDeduction + qbiDeduction + additionalDeductions);
   const taxableIncome = Math.max(0, round2(agi - totalDeductions));
@@ -798,6 +808,5 @@ export function computeReturn(t: FakeTaxpayer): ReturnLines {
     },
     unsupported,
   };
-  memo.set(t, result);
   return result;
 }
