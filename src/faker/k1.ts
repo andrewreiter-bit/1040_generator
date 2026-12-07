@@ -16,6 +16,7 @@ import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, ScheduleK1 } from "./taxpayer";
 import { fakeEin } from "./tin";
 import { cityStateZip } from "./zip";
+import { taxesWages } from "./state-tax";
 import { ssWageBase } from "./tax-year";
 
 /** First tax year with K-1s (forward years only). */
@@ -165,12 +166,13 @@ export function addOwnerW2s(t: FakeTaxpayer): void {
     const [street, city = "", stZip = ""] = k.entityAddress.split(", ");
     const [state = t.state, zip = ""] = stZip.split(" ");
     const ssWages = Math.min(wages, ssWageBase(t.taxYear));
+    const taxed = taxesWages(state);   // no state boxes from a corporation in a state with no wage tax
     t.w2Records.push({
       employerName: k.entityName, employerEin: k.ein, employerStreet: street, employerCity: city, employerState: state, employerZip: zip,
       wages, federalWithheld: round2(wages * fedRate),
       socialSecurityWages: ssWages, ssWithheld: round2(ssWages * 0.062),
       medicareWages: wages, medicareWithheld: round2(wages * 0.0145),
-      stateWages: wages, stateWithheld: round2(wages * stateRate), stateCode: state,
+      stateWages: taxed ? wages : 0, stateWithheld: taxed ? round2(wages * stateRate) : 0, stateCode: taxed ? state : "",
       employee: k.owner === "spouse" ? "spouse" : undefined,
     });
   }

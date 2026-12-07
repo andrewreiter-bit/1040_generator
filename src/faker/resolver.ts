@@ -184,6 +184,15 @@ function resolveByType(type: FieldType, t: FakeTaxpayer, field: FieldDefinition,
       if (/foreign province/.test(label)) return "";
       // Second state row on W-2 / 1099s ("15. State. 2.", "14. 2. State."): single-state households leave it blank
       if (/\.\s*2\.\s*$|^\d+\.\s*2\./.test(label)) return "";
+      // One W-2's boxes 15-17 come from that W-2: its state, state wages and withholding, all blank for an
+      // employer in a state with no wage tax (no state code).
+      if (formId === "fw2" && !overridePayer && t.w2Records.length === 1 && /^1[5-7]\./.test(label)) {
+        const w = t.w2Records[0];
+        if (!w.stateCode || /identification|\bi\s*d\b/.test(label)) return "";
+        if (/wages/.test(label)) return fmt(w.stateWages);
+        if (/income tax/.test(label)) return fmt(w.stateWithheld);
+        return w.stateCode;
+      }
       // W-2 / 1099 state boxes that are classified "state" but hold amounts or IDs
       if (/wages/.test(label)) return fmt(overridePayer ? overridePayer.wages : t.totalWages);
       if (/income tax|tax withheld/.test(label)) {

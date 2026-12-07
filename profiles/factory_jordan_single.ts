@@ -18,6 +18,7 @@ import { addExtras } from "./extras";
 import { buildCapitalSales } from "./capital";
 import { buildItemized, buildRental, buildSsa1099, makeRentalLoss } from "./schedules-ae";
 import { zipInState } from "./zip";
+import { taxesWages } from "./state-tax";
 
 // ─── Custom Generators ────────────────────────────────────────────────────────
 
@@ -46,7 +47,10 @@ function buildW2(faker: Faker, state: string, taxYear: number): W2Record {
   const ssWithheld = Math.round(ssWages * 0.062 * 100) / 100;
   const medicareWages = wages;
   const medicareWithheld = Math.round(wages * 0.0145 * 100) / 100;
-  const stateWithheld = Math.round(wages * faker.number.float({ min: 0.02, max: 0.08, fractionDigits: 3 }) * 100) / 100;
+  // The rate is drawn either way, so every seed keeps its sequence of draws; a state with no wage tax gets blank state boxes.
+  const stateRate = faker.number.float({ min: 0.02, max: 0.08, fractionDigits: 3 });
+  const taxed = taxesWages(state);
+  const stateWithheld = taxed ? Math.round(wages * stateRate * 100) / 100 : 0;
 
   return {
     employerName: faker.company.name(),
@@ -61,9 +65,9 @@ function buildW2(faker: Faker, state: string, taxYear: number): W2Record {
     ssWithheld,
     medicareWages,
     medicareWithheld,
-    stateWages: wages,
+    stateWages: taxed ? wages : 0,
     stateWithheld,
-    stateCode: state,
+    stateCode: taxed ? state : "",
   };
 }
 

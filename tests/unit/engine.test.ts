@@ -84,6 +84,31 @@ test("filers are at least 18 when their oldest child was born", () => {
   assert.ok(checked >= 50, `only ${checked} parents checked`);
 });
 
+test("no state withholding from a state with no wage tax", () => {
+  const { NO_WAGE_TAX_STATES } = require("../../src/faker/state-tax");
+  let blank = 0, taxed = 0;
+  for (const profile of PROFILES) {
+    const create = loadProfile(profile === "(random)" ? undefined : profile);
+    for (const year of YEARS) for (const seed of SEEDS) {
+      const t = create(seed, year);
+      for (const w of t.w2Records) {
+        const at = `${profile} ${year} seed ${seed} ${w.employerName} (${w.employerState})`;
+        if (NO_WAGE_TAX_STATES.has(w.employerState)) {
+          assert.ok(w.stateCode === "" && w.stateWages === 0 && w.stateWithheld === 0, at);
+          blank++;
+        } else if (w.stateCode) {
+          assert.equal(w.stateCode, w.employerState, at);
+          taxed++;
+        }
+      }
+      for (const r of t.retirement1099Rs ?? []) {
+        if (r.stateWithheld) assert.ok(!NO_WAGE_TAX_STATES.has(t.state), `${profile} ${year} seed ${seed}: 1099-R withholds for ${t.state}`);
+      }
+    }
+  }
+  assert.ok(blank >= 10 && taxed >= 100, `${blank} blank, ${taxed} with state boxes`);
+});
+
 test("key 1040 lines match the stored snapshot", () => {
   const file = path.join(__dirname, "..", "golden", "engine-summary.json");
   const current: Record<string, unknown> = {};
