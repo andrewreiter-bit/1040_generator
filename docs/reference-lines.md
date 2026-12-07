@@ -12,8 +12,21 @@ It writes `<packet>_reference_lines.json` beside the key. Options:
 |---|---|
 | `--household <n>` | Which household of a multi-household packet (default 0); the file name gets `_h<n>` |
 | `--forms f1040,f1040s1` | Only these form ids (no return summary lines) |
+| `--short` | A short list, near the size of a hand-written one (see below); the file name ends `_reference_lines_short.json` |
 | `--fields-only` | Form fields only: no K-1 or 1099 statements, worksheets or return summary page |
 | `--out <file>` | Write somewhere else |
+
+## The short list
+
+The full file lists every printed value: 1,339 lines for the seed-103 `k1_investor` packet, against 107 in the hand-written file for a real client. If the reader is asked about each line, that is about 12 times the calls, and its reach can't be compared with a short list's. `--short` keeps what a preparer would check by hand:
+
+- the return overview (names, filing status, year, state, dependents)
+- Form 1040 and Schedules 1, 2, 3, A, B, D and E, with only the totals of Schedule B's payer rows and Schedule E's row per K-1
+- W-2 boxes 1 and 2
+- each K-1's income boxes (1-11 on a partnership's, 1-10 on an S corporation's, 1-8 on an estate or trust's)
+- each 1099's boxes, and the consolidated 1099's summary
+
+It leaves out $0 values, the supporting forms (8995-A, 7203, 8582, 8949 and the rest), statements, worksheets and the return summary page. It also leaves out a line that repeats an amount already listed from the same form, such as 1z after 1a or 11b after 11a. The seed-103 packet comes to 166 lines. Most are from its 25 K-1s; a household with a couple of W-2s and 1099s comes to far fewer.
 
 ## What's in a line
 
@@ -56,4 +69,4 @@ The top level also has `file`, `tax_year`, `household` and `planted_errors` (the
 - **Packets don't chain across years.** One household's 2025 packet doesn't carry its 2024 carryovers.
 - **There's nothing to export for 2026 yet.** A 2026 return has no filled PDF until the IRS posts the 2026 forms, so its key has no printed values. The tool says so and stops.
 
-A real client file's reference lines are written by hand, and some lines are judgement calls (`check_by_hand`). This tool writes every printed value. To get a short list like the original's, filter by `table` or `source`, or pass `--forms`.
+A real client file's reference lines are written by hand, and some lines are judgement calls (`check_by_hand`). This tool writes every printed value. For a list near the size of the original, pass `--short`, or filter by `table` or `source`.

@@ -116,6 +116,21 @@ test("reference lines: --forms and --fields-only narrow the lines", () => {
   assert.throws(() => referenceLines(KEY, { household: 3 }), /household 3/);
 });
 
+test("reference lines: the short list keeps the main lines once, without zeros, statements or extra boxes", () => {
+  const key = structuredClone(KEY) as any;
+  key.documents[0].fields.push({ key: "line11a", line: "11a", label: "11a. Subtract line 10 from line 9.", type: "dollar_amount", value: "0", page: 2, rect: [0, 0, 1, 1] });
+  key.documents[1].fields.push({ key: "CopyB.box3", line: "3", label: "3. Social security wages.", type: "dollar_amount", value: "410.00", page: 4, rect: [0, 0, 1, 1] });
+  key.documents.push({ formId: "f8582", household: 0, document: "f8582", pages: { start: 8, end: 8 },
+    fields: [{ key: "line1a", line: "1a", label: "1a. Activities with net income.", type: "dollar_amount", value: "900", page: 8, rect: [0, 0, 1, 1] }] });
+  const r = referenceLines(key, { short: true });
+  const src = r.lines.map((l) => l.source);
+  assert.ok(src.includes("f1040:line1a") && src.includes("f1040:line25a") && src.includes("f1065sk1:line1"));
+  assert.ok(!src.includes("f1040:1z. Add lines 1a through 1h.") && !src.includes("f1040:line9"), "1z and 9 repeat 1a's 400");
+  assert.ok(!src.includes("f1040:line11a"), "no $0 lines");
+  assert.ok(!src.some((s) => /box3$|^f8582|statement|worksheet|returnSummary/.test(s)), "W-2 boxes 1 and 2 only; no supporting forms, statements or summary");
+  assert.ok(src.some((s) => s.startsWith("fw2:")) && src.includes("taxpayer.filingStatus"));
+});
+
 test("reference lines: form names, amounts and anchor words", () => {
   assert.deepEqual(formOf("f1040se"), { form: "1040", schedule: "E", title: "Schedule E" });
   assert.deepEqual(formOf("f1120ssk1"), { form: "1120-S", schedule: "K-1", title: "Schedule K-1 (Form 1120-S)" });

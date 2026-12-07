@@ -117,7 +117,7 @@ All functionality is available through `npm run` commands. Pass additional flags
 | `npm run profile:check -- <name>` | Validate a spec, measure how often households match, and (`--fix`) set `maxAttempts` |
 | `npm run profile:preview -- <name>` | Show what a profile produces (20 households: status, children, income, tax, forms) before generating packets |
 | `npm run manifest -- <folder>` | Rebuild `manifest.csv` / `manifest.jsonl` from the packet answer keys in a folder |
-| `npm run reference-lines -- <key .json>` | Write the packet's printed values as reference lines for a document reader evaluation (see [docs/reference-lines.md](docs/reference-lines.md)) |
+| `npm run reference-lines -- <key .json>` | Write the packet's printed values as reference lines for a document reader evaluation; `--short` for the main lines only (see [docs/reference-lines.md](docs/reference-lines.md)) |
 | `npm run stamp -- <folder>` | Copy a finished set to `output/<date>_<folder>/` with the date (and a version on reruns) in every file name, ready to upload |
 | `npm run validate` | Fill the common forms for each profile × year (2023–2025) and check household/cross-form consistency |
 | `npm run build` | Compile TypeScript to `/dist/` |
