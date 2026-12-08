@@ -58,8 +58,8 @@ export interface ReferenceOptions {
   /**
    * A short list near the size of a hand-written one: the return overview, Form 1040 and Schedules 1-3, A, B, D
    * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
-   * For a Form 1120-S packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2, and
-   * Form 1125-E's total.
+   * For a Form 1120-S packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
+   * Form 1125-E's total, and Form 8825's lines 19 to 23.
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
@@ -78,6 +78,7 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // Schedules L, M-1 and M-2; Form 1125-E's total.
   f1120s: (_, k) => /^(F\.totalAssets|line(1a|1c|6|7|8|14|21|22)|K\w+|L(15|24|27)\.[bd]|M1\.line[18]|M2\.line[178]\.a)$/.test(k),
   f1125e: (_, k) => k === "line2",
+  f8825: (_, k) => /^line(19\.[A-D]|20a|20b|23)$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -192,6 +193,11 @@ const SCH_M2: Record<string, string> = {
   "1": "Balance at beginning of tax year", "2": "Ordinary income from page 1, line 22", "3": "Other additions", "4": "Loss from page 1, line 22",
   "5": "Other reductions", "6": "Combine lines 1 through 5", "7": "Distributions", "8": "Balance at end of tax year",
 };
+const F8825: Record<string, string> = {
+  "2a": "Gross rents", "2c": "Total rental real estate income", "3": "Advertising", "5": "Cleaning and maintenance", "7": "Insurance",
+  "8": "Interest", "9": "Legal and other professional fees", "10": "Real estate taxes", "11": "Repairs", "12": "Utilities",
+  "13": "Wages and salaries", "14": "Depreciation", "18": "Total rental real estate expenses", "19": "Income or (loss)",
+};
 const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "14": "Depreciation" };
 const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)", "17a": "Investment income" };
 
@@ -213,6 +219,16 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     }
     if ((m = key.match(/^M1\.line(\w+?)(\.depreciation)?$/))) return { schedule: "M-1", line: m[1], item: SCH_M1[m[1]] ?? `Line ${m[1]}` };
     if ((m = key.match(/^M2\.line(\d)\.a$/))) return { schedule: "M-2", line: m[1], item: `${SCH_M2[m[1]]}, accumulated adjustments account` };
+    return undefined;
+  }
+  if (formId === "f8825") {
+    if (/^line1\./.test(key)) return null;   // property type codes and day counts
+    const m = key.match(/^line(\w+)\.([A-D])$/);
+    if (m) {
+      const address = String(fields.find((g: any) => g.key === `line1.${m[2]}.address`)?.value ?? "");
+      return { schedule: null, line: m[1], item: `${F8825[m[1]] ?? `Line ${m[1]}`}, property ${m[2]}${address ? ` (${address.split(",")[0]})` : ""}`,
+        anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
+    }
     return undefined;
   }
   if (formId === "f1125e") {

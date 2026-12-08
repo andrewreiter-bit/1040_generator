@@ -184,6 +184,16 @@ test("reference lines: a Form 1120-S packet names its schedules and the corporat
         ],
       },
       {
+        formId: "f8825", household: 0, document: "Form 8825 (Acme Services Inc.)", pages: { start: 7, end: 7 },
+        fields: [
+          { key: "line1.A.address", label: "Address", type: "city", value: "12 Elm St, Springfield, MO 65801", page: 7 },
+          { key: "line1.A.fairRentalDays", label: "(d) Fair rental days", type: "dollar_amount", value: "350", page: 7 },
+          { key: "line14.A", label: "Row: 19. Income or (loss) from each rental real estate property.", type: "dollar_amount", value: "120.00", page: 7 },
+          { key: "line19.A", label: "Row: 19. Income or (loss) from each rental real estate property.", type: "dollar_amount", value: "-40.00", page: 7 },
+          { key: "line23", label: "23. Net rental real estate income (loss).", type: "dollar_amount", value: "-40.00", page: 7 },
+        ],
+      },
+      {
         formId: "f1125e", household: 0, document: "Form 1125-E (Acme Services Inc.)", pages: { start: 6, end: 6 },
         fields: [
           { key: "officer1.name", label: "Name", type: "full_name", value: "Jo Smith", page: 6 },
@@ -206,8 +216,13 @@ test("reference lines: a Form 1120-S packet names its schedules and the corporat
   assert.equal(by("f1120s:M1.line8").reference, "$500. Form 1120-S, Schedule M-1, line 8");
   assert.equal(by("f1120s:M2.line8.a").item, "Balance at end of tax year, accumulated adjustments account");
   assert.deepEqual(by("f1125e:officer1.compensation").anchors[0], ["jo smith", "compensation"]);
+  // Form 8825: each property's lines name the property (line 14's PDF label is line 19's); day counts aren't amounts.
+  assert.equal(r.lines.find((l) => /fairRentalDays/.test(l.source)), undefined);
+  assert.deepEqual([by("f8825:line14.A").item, by("f8825:line14.A").reference, by("f8825:line14.A").anchors[0]],
+    ["Depreciation, property A (12 Elm St)", "$120. Form 8825, line 14", ["property a", "14"]]);
+  assert.equal(by("f8825:line19.A").item, "Income or (loss), property A (12 Elm St)");
   assert.deepEqual(unmatchable(r.lines).map((l) => l.source), []);
   const short = referenceLines(key, { short: true });
   assert.deepEqual(short.lines.filter((l) => l.kind === "amount").map((l) => l.source),
-    ["f1120s:line22", "f1120s:line14", "f1120s:L15.d", "f1120s:M2.line8.a", "f1125e:line2"]);
+    ["f1120s:line22", "f1120s:line14", "f1120s:L15.d", "f1120s:M2.line8.a", "f8825:line19.A", "f1125e:line2"]);
 });
