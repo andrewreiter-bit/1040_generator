@@ -58,8 +58,9 @@ export interface ReferenceOptions {
   /**
    * A short list near the size of a hand-written one: the return overview, Form 1040 and Schedules 1-3, A, B, D
    * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
-   * For a Form 1120-S packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
-   * Form 1125-E's total, and Form 8825's lines 19 to 23.
+   * For a Form 1120-S or 1065 packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
+   * Form 1125-E's total, Form 1125-A's inventories and cost of goods sold, Form 4562 lines 14, 17 and 22, and
+   * Form 8825's lines 19 to 23.
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
@@ -74,15 +75,16 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   f1065sk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 11,
   f1120ssk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 10,
   f1041sk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 8,
-  // Form 1120-S: item F, page 1's receipts, payroll, depreciation and totals, Schedule K, and the totals of
+  // Form 1120-S: item F, page 1's receipts, cost of goods sold, payroll, depreciation and totals, Schedule K, and the totals of
   // Schedules L, M-1 and M-2; Form 1125-E's total.
-  f1120s: (_, k) => /^(F\.totalAssets|line(1a|1c|6|7|8|14|21|22)|K\w+|L(15|24|27)\.[bd]|M1\.line[18]|M2\.line[178]\.a)$/.test(k),
+  f1120s: (_, k) => /^(F\.totalAssets|line(1a|1c|2|6|7|8|14|21|22)|K\w+|L(15|24|27)\.[bd]|M1\.line[18]|M2\.line[178]\.a)$/.test(k),
   f1125e: (_, k) => k === "line2",
-  // Form 1065: item F, page 1's receipts, salaries, guaranteed payments and totals, Schedule K, the Analysis
+  // Form 1065: item F, page 1's receipts, cost of goods sold, salaries, guaranteed payments and totals, Schedule K, the Analysis
   // of Net Income, and the totals of Schedules L, M-1 and M-2.
-  f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
+  f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|2|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
   f8825: (_, k) => /^line(19\.[A-D]|20a|20b|23)$/.test(k),
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
+  f1125a: (_, k) => /^line[178]$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -182,7 +184,7 @@ const NAMES: Record<string, Record<string, string>> = {
 
 /** Schedule L rows (Form 1120-S): the row's name; a "less" row's (b)/(d) column is the net of its pair. */
 const SCH_L: Record<string, string> = {
-  "1": "Cash", "2a": "Trade notes and accounts receivable", "2b": "Less allowance for bad debts", "10a": "Buildings and other depreciable assets",
+  "1": "Cash", "2a": "Trade notes and accounts receivable", "2b": "Less allowance for bad debts", "3": "Inventories", "10a": "Buildings and other depreciable assets",
   "10b": "Less accumulated depreciation", "15": "Total assets", "16": "Accounts payable", "17": "Mortgages, notes, bonds payable in less than 1 year",
   "19": "Loans from shareholders", "20": "Mortgages, notes, bonds payable in 1 year or more", "22": "Capital stock", "23": "Additional paid-in capital",
   "24": "Retained earnings", "27": "Total liabilities and shareholders' equity",
@@ -206,17 +208,21 @@ const F4562: Record<string, string> = {
   "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
 };
 const F4562_CLASS: Record<string, string> = { "19b": "5-year property", "19c": "7-year property", "19e": "15-year property" };
-const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "14": "Depreciation" };
+const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "2": "Cost of goods sold", "3": "Gross profit", "14": "Depreciation" };
+const F1125A: Record<string, string> = {
+  "1": "Inventory at beginning of year", "2": "Purchases", "3": "Cost of labor", "4": "Additional section 263A costs", "5": "Other costs",
+  "6": "Total", "7": "Inventory at end of year", "8": "Cost of goods sold",
+};
 /** Form 1065's Schedule L rows, page 1 lines and Schedules M-1 and M-2 (its line numbers differ from the 1120-S's). */
 const SCH_L_1065: Record<string, string> = {
-  "1": "Cash", "2a": "Trade notes and accounts receivable", "2b": "Less allowance for bad debts", "9a": "Buildings and other depreciable assets",
+  "1": "Cash", "2a": "Trade notes and accounts receivable", "2b": "Less allowance for bad debts", "3": "Inventories", "9a": "Buildings and other depreciable assets",
   "9b": "Less accumulated depreciation", "11": "Land", "14": "Total assets", "16": "Mortgages, notes, bonds payable in less than 1 year",
   "18": "All nonrecourse loans", "19b": "Mortgages, notes, bonds payable in 1 year or more", "21": "Partners' capital accounts",
   "22": "Total liabilities and capital",
 };
 const SCH_L_1065_NET: Record<string, string> = { "2b": "Trade notes and accounts receivable, net", "9b": "Buildings and other depreciable assets, net" };
 const F1065_PAGE1: Record<string, string> = {
-  "1a": "Gross receipts or sales", "9": "Salaries and wages (other than to partners)", "16a": "Depreciation", "16c": "Depreciation, net",
+  "1a": "Gross receipts or sales", "2": "Cost of goods sold", "3": "Gross profit", "9": "Salaries and wages (other than to partners)", "16a": "Depreciation", "16c": "Depreciation, net",
   "23": "Ordinary business income (loss)",
 };
 const F1065_K: Record<string, string> = { "9a": "Net long-term capital gain (loss)" };
@@ -279,6 +285,11 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
         anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
     }
     return undefined;
+  }
+  if (formId === "f1125a") {
+    const m = key.match(/^line(\d)$/);
+    if (m) return { schedule: null, line: m[1], item: F1125A[m[1]], anchor: [norm(F1125A[m[1]])] };
+    return null;   // the method checkboxes
   }
   if (formId === "f4562") {
     let m = key.match(/^line(\d+)$/);

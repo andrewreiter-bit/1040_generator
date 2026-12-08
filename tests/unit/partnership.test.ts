@@ -75,7 +75,8 @@ test("partnerships: page 1 adds up; a rental partnership's Form 8825 reaches Sch
       assert.equal(sum(c.form8825.properties.map((x) => x.mortgage)), debt, `${where(seed, c)}: the mortgages are the partners' item K debt`);
       for (const x of c.form8825.properties) assert.ok(x.rents >= 0.5 * x.expenses - 0.01, `${where(seed, c)} rents`);
     } else {
-      assert.equal(round2(p.balance - p.totalDeductions), p.ordinary, where(seed, c));
+      assert.equal(round2(p.balance - (c.form1125A?.line8 ?? 0) - p.totalDeductions), p.ordinary, where(seed, c));
+      assert.equal(p.totalIncome, round2(p.balance - (c.form1125A?.line8 ?? 0)), `${where(seed, c)}: line 3 / line 8`);
       assert.equal(p.ordinary, c.k.line1);
       assert.equal(round2(p.salaries + p.guaranteedPayments + p.repairs + p.badDebts + p.rents + p.taxes + p.interest + p.depreciation + p.retirement + p.benefits), p.totalDeductions);
       assert.ok(p.grossReceipts > 0);

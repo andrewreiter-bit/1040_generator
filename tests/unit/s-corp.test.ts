@@ -74,12 +74,13 @@ test("S corporations: page 1 adds up and its payroll is the corporation's W-2 wa
   for (const { c, seed } of CORPS.filter((x) => !x.c.form8825)) {
     const p = c.page1, at = `seed ${seed} ${c.name}`;
     assert.equal(round2(p.grossReceipts - p.returns), p.balance, `${at}: 1c`);
-    assert.equal(p.totalIncome, p.balance, at);
+    // A product business's cost of goods sold (Form 1125-A line 8) is page 1 line 2; line 3 is what's left.
+    assert.equal(p.totalIncome, round2(p.balance - (c.form1125A?.line8 ?? 0)), at);
     assert.equal(p.totalDeductions, sum([p.officers, p.salaries, p.repairs, p.badDebts, p.rents, p.taxes, p.interest, p.depreciation, p.advertising, p.pension, p.benefits]), `${at}: line 21`);
     assert.equal(round2(p.totalIncome - p.totalDeductions), p.ordinary, `${at}: line 22`);
     assert.equal(p.ordinary, c.k.line1, at);
     assert.ok(p.grossReceipts > 0 && p.salaries >= 0, at);
-    assert.equal(round2(p.officers + p.salaries), c.k.qbi!.w2Wages, `${at}: officers + salaries = W-2 wages`);
+    assert.equal(round2(p.officers + p.salaries + (c.form1125A?.line3 ?? 0)), c.k.qbi!.w2Wages, `${at}: officers + salaries + production labor = W-2 wages`);
   }
 });
 
@@ -109,7 +110,7 @@ test("S corporations: Schedule L balances, ties to item F and rolls forward with
     const b = c.books, at = `seed ${seed} ${c.name}`;
     for (const [when, x] of [["beginning", b.begin], ["end", b.end]] as const) {
       assert.equal(x.totalAssets, x.totalLiabilitiesEquity, `${at}: ${when} line 15 = line 27`);
-      assert.equal(x.totalAssets, round2(x.cash + x.receivables - x.allowance + x.depreciable - x.accumulatedDepreciation + x.land), `${at}: ${when} line 15`);
+      assert.equal(x.totalAssets, round2(x.cash + x.receivables - x.allowance + (x.inventory ?? 0) + x.depreciable - x.accumulatedDepreciation + x.land), `${at}: ${when} line 15`);
       assert.ok(x.cash >= 0 && x.totalAssets > 0, `${at}: ${when} cash`);
       assert.ok(x.accumulatedDepreciation >= 0 && x.accumulatedDepreciation <= x.depreciable, `${at}: ${when} line 10b`);
       if (c.accounting === "cash") assert.equal(x.receivables + x.payables, 0, `${at}: cash method carries no receivables or payables`);

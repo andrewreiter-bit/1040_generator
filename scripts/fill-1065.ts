@@ -49,6 +49,7 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   };
   let householdK1 = "";
   await fill("f1065", { ...t, document: { source: t, partnership: c } }, `Form 1065 (${c.name})`, `p${n}`, 1, 1);
+  const f1125a = c.form1125A ? await fill("f1125a", { ...t, document: { source: t, partnership: c } }, `Form 1125-A (${c.name})`, `p${n}_a`, 1, 1) : undefined;
   const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, partnership: c } }, `Form 8825 (${c.name})`, `p${n}_r`, 1, 1) : undefined;
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, partnership: c } }, `Form 4562 (${c.name})`, `p${n}_d`, 1, 1);
   for (const [j, s] of c.partners.entries()) {
@@ -71,8 +72,9 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
     for (const w of r.warnings) console.log(chalk.yellow(`  ! ${w}`));
     for (const d of docs) await flattenPdf(d.outputPath);
   }
-  // Form 8825's page 2 lists properties 5 to 8; with four or fewer it isn't attached. (Trimmed once flattened:
-  // copying the page out drops the form's fields.)
+  // Form 1125-A's second and third pages are its instructions. Form 8825's page 2 lists properties 5 to 8; with
+  // four or fewer it isn't attached. (Trimmed once flattened: copying the page out drops the form's fields.)
+  if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
   if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1065_${slug(c.name)}.pdf`;
   const merged = await mergePdfs(docs.map((d) => d.outputPath), name);

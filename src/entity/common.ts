@@ -262,3 +262,62 @@ export function buildForm4562(assets: Asset[], line17: number, activity: string)
 
 /** Straight-line book depreciation on the year's additions, half-year convention over the recovery period. */
 export const bookOnAdditions = (assets: Asset[]) => round2(assets.reduce((a, x) => a + x.cost / x.recovery / 2, 0));
+
+/** Product businesses (with cost of goods sold), for an entity that isn't a specified service trade. */
+export const PRODUCTS = [
+  ["332700", "Manufacturing", "Machined metal parts"],
+  ["337000", "Manufacturing", "Custom furniture"],
+  ["311800", "Manufacturing", "Baked goods"],
+  ["423700", "Wholesale trade", "Plumbing and heating supplies"],
+  ["424400", "Wholesale trade", "Grocery products"],
+  ["444100", "Retail trade", "Building materials"],
+  ["441300", "Retail trade", "Auto parts"],
+] as const;
+
+/** Form 1125-A, cost of goods sold (page 1 line 2). */
+export interface Form1125A {
+  /** Lines 1 to 8: beginning inventory, purchases, cost of labor, § 263A costs, other costs, total, ending inventory, cost of goods sold. */
+  line1: number; line2: number; line3: number; line4: number; line5: number; line6: number; line7: number; line8: number;
+  /** Line 9a: (i) cost, or (ii) lower of cost or market. */
+  method: "cost" | "lcm";
+}
+
+/** The draws behind cost of goods sold, from their own stream (so an entity without it is unchanged). */
+export function drawCogs(t: FakeTaxpayer, k1Index: number) {
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 229 + 13 * k1Index);
+  const fl = (min: number, max: number) => g.number.float({ min, max, fractionDigits: 3 });
+  return {
+    go: g.datatype.boolean({ probability: 0.35 }), product: g.number.int({ min: 0, max: 99 }),
+    /** Cost of goods sold as a share of net sales (line 1c). */
+    share: fl(0.35, 0.7),
+    /** A manufacturer's production labor, as a share of its non-officer salaries. */
+    labor: fl(0.25, 0.6),
+    /** Ending inventory as a share of cost of goods sold, and beginning inventory as a share of ending. */
+    turnover: fl(0.08, 0.25), begin: fl(0.85, 1.15),
+    lcm: g.datatype.boolean({ probability: 0.3 }),
+  };
+}
+export type CogsDraw = ReturnType<typeof drawCogs>;
+
+/** A product business's activity (header) and whether it manufactures (so has production labor). */
+export const productOf = (d: CogsDraw) => {
+  const a = PRODUCTS[d.product % PRODUCTS.length];
+  return { activity: a, manufacturing: a[1] === "Manufacturing" };
+};
+
+/**
+ * Form 1125-A for a product business. `costs` is page 1's other deductions plus ordinary income (what the
+ * gross profit must cover); `labor` is the production payroll moved off page 1 into line 3. Cost of goods
+ * sold is the drawn share of net sales, and at least twice the labor; purchases are what's left after
+ * labor and the change in inventory. No § 263A costs: every entity with cost of goods sold is a small
+ * business taxpayer (gross receipts of $31 million or less), which the rules don't reach.
+ */
+export function buildForm1125A(d: CogsDraw, costs: number, labor: number): Form1125A {
+  const line8 = round2(Math.max((costs * d.share) / (1 - d.share), 2 * labor));
+  const line7 = round2(line8 * d.turnover);
+  const line1 = round2(line7 * d.begin);
+  const line2 = round2(line8 + line7 - line1 - labor);
+  const line6 = round2(line1 + line2 + labor);
+  return { line1, line2, line3: labor, line4: 0, line5: 0, line6, line7, line8: round2(line6 - line7), method: d.lcm ? "lcm" : "cost" };
+}
