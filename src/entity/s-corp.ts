@@ -14,9 +14,10 @@
  * Everything is drawn from the corporation's own seeded stream, so nothing in the household changes.
  *
  * The books (Schedules L, M-1 and M-2) are drawn from a second stream so page 1's draws stay put:
- *   - Depreciation is on property placed in service before 2025 (an S corporation attaches Form 4562
- *     only for property placed in service during the year). Tax depreciation is page 1 line 14; the
- *     books' straight-line depreciation differs, and the difference is the only Schedule M-1 item.
+ *   - About half the business corporations placed property in service during the year, so they attach
+ *     Form 4562 (an S corporation files it only then); the rest depreciate older property only. Tax
+ *     depreciation is page 1 line 14 (Form 4562 line 22); the books' straight-line depreciation differs,
+ *     and the difference is the only Schedule M-1 item.
  *     Nothing else can differ between books and return: any other item (nondeductible expenses,
  *     tax-exempt income) would reach box 16 of the household's K-1, which is fixed.
  *   - The accumulated adjustments account (M-2 column (a)) moves by Schedule K line 18 less
@@ -45,9 +46,9 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, Form8825, RentalProperty, buildRentals, dateIn, drawBooks, money, round2, split } from "./common";
+import { ACTIVITIES, Form4562, Form8825, RentalProperty, bookOnAdditions, buildForm4562, buildRentals, dateIn, drawAdditions, drawBooks, money, round2, split } from "./common";
 
-export type { Form8825, RentalProperty } from "./common";
+export type { Form4562, Form8825, RentalProperty } from "./common";
 
 
 /** Shares outstanding: the 1120-S K-1 map prints 1,000 in item D and the owner's share of them in item H. */
@@ -79,7 +80,7 @@ export interface Page1 {
   grossReceipts: number; returns: number; balance: number;
   totalIncome: number;
   officers: number; salaries: number; repairs: number; badDebts: number; rents: number; taxes: number; interest: number;
-  /** Line 14: tax depreciation on property placed in service before the year (no Form 4562 needed). */
+  /** Line 14: tax depreciation (Form 4562 line 22 when there is one). */
   depreciation: number;
   advertising: number; pension: number; benefits: number;
   totalDeductions: number;
@@ -154,6 +155,8 @@ export interface SCorpReturn {
   officersElsewhere: number;
   /** A rental corporation's Form 8825. */
   form8825?: Form8825;
+  /** Form 4562, when property was placed in service during the year (a business corporation only). */
+  form4562?: Form4562;
   books: Books;
   accounting: "cash" | "accrual";
   shareholders: Shareholder[];
@@ -296,10 +299,19 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
   const benefits = r.benefitsGo ? scale(r.benefits) : 0;
   // Depreciable property: the § 199A UBIA (qualified property still in its depreciable period) plus older,
   // fully depreciated property. Tax depreciation is page 1 line 14; book depreciation is straight-line.
+  // Property placed in service this year is part of the UBIA too: Form 4562 has its special allowance and
+  // MACRS, and line 17 the older property's. Book depreciation on it is straight-line.
   const ubia = totals.ubia;
   const depreciable = ubia > 0 ? round2(ubia * (1 + b.older)) : 0;
-  const depreciation = round2(ubia * b.taxRate);
-  const bookDepreciation = b.bookSame ? depreciation : round2(depreciation * b.bookFactor);
+  const list = k.qbi!.sstb ? ACTIVITIES.sstb : ACTIVITIES.service;
+  const [activityCode, act, product] = list[activity % list.length];
+  const assets = drawAdditions(t, k1Index, ubia);
+  const additions = round2(assets.reduce((a, x) => a + x.cost, 0));
+  const oldTax = round2((ubia - additions) * b.taxRate);
+  const oldBook = b.bookSame ? oldTax : round2(oldTax * b.bookFactor);
+  const form4562 = buildForm4562(assets, oldTax, act);
+  const depreciation = form4562?.line22 ?? oldTax;
+  const bookDepreciation = round2(oldBook + (b.bookSame ? depreciation - oldTax : bookOnAdditions(assets)));
   const ordinary = totals.ordinaryIncome;
   const sumDeductions = () => round2(officers + salaries + repairs + rents + taxes + depreciation + advertising + pension + benefits);
   // Receipts must at least cover a share of costs: a large loss means larger costs (rent, repairs, advertising).
@@ -321,18 +333,19 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     officers, salaries, repairs, badDebts, rents, taxes, interest, depreciation, advertising, pension, benefits, totalDeductions, ordinary,
   };
 
-  const list = k.qbi!.sstb ? ACTIVITIES.sstb : ACTIVITIES.service;
-  const [activityCode, act, product] = list[activity % list.length];
   return finish({
-    page1, officersElsewhere: 0, ubia, depreciable, accEnd: undefined, land: 0, taxDepreciation: depreciation, bookDepreciation,
+    page1, form4562, officersElsewhere: 0, ubia, depreciable, accEnd: undefined, land: 0, taxDepreciation: depreciation, bookDepreciation,
+    additions, oldTax, oldBook,
     mortgage: page1.interest > 0 ? round2(page1.interest / b.loanRate) : 0, receiptsBase: page1.grossReceipts,
     assetsTarget: page1.grossReceipts * r.assets, activity: [activityCode, act, product],
   });
 
   /** Schedule K, the books and the return, for a business or a rental corporation. */
   function finish(x: {
-    page1: Page1; form8825?: Form8825; officersElsewhere: number; ubia: number; depreciable: number; accEnd: number | undefined; land: number;
+    page1: Page1; form8825?: Form8825; form4562?: Form4562; officersElsewhere: number; ubia: number; depreciable: number; accEnd: number | undefined; land: number;
     taxDepreciation: number; bookDepreciation: number; mortgage: number; receiptsBase: number; assetsTarget?: number;
+    /** The year's additions (Form 4562), and the older property's tax and book depreciation. */
+    additions?: number; oldTax?: number; oldBook?: number;
     activity: readonly [string, string, string];
   }): SCorpResult {
     const kk: ScheduleK = {
@@ -347,6 +360,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     const totalReceipts = round2(x.receiptsBase + kk.line4 + kk.line5a + Math.max(0, kk.line7) + Math.max(0, kk.line8a));
     const books = buildBooks({ b, page1: x.page1, k: kk, accrual, depreciable: x.depreciable, ubia: x.ubia, accEnd: x.accEnd, land: x.land,
       taxDepreciation: x.taxDepreciation, bookDepreciation: x.bookDepreciation, mortgage: x.mortgage, receipts: x.receiptsBase,
+      additions: x.additions ?? 0, oldTax: x.oldTax ?? x.taxDepreciation, oldBook: x.oldBook ?? x.bookDepreciation,
       assetsTarget: x.assetsTarget, mortgages: !!x.form8825 });
     const totalAssets = books.end.totalAssets;
     if (totalAssets >= 10_000_000) return skip(`total assets of ${totalAssets} need Schedule M-3, which isn't built`);
@@ -358,6 +372,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
         activityCode, activity: act, product, totalAssets, totalReceipts,
         form1125E: totalReceipts >= 500_000 && officerPay > 0, officersElsewhere: x.officersElsewhere,
         ...(x.form8825 ? { form8825: x.form8825 } : {}),
+        ...(x.form4562 ? { form4562: x.form4562 } : {}),
         books, accounting: accrual ? "accrual" : "cash",
         shareholders, page1: x.page1, k: kk,
         smallCorporation: totalReceipts < 250000 && totalAssets < 250000,
@@ -379,6 +394,8 @@ function buildBooks(a: {
   /** Depreciable property (line 10a), and its accumulated depreciation at year end if already known (rentals). */
   depreciable: number; ubia: number; accEnd: number | undefined; land: number;
   taxDepreciation: number; bookDepreciation: number;
+  /** Cost of property placed in service this year (line 10a's increase), and the older property's tax and book depreciation. */
+  additions: number; oldTax: number; oldBook: number;
   /** Loan principal behind the year's interest. */
   mortgage: number;
   /** Gross receipts or rents: receivables and payables scale with them. */
@@ -407,7 +424,9 @@ function buildBooks(a: {
   // Year-end accounts other than cash and equity.
   const ar = accrual ? round2(receipts * b.receivables) : 0;
   const allowance = accrual && page1.badDebts > 0 ? round2(ar * b.allowance) : 0;
-  const accEnd = a.accEnd ?? (depreciable > 0 ? round2(depreciable - ubia + Math.max(ubia * b.accumulated, bookDepreciation)) : 0);
+  // Older property's accumulated depreciation, plus this year's book depreciation on the additions.
+  const accEnd = a.accEnd ?? (depreciable > 0
+    ? round2(depreciable - ubia + Math.max((ubia - a.additions) * b.accumulated, a.oldBook) + bookDepreciation - a.oldBook) : 0);
   const ap = accrual ? round2(receipts * b.payables) : 0;
   const principal = a.mortgage;
   const notesCurrent = round2(principal * (a.mortgages ? b.currentPart / 6 : b.currentPart));
@@ -418,8 +437,10 @@ function buildBooks(a: {
   const liabilities = round2(ap + notesCurrent + notesLongTerm + loans);
   const noncash = round2(ar - allowance + depreciable - accEnd + land);
 
-  // Retained earnings and AAA differ by the cumulative book-tax depreciation difference.
-  const gapEnd = round2(-diff * (b.gapYears + 1));
+  // Retained earnings and AAA differ by the cumulative book-tax depreciation difference: the older
+  // property's for several years, the additions' for this one.
+  const oldDiff = round2(a.oldBook - a.oldTax);
+  const gapEnd = round2(-oldDiff * (b.gapYears + 1) - (diff - oldDiff));
   let cash = round2(Math.max((a.assetsTarget ?? noncash + receipts * b.receivables) - noncash, b.minCash));
   let reEnd = round2(noncash + cash - liabilities - capitalStock - paidInCapital);
   let aaaEnd = round2(reEnd - gapEnd);
@@ -449,12 +470,13 @@ function buildBooks(a: {
   const paidDown = a.mortgages ? 1 + (b.beginNotes - 1) / 6 : b.beginNotes;
   const ncB = round2(notesCurrent * paidDown), nlB = round2(notesLongTerm * paidDown);
   let loansB = round2(loans * b.beginLoans);
-  const nonCashB = round2(arB - allowanceB + depreciable - accB + land);
+  const depreciableB = round2(depreciable - a.additions);
+  const nonCashB = round2(arB - allowanceB + depreciableB - accB + land);
   const equityB = round2(capitalStock + paidInCapital + reBegin);
   let cashB = round2(apB + ncB + nlB + loansB + equityB - nonCashB);
   if (cashB < b.minCash) { loansB = round2(loansB + b.minCash - cashB); cashB = b.minCash; }
   const begin = sheet({
-    cash: cashB, receivables: arB, allowance: allowanceB, depreciable, accumulatedDepreciation: accB, land, payables: apB,
+    cash: cashB, receivables: arB, allowance: allowanceB, depreciable: depreciableB, accumulatedDepreciation: accB, land, payables: apB,
     notesCurrent: ncB, shareholderLoans: loansB, notesLongTerm: nlB, capitalStock, paidInCapital, retainedEarnings: reBegin,
   });
   return { begin, end, bookDepreciation, m1, m2 };

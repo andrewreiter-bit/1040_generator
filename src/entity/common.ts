@@ -152,3 +152,113 @@ export const ACTIVITIES = {
     ["541110", "Legal services", "Legal services"],
   ],
 } as const;
+
+/** An asset placed in service during the year (Form 4562), by recovery class. */
+export interface Asset {
+  description: string;
+  /** MACRS recovery period: 5- and 7-year property (200% declining balance), 15-year qualified improvement property (straight line). */
+  recovery: 5 | 7 | 15;
+  /** Month placed in service (1–12) in the tax year. */
+  month: number;
+  /** Acquired before January 20, 2025 (a binding contract before then): 40% special allowance, not 100%. */
+  acquiredBefore: boolean;
+  cost: number;
+  /** Form 4562 line 14: the special depreciation allowance (§ 168(k)). */
+  bonus: number;
+  /** Line 19 column (g): MACRS on what the allowance leaves, half-year convention. */
+  macrs: number;
+}
+
+/** A line 19 row of Form 4562 (Part III, Section B): one recovery class, added up. */
+export interface Form4562Row {
+  line: "19b" | "19c" | "19e";
+  basis: number; recovery: string; convention: "HY"; method: "200DB" | "S/L"; deduction: number;
+}
+
+/**
+ * Form 4562 for a business entity (an S corporation or partnership files one only for property placed in
+ * service during the year, § 179, listed property or new amortization; only the first applies here).
+ */
+export interface Form4562 {
+  /** "Business or activity to which this form relates". */
+  activity: string;
+  assets: Asset[];
+  /** Line 14: special depreciation allowance. */
+  line14: number;
+  /** Line 17: MACRS on assets placed in service before the year. */
+  line17: number;
+  rows: Form4562Row[];
+  /** Line 22: the total (page 1's depreciation line). */
+  line22: number;
+}
+
+/** First-year MACRS rates, half-year convention (Pub. 946, Tables A-1 and A-8 for 15-year straight line). */
+const FIRST_YEAR: Record<Asset["recovery"], number> = { 5: 0.2, 7: 0.1429, 15: 0.0333 };
+const DESCRIPTIONS: Record<Asset["recovery"], string[]> = {
+  5: ["Computer equipment", "Office equipment", "Testing equipment"],
+  7: ["Office furniture and fixtures", "Machinery and equipment"],
+  15: ["Qualified improvement property"],
+};
+
+/**
+ * The year's additions for a business entity: none, or one to three assets whose cost comes out of the
+ * § 199A UBIA on the K-1 (property placed in service this year is qualified property, so it is already
+ * in that figure). Drawn from their own stream, so an entity with no additions is unchanged.
+ *
+ * The rules kept so nothing reaches the household's K-1, which is fixed:
+ *   - No § 179 expense (it passes through on Schedule K and every K-1).
+ *   - Every asset takes the special allowance, 100% if acquired after January 19, 2025, else 40% with
+ *     MACRS on the rest. Property that takes the allowance has no AMT depreciation adjustment
+ *     (§ 168(k)(2)(G)), so Schedule K's AMT line stays blank.
+ *   - The half-year convention holds: no more than 40% of the cost is placed in service in October to
+ *     December (the mid-quarter test, § 168(d)(3)).
+ */
+export function drawAdditions(t: FakeTaxpayer, k1Index: number, ubia: number): Asset[] {
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 227 + 13 * k1Index);
+  const go = g.datatype.boolean({ probability: 0.5 });
+  const share = g.number.float({ min: 0.05, max: 0.4, fractionDigits: 3 });
+  const n = g.number.int({ min: 1, max: 3 });
+  const draws = Array.from({ length: 3 }, () => ({
+    recovery: g.helpers.arrayElement([5, 5, 7, 7, 7, 15] as const), pick: g.number.int({ min: 0, max: 9 }),
+    early: g.datatype.boolean({ probability: 0.2 }), month: g.number.int({ min: 1, max: 12 }), earlyMonth: g.number.int({ min: 1, max: 4 }),
+    weight: g.number.float({ min: 0.5, max: 2, fractionDigits: 3 }),
+  })).slice(0, n);
+  if (!go || ubia <= 0) return [];
+  const early = t.taxYear === 2025;
+  const costs = split(round2(ubia * share), 0, draws.map((d) => d.weight));
+  const assets = draws.map((d, i): Asset => {
+    const acquiredBefore = early && d.early;
+    return {
+      description: DESCRIPTIONS[d.recovery][d.pick % DESCRIPTIONS[d.recovery].length], recovery: d.recovery,
+      month: acquiredBefore ? d.earlyMonth : d.month, acquiredBefore, cost: costs[i], bonus: 0, macrs: 0,
+    };
+  });
+  // Mid-quarter test: move the largest fourth-quarter assets back a quarter until 40% or less is left there.
+  const total = assets.reduce((a, x) => a + x.cost, 0);
+  const q4 = () => assets.filter((x) => x.month >= 10).reduce((a, x) => a + x.cost, 0);
+  for (const x of [...assets].sort((a, b) => b.cost - a.cost)) if (x.month >= 10 && q4() > 0.4 * total) x.month -= 3;
+  for (const x of assets) {
+    x.bonus = round2(x.cost * (x.acquiredBefore ? 0.4 : 1));
+    x.macrs = round2((x.cost - x.bonus) * FIRST_YEAR[x.recovery]);
+  }
+  return assets;
+}
+
+/** Form 4562 from the year's additions and the older property's MACRS (line 17); undefined with no additions. */
+export function buildForm4562(assets: Asset[], line17: number, activity: string): Form4562 | undefined {
+  if (!assets.length) return undefined;
+  const sum = (xs: Asset[], fn: (x: Asset) => number) => round2(xs.reduce((a, x) => a + fn(x), 0));
+  const line14 = sum(assets, (x) => x.bonus);
+  const rows: Form4562Row[] = ([[5, "19b"], [7, "19c"], [15, "19e"]] as const).flatMap(([rec, line]) => {
+    const xs = assets.filter((x) => x.recovery === rec && x.cost > x.bonus);
+    if (!xs.length) return [];
+    const basis = sum(xs, (x) => x.cost - x.bonus);
+    return [{ line, basis, recovery: `${rec} yrs.`, convention: "HY" as const, method: rec === 15 ? "S/L" as const : "200DB" as const, deduction: round2(basis * FIRST_YEAR[rec]) }];
+  });
+  const line22 = round2(line14 + line17 + rows.reduce((a, r) => a + r.deduction, 0));
+  return { activity, assets, line14, line17, rows, line22 };
+}
+
+/** Straight-line book depreciation on the year's additions, half-year convention over the recovery period. */
+export const bookOnAdditions = (assets: Asset[]) => round2(assets.reduce((a, x) => a + x.cost / x.recovery / 2, 0));

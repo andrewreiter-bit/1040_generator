@@ -15,13 +15,15 @@
  *   capital-account      a made-up partner's item L ending balance no longer follows from the lines above it
  *   m2-mismatch          Schedule M-2 line 9 no longer equals Schedule L line 21, end of year
  *   missing-k1           a made-up partner's K-1 is left out, so the packet has fewer K-1s than item I
+ *   depreciation         Form 4562 line 22 no longer adds up or matches Form 1065 lines 16a and 16c
+ *                        (skipped without a Form 4562)
  */
 import fs from "fs-extra";
 import { getFieldMap } from "../fieldmaps";
 import { Doc, InjectedError, fieldsFor, isAmount, num, rng, setText } from "../packet/errors";
 import type { PartnershipReturn } from "./partnership";
 
-export const PARTNERSHIP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "guaranteed-payments", "capital-account", "m2-mismatch", "missing-k1"] as const;
+export const PARTNERSHIP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "guaranteed-payments", "capital-account", "m2-mismatch", "missing-k1", "depreciation"] as const;
 export type PartnershipErrorType = (typeof PARTNERSHIP_ERROR_TYPES)[number];
 export type PartnershipErrorSpec = { count: number } | { types: PartnershipErrorType[] };
 
@@ -104,6 +106,8 @@ export async function injectPartnershipErrors(args: {
       return { formId: d.formId, document: d.docLabel, outputPath: d.outputPath, key: "L.ending", pdfFields: names, expected: before, actual: after,
         description: `Capital account doesn't roll forward: ${d.docLabel} item L ending capital shows ${after}, but beginning capital, contributions, the current year's increase and withdrawals come to ${before}.` };
     },
+    depreciation: () => shift(byForm("f4562"), "line22", (before, after) =>
+      `Depreciation disagrees: Form 4562 line 22 shows ${after}, but lines 14, 17 and 19 add up to ${before}, the depreciation on Form 1065 lines 16a and 16c.`),
     "m2-mismatch": () => shift(byForm("f1065"), "M2.line9", (before, after) =>
       `Capital accounts don't tie: Schedule M-2 line 9 shows ${after}, but Schedule L line 21, end of year, is ${before}.`),
     "missing-k1": async () => {

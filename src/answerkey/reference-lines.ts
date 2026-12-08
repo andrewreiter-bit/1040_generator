@@ -82,6 +82,7 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // of Net Income, and the totals of Schedules L, M-1 and M-2.
   f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
   f8825: (_, k) => /^line(19\.[A-D]|20a|20b|23)$/.test(k),
+  f4562: (_, k) => /^line(14|17|22)$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -201,6 +202,10 @@ const F8825: Record<string, string> = {
   "8": "Interest", "9": "Legal and other professional fees", "10": "Real estate taxes", "11": "Repairs", "12": "Utilities",
   "13": "Wages and salaries", "14": "Depreciation", "18": "Total rental real estate expenses", "19": "Income or (loss)",
 };
+const F4562: Record<string, string> = {
+  "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
+};
+const F4562_CLASS: Record<string, string> = { "19b": "5-year property", "19c": "7-year property", "19e": "15-year property" };
 const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "14": "Depreciation" };
 /** Form 1065's Schedule L rows, page 1 lines and Schedules M-1 and M-2 (its line numbers differ from the 1120-S's). */
 const SCH_L_1065: Record<string, string> = {
@@ -272,6 +277,16 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
       const address = String(fields.find((g: any) => g.key === `line1.${m[2]}.address`)?.value ?? "");
       return { schedule: null, line: m[1], item: `${F8825[m[1]] ?? `Line ${m[1]}`}, property ${m[2]}${address ? ` (${address.split(",")[0]})` : ""}`,
         anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
+    }
+    return undefined;
+  }
+  if (formId === "f4562") {
+    let m = key.match(/^line(\d+)$/);
+    if (m && F4562[m[1]]) return { schedule: null, line: m[1], item: F4562[m[1]] };
+    if ((m = key.match(/^line(19[a-j])\.([cdefg])$/))) {
+      if (!"cg".includes(m[2])) return null;   // recovery period, convention and method
+      return { schedule: null, line: m[1], item: `${F4562_CLASS[m[1]] ?? `Line ${m[1]}`}, ${m[2] === "c" ? "basis for depreciation" : "depreciation deduction"}`,
+        anchor: [norm(F4562_CLASS[m[1]] ?? m[1]), m[2] === "c" ? "basis" : "depreciation deduction"] };
     }
     return undefined;
   }

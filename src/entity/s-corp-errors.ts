@@ -15,13 +15,15 @@
  *   m1-mismatch     Schedule M-1 line 8 no longer equals Schedule K line 18 (skipped for a small
  *                   corporation, which leaves Schedule M-1 blank)
  *   missing-k1      a made-up shareholder's K-1 is left out, so the packet has fewer K-1s than item I
+ *   depreciation    Form 4562 line 22 no longer adds up or matches Form 1120-S line 14 (skipped without a
+ *                   Form 4562)
  */
 import fs from "fs-extra";
 import { getFieldMap } from "../fieldmaps";
 import { Doc, InjectedError, fieldsFor, isAmount, num, rng, setText } from "../packet/errors";
 import type { SCorpReturn } from "./s-corp";
 
-export const SCORP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "officer-comp", "m1-mismatch", "missing-k1"] as const;
+export const SCORP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "officer-comp", "m1-mismatch", "missing-k1", "depreciation"] as const;
 export type SCorpErrorType = (typeof SCORP_ERROR_TYPES)[number];
 export type SCorpErrorSpec = { count: number } | { types: SCorpErrorType[] };
 
@@ -101,6 +103,8 @@ export async function injectSCorpErrors(args: {
       return { formId: d.formId, document: d.docLabel, outputPath: d.outputPath, key: "line2", pdfFields: names, expected: before, actual: after,
         description: `Officer compensation disagrees: Form 1125-E line 2 shows ${after}, but its officers add up to ${before}, the amount on ${where}.` };
     },
+    depreciation: () => shift(byForm("f4562"), "line22", (before, after) =>
+      `Depreciation disagrees: Form 4562 line 22 shows ${after}, but lines 14, 17 and 19 add up to ${before}, the depreciation on Form 1120-S line 14.`),
     "m1-mismatch": () => (corp.smallCorporation ? Promise.resolve(null) : shift(byForm("f1120s"), "M1.line8", (before, after) =>
       `Reconciliation error: Schedule M-1 line 8 shows ${after}, but Schedule K line 18 is ${before}.`)),
     "missing-k1": async () => {
