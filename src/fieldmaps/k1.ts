@@ -174,7 +174,7 @@ function k1_1120s(): FieldMap {
   add(`${L}f1_12[0]`, "F1.shareholder", (k, t) => ownerBlock(t, k).block, true);
   add(`${L}f1_15[0]`, "F3.entityType", () => "Individual", true);
   add(`${L}f1_16[0]`, "G.allocationPct", (k) => pct(k.ownershipPct), true);
-  const shares = (k: ScheduleK1) => String(Math.round((k.ownershipPct / 100) * totalShares));
+  const shares = (k: ScheduleK1) => String(k.shares ?? Math.round((k.ownershipPct / 100) * totalShares));
   add(`${L}f1_17[0]`, "H.sharesBeginning", (k) => shares(k), true);
   add(`${L}f1_18[0]`, "H.sharesEnd", (k) => shares(k), true);
   return build();
