@@ -31,14 +31,15 @@
  *   - gross receipts over $31 million with business interest: Form 8990
  *   - a rental partnership paying guaranteed payments (Form 8825 line 17, with Schedule A (Form 8825))
  * And not attached yet: Schedule D (Form 1065) behind Schedule K lines 8 and 9a; Schedules K-2 and K-3
- * behind foreign taxes (line 21). Page 1 avoids lines that need an attachment.
+ * behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
+ * corporation does; page 1 avoids other deductions, which need a statement.
  */
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, Form4562, Form8825, RentalProperty, buildForm4562, buildRentals, dateIn, drawAdditions, drawBooks, money, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, RentalProperty, buildForm1125A, buildForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, money, productOf, round2, split } from "./common";
 
 export interface Partner {
   firstName: string;
@@ -83,6 +84,8 @@ export interface BalanceSheet {
   cash: number;
   /** Lines 2a and 2b (accrual method only). */
   receivables: number; allowance: number;
+  /** Line 3: a product business's inventory (Form 1125-A line 1 at January 1, line 7 at year end). */
+  inventory?: number;
   /** Lines 9a and 9b. */
   depreciable: number; accumulatedDepreciation: number;
   /** Line 11: a rental partnership's land. */
@@ -136,6 +139,8 @@ export interface PartnershipReturn {
   form8825?: Form8825;
   /** Form 4562, when property was placed in service during the year (a business partnership only). */
   form4562?: Form4562;
+  /** Form 1125-A, for a product business (page 1 line 2). */
+  form1125A?: Form1125A;
   books: Books;
   accounting: "cash" | "accrual";
   partners: Partner[];
@@ -174,7 +179,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const nearby = f.datatype.boolean({ probability: 0.7 });
   const activity = f.number.int({ min: 0, max: 99 });
   const started = dateIn(f, 2004, 2021);
-  const accrual = f.datatype.boolean({ probability: 0.35 });
+  const accrual0 = f.datatype.boolean({ probability: 0.35 });
   const r = {
     licenses: money(f, 400, 6000), retirementGo: f.datatype.boolean({ probability: 0.5 }), retirement: f.number.float({ min: 0.02, max: 0.06, fractionDigits: 3 }),
     benefitsGo: f.datatype.boolean({ probability: 0.7 }), benefits: f.number.float({ min: 0.03, max: 0.12, fractionDigits: 3 }),
@@ -246,7 +251,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   };
   const [pStreet, pCity = "", pStZip = ""] = k.entityAddress.split(", ");
   const [pState = t.state, pZip = ""] = pStZip.split(" ");
-  const made: Partner[] = people.slice(0, others).map((x, i): Partner => {
+  const made0: Partner[] = people.slice(0, others).map((x, i): Partner => {
     const state = nearby ? pState : t.state;
     const pick = (key: keyof typeof items) => shares[key][i];
     const k1: ScheduleK1 = {
@@ -272,7 +277,24 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
       pct: otherPct[i], general: general[i], k1,
     };
   });
+
+  // A product business (about a third of the partnerships that aren't specified service trades) has cost of
+  // goods sold on Form 1125-A and keeps its books on the accrual method. If its gross receipts would pass
+  // $31 million (no longer a small business taxpayer, so § 263A would apply) or it would be skipped, it's
+  // built as a service business instead, so the partnerships built and skipped don't change.
+  const cogsDraw = drawCogs(t, k1Index);
+  if (!rental && cogsDraw.go && !k.qbi!.sstb) {
+    const built = build(cogsDraw);
+    if ("partnership" in built && built.partnership.page1.grossReceipts <= 31_000_000) return built;
+  }
+  return build(undefined);
+
+  /** Page 1 (or Form 8825), Schedule K and the books. Works on copies of the made-up partners, whose capital it may raise. */
+  function build(cogs: CogsDraw | undefined): PartnershipResult {
+  const made = made0.map((x) => ({ ...x, k1: { ...x.k1, capitalAccount: { ...x.k1.capitalAccount! } } }));
   const partners = [household, ...made];
+  const accrual = accrual0 || !!cogs;
+  let form1125A: Form1125A | undefined;
 
   const sum = (fn: (x: ScheduleK1) => number) => round2(partners.reduce((a, x) => a + fn(x.k1), 0));
   const gpTotal = sum((x) => x.guaranteedPayments);
@@ -301,17 +323,21 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
       : ["531110", "Real estate", props.some((x) => x.type === 4) ? "Residential and commercial rentals" : "Residential rentals"];
   } else {
     // ── Page 1, backward from line 23 ──
-    const salaries = totals.w2Wages;
-    const scale = (x: number) => round2(salaries * x);
+    // A manufacturer's production payroll moves from line 9 to Form 1125-A line 3 (guaranteed payments never do).
+    const product = cogs && productOf(cogs);
+    const wages = totals.w2Wages;
+    const labor = product?.manufacturing ? round2(wages * cogs!.labor) : 0;
+    const salaries = round2(wages - labor);
+    const scale = (x: number) => round2(wages * x);
     let rents = scale(r.rents), repairs = scale(r.repairs);
-    const taxes = round2(salaries * 0.0765 + r.licenses);
+    const taxes = round2(wages * 0.0765 + r.licenses);
     const retirement = r.retirementGo ? scale(r.retirement) : 0;
     const benefits = r.benefitsGo ? scale(r.benefits) : 0;
     // Property placed in service this year is part of the UBIA too: Form 4562 has its special allowance and
     // MACRS, and line 17 the older property's.
     const ubia = totals.ubia;
     const list = k.qbi!.sstb ? ACTIVITIES.sstb : ACTIVITIES.service;
-    act = list[activity % list.length];
+    act = product?.activity ?? list[activity % list.length];
     depreciable = ubia > 0 ? round2(ubia * (1 + b.older)) : 0;
     const assets = drawAdditions(t, k1Index, ubia);
     additions = round2(assets.reduce((a, x) => a + x.cost, 0));
@@ -330,10 +356,12 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     const before = sumDeductions();
     const badDebts = r.badDebtsGo && accrual ? round2((ordinary + before) * r.badDebts) : 0;
     const totalDeductions = round2(before + badDebts);
-    const balance = round2(ordinary + totalDeductions);
+    form1125A = cogs ? buildForm1125A(cogs, round2(ordinary + totalDeductions), labor) : undefined;
+    const totalIncome = round2(ordinary + totalDeductions);
+    const balance = round2(totalIncome + (form1125A?.line8 ?? 0));
     const returns = r.returnsGo ? round2(balance * r.returns) : 0;
     page1 = {
-      grossReceipts: round2(balance + returns), returns, balance, totalIncome: balance, salaries, guaranteedPayments: gpTotal,
+      grossReceipts: round2(balance + returns), returns, balance, totalIncome, salaries, guaranteedPayments: gpTotal,
       repairs, badDebts, rents, taxes, interest, depreciation, retirement, benefits, totalDeductions, ordinary,
     };
     receiptsBase = page1.grossReceipts;
@@ -359,9 +387,10 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const arB = round2(ar * b.beginAr), allowanceB = round2(allowance * b.beginAr);
   const accB = round2(accEnd - depreciation);
   const capital = (key: "beginning" | "ending") => round2(partners.reduce((a, x) => a + x.k1.capitalAccount![key], 0));
-  const noncashEnd = round2(ar - allowance + depreciable - accEnd + land);
+  const [invB, invE] = form1125A ? [form1125A.line1, form1125A.line7] : [0, 0];
+  const noncashEnd = round2(ar - allowance + invE + depreciable - accEnd + land);
   const depreciableB = round2(depreciable - additions);
-  const noncashB = round2(arB - allowanceB + depreciableB - accB + land);
+  const noncashB = round2(arB - allowanceB + invB + depreciableB - accB + land);
   // More capital from the made-up partners when the property needs more than capital and debt provide.
   const short = round2(Math.max(0, b.minCash - (debt + capital("ending") - noncashEnd), b.minCash - (debt + capital("beginning") - noncashB)));
   if (short > 0) {
@@ -372,15 +401,15 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   }
   const sheet = (x: Omit<BalanceSheet, "totalAssets" | "totalLiabilitiesCapital">): BalanceSheet => ({
     ...x,
-    totalAssets: round2(x.cash + x.receivables - x.allowance + x.depreciable - x.accumulatedDepreciation + x.land),
+    totalAssets: round2(x.cash + x.receivables - x.allowance + (x.inventory ?? 0) + x.depreciable - x.accumulatedDepreciation + x.land),
     totalLiabilitiesCapital: round2(x.notesCurrent + x.nonrecourse + x.notesLongTerm + x.capital),
   });
   const end = sheet({
-    cash: round2(debt + capital("ending") - noncashEnd), receivables: ar, allowance, depreciable, accumulatedDepreciation: accEnd, land,
+    cash: round2(debt + capital("ending") - noncashEnd), receivables: ar, allowance, ...(form1125A ? { inventory: invE } : {}), depreciable, accumulatedDepreciation: accEnd, land,
     notesCurrent, nonrecourse, notesLongTerm, capital: capital("ending"),
   });
   const begin = sheet({
-    cash: round2(debt + capital("beginning") - noncashB), receivables: arB, allowance: allowanceB, depreciable: depreciableB, accumulatedDepreciation: accB, land,
+    cash: round2(debt + capital("beginning") - noncashB), receivables: arB, allowance: allowanceB, ...(form1125A ? { inventory: invB } : {}), depreciable: depreciableB, accumulatedDepreciation: accB, land,
     notesCurrent, nonrecourse, notesLongTerm, capital: capital("beginning"),
   });
   const netIncome = sum(currentYearOf);
@@ -412,10 +441,12 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
       smallPartnership: totalReceipts < 250_000 && totalAssets < 1_000_000,
       ...(form8825 ? { form8825 } : {}),
       ...(form4562 ? { form4562 } : {}),
+      ...(form1125A ? { form1125A } : {}),
       books: { begin, end, m1, m2 }, accounting: accrual ? "accrual" : "cash",
       partners, representative, page1, k: kk, analysis, files1099s: r.files1099s,
     },
   };
+  }
 }
 
 /** The partnerships behind the household's 1065 K-1s (one result per K-1, built or skipped with a reason). */

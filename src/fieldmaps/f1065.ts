@@ -57,7 +57,8 @@ function f1065(): FieldMap {
   line(19, "line1a", (c) => c.page1.grossReceipts);
   line(20, "line1b", (c) => c.page1.returns);
   line(21, "line1c", (c) => c.page1.balance);
-  line(23, "line3", (c) => c.page1.balance);
+  line(22, "line2", (c) => c.form1125A?.line8 ?? 0);
+  line(23, "line3", (c) => c.page1.totalIncome);
   line(28, "line8", (c) => c.page1.totalIncome);
   line(29, "line9", (c) => c.page1.salaries);
   line(30, "line10", (c) => c.page1.guaranteedPayments);
@@ -72,7 +73,7 @@ function f1065(): FieldMap {
   line(41, "line19", (c) => c.page1.benefits);
   line(44, "line22", (c) => c.page1.totalDeductions);
   add("Page1.f1_45", "line23", (c) => money(c.page1.ordinary));
-  for (const n of [22, 24, 25, 26, 27, 37, 39, 42, 43, 46, 47, 48, 49, 50, 51, 52, 53, 54]) add(`Page1.f1_${n}`, `page1.f1_${n}`, () => BLANK);
+  for (const n of [24, 25, 26, 27, 37, 39, 42, 43, 46, 47, 48, 49, 50, 51, 52, 53, 54]) add(`Page1.f1_${n}`, `page1.f1_${n}`, () => BLANK);
   add("Page1.RoutingNo.f1_55", "line32b.routing", () => BLANK, true);
   add("Page1.AccountNo.f1_56", "line32d.account", () => BLANK, true);
   add("Page1.c1_10[0]", "line32c.checking", () => OFF);
@@ -169,7 +170,7 @@ function f1065(): FieldMap {
     [`${A}.Line1`, 14, "1", null, (x) => x.cash],
     [`${A}.Line2a`, 18, "2a", (x) => x.receivables, null],
     [`${A}.Line2b`, 22, "2b", (x) => x.allowance, (x) => x.receivables - x.allowance],
-    [`${A}.Line3`, 26, "3", null, null], [`${A}.Line4`, 30, "4", null, null], [`${A}.Line5`, 34, "5", null, null], [`${A}.Line6`, 38, "6", null, null],
+    [`${A}.Line3`, 26, "3", null, (x) => x.inventory ?? 0], [`${A}.Line4`, 30, "4", null, null], [`${A}.Line5`, 34, "5", null, null], [`${A}.Line6`, 38, "6", null, null],
     [`${A}.Line7a`, 42, "7a", null, null], [`${A}.Line7b`, 46, "7b", null, null], [`${A}.Line8`, 50, "8", null, null],
     [`${A}.Line9a`, 54, "9a", (x) => x.depreciable, null],
     [`${A}.Line9b`, 58, "9b", (x) => x.accumulatedDepreciation, (x) => x.depreciable - x.accumulatedDepreciation],

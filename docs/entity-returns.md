@@ -28,7 +28,7 @@ The household's K-1 is the fixed point:
   - Officer pay (line 7) is the household owner's W-2 from the corporation, plus any made-up officers' pay.
   - Salaries (line 8) are the rest of the payroll.
   - The other deductions are drawn: payroll taxes, rent, repairs, advertising, benefits and pension, and sometimes interest and bad debts.
-  - Gross receipts are what it takes to reach line 22.
+  - Gross receipts are what it takes to reach line 22, plus cost of goods sold for a product business (see [Form 1125-A](#form-1125-a)).
   - Depreciation (line 14) is on the K-1's § 199A UBIA plus some older, fully depreciated property. About a third of the corporations also placed property in service during 2025, so they attach Form 4562 and line 14 is its line 22 (see [Form 4562](#form-4562)).
 - **Header and Schedule B:** the business activity (a specified service trade when the K-1 says so), the dates, the accounting method, and the Schedule B answers.
 - **Form 1125-E** lists every paid officer with their share of the stock and the time they give the business. Its total is page 1 line 7, or Form 8825 line 13 for a rental corporation (line 3). It's attached when total receipts (line 1a, Form 8825's rents, and Schedule K's income and net gains) are $500,000 or more.
@@ -69,6 +69,7 @@ The books come from a second seeded stream, so adding them didn't move page 1's 
 | `m1-mismatch` | Schedule M-1 line 8 no longer equals Schedule K line 18 (skipped for a small corporation) |
 | `missing-k1` | A made-up shareholder's K-1 is left out, so the packet has fewer K-1s than item I counts |
 | `depreciation` | Form 4562 line 22 no longer adds up or matches page 1 line 14 (skipped without a Form 4562) |
+| `cogs` | Form 1125-A line 8 no longer equals line 6 less line 7, or page 1 line 2 (skipped without a Form 1125-A) |
 
 Everything is drawn from the corporation's own seeded stream, so the household and its 1040 packet don't change. `npm test` checks this with the 1040 snapshot test.
 
@@ -128,6 +129,7 @@ The books are on the tax basis, as every K-1's item L is:
 | `m2-mismatch` | Schedule M-2 line 9 no longer equals Schedule L line 21, end of year |
 | `missing-k1` | A made-up partner's K-1 is left out, so the packet has fewer K-1s than item I counts |
 | `depreciation` | Form 4562 line 22 no longer adds up or matches page 1 lines 16a and 16c (skipped without a Form 4562) |
+| `cogs` | Form 1125-A line 8 no longer equals line 6 less line 7, or page 1 line 2 (skipped without a Form 1125-A) |
 
 ### The answer key
 
@@ -157,6 +159,20 @@ About half the business corporations and partnerships placed property in service
 
 The additions come from their own seeded stream, so an entity without a Form 4562 prints as it did before: over the first 200 `k1_investor` households, every such corporation and partnership is identical to the earlier output. With `--errors`, the new `depreciation` type changes which errors are drawn, in every packet. Higher receipts moved one partnership from the Schedule M-3 skip to the Form 8990 skip.
 
+## Form 1125-A
+
+About a third of the business corporations and partnerships that aren't specified service trades sell products, so they have cost of goods sold on page 1 line 2 and attach Form 1125-A. Over the first 200 `k1_investor` households that's 192 of the 1,046 S corporations built and 304 of the 1,629 partnerships. Rental entities and specified service trades never do.
+
+- **The business** is a manufacturer, a wholesaler or a retailer (business codes 311800, 332700, 337000, 423700, 424400, 441300 and 444100), and the header, Form 4562 and the business code all name it.
+- **Cost of goods sold** (line 8) is 35% to 70% of net sales, so gross receipts are page 1's other deductions plus ordinary income plus cost of goods sold. Ending inventory (line 7) is 8% to 25% of cost of goods sold, and beginning inventory (line 1) within 15% of it. Purchases (line 2) are what's left.
+- **Cost of labor** (line 3): a manufacturer's production payroll moves from page 1's salaries (1120-S line 8, 1065 line 9) to line 3, so page 1's wages plus line 3 are still the K-1's § 199A W-2 wages. Officers' pay stays on line 7 of the 1120-S, and partners' guaranteed payments on line 10 of the 1065. Wholesalers and retailers have no line 3. Payroll taxes stay on page 1.
+- **Small business taxpayers.** Every entity with cost of goods sold has gross receipts of $31 million or less, so § 263A doesn't apply: line 4 is blank and question 9e is No. One that would pass $31 million, or would be skipped, is built as a service business instead, so the entities built and skipped are the same as before. The exception is the loss-year syndicates described above: 66 of the 304 partnerships with cost of goods sold have a loss and, as tax shelters, strictly couldn't use the small business exception from § 263A. Like the cash method, that simplification stays for now.
+- **Accrual method.** Product businesses keep their books on the accrual method and value inventory at cost or, for about 30%, at the lower of cost or market (line 9a). There's no LIFO, no writedown and no change in valuation (9b, 9c and 9f).
+- **The books.** Schedule L line 3 is the inventory: line 1 at January 1 and line 7 at year end. Cash is still what makes the balance sheet balance. Book and tax cost of goods sold are the same, so Schedule M-1 doesn't change.
+- **The answer key** names every line of Form 1125-A, page 1 lines 2 (cost of goods sold) and 3 (gross profit), and Schedule L line 3 (inventories). `--short` keeps lines 1, 7 and 8 and page 1 line 2.
+
+As with Form 4562, the draws come from their own seeded stream, so an entity without cost of goods sold prints as it did before: over the first 200 `k1_investor` households every one is identical. The new `cogs` error type changes which errors `--errors` draws.
+
 ## Not built yet
 
 A corporation that needs one of these is skipped, and the command says why:
@@ -170,6 +186,5 @@ Still to come:
 - **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a, and **Schedule D (Form 1065)** behind lines 8 and 9a. Their PDFs aren't in `forms_2025/` yet.
 - **Schedules K-2 and K-3 (Form 1065)** for a partnership whose K-1s report foreign taxes (line 21).
 - **Schedule M-3 (Form 1065)** for the largest partnerships, which are skipped for now.
-- **Form 1125-A** for cost of goods sold. Page 1 has no cost of goods sold until it's mapped.
 - **Form 4562 for rental activities** (a property bought during the year), which would need one Form 4562 for each activity.
 - **More than four rental properties** (Form 8825 page 2), Schedule A (Form 8825) for other deductions, and Form 4797 sales of rental property (line 21).

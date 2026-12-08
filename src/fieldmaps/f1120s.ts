@@ -53,7 +53,8 @@ function f1120s(): FieldMap {
   line(17, "line1a", (c) => c.page1.grossReceipts);
   line(18, "line1b", (c) => c.page1.returns);
   line(19, "line1c", (c) => c.page1.balance);
-  line(21, "line3", (c) => c.page1.balance);
+  line(20, "line2", (c) => c.form1125A?.line8 ?? 0);
+  line(21, "line3", (c) => c.page1.totalIncome);
   line(24, "line6", (c) => c.page1.totalIncome);
   line(25, "line7", (c) => c.page1.officers);
   line(26, "line8", (c) => c.page1.salaries);
@@ -68,7 +69,7 @@ function f1120s(): FieldMap {
   line(36, "line18", (c) => c.page1.benefits);
   line(39, "line21", (c) => c.page1.totalDeductions);
   add("Page1.f1_40", "line22", (c) => money(c.page1.ordinary));
-  for (const n of [20, 22, 23, 33, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53]) add(`Page1.f1_${n}`, `page1.f1_${n}`, () => BLANK);
+  for (const n of [22, 23, 33, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53]) add(`Page1.f1_${n}`, `page1.f1_${n}`, () => BLANK);
   add("Page1.c1_9", "line25.form2220", () => OFF);
   // Sign here: may the IRS discuss this return with the preparer (no preparer: left blank); the signer's title.
   add("Page1.c1_11[0]", "discuss.yes", () => OFF);
@@ -127,7 +128,8 @@ function f1120s(): FieldMap {
   rows.push([`${A}.Line1`, 5, "1", null, (x) => x.cash]);
   rows.push([`${A}.Line2a`, 9, "2a", (x) => x.receivables, null]);
   rows.push([`${A}.Line2b`, 13, "2b", (x) => x.allowance, (x) => x.receivables - x.allowance]);
-  for (const [row, n, l] of [["Line3", 17, "3"], ["Line4", 21, "4"], ["Line5", 25, "5"], ["Line6", 29, "6"], ["Line7", 33, "7"], ["Line8", 37, "8"], ["Line9", 41, "9"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);
+  rows.push([`${A}.Line3`, 17, "3", null, (x) => x.inventory ?? 0]);
+  for (const [row, n, l] of [["Line4", 21, "4"], ["Line5", 25, "5"], ["Line6", 29, "6"], ["Line7", 33, "7"], ["Line8", 37, "8"], ["Line9", 41, "9"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);
   rows.push([`${A}.Line10a`, 45, "10a", (x) => x.depreciable, null]);
   rows.push([`${A}.Line10b`, 49, "10b", (x) => x.accumulatedDepreciation, (x) => x.depreciable - x.accumulatedDepreciation]);
   for (const [row, n, l] of [["Line11a", 53, "11a"], ["Line11b", 57, "11b"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);

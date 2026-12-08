@@ -17,13 +17,15 @@
  *   missing-k1           a made-up partner's K-1 is left out, so the packet has fewer K-1s than item I
  *   depreciation         Form 4562 line 22 no longer adds up or matches Form 1065 lines 16a and 16c
  *                        (skipped without a Form 4562)
+ *   cogs                 Form 1125-A line 8 no longer equals line 6 less line 7, or Form 1065 line 2
+ *                        (skipped without a Form 1125-A)
  */
 import fs from "fs-extra";
 import { getFieldMap } from "../fieldmaps";
 import { Doc, InjectedError, fieldsFor, isAmount, num, rng, setText } from "../packet/errors";
 import type { PartnershipReturn } from "./partnership";
 
-export const PARTNERSHIP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "guaranteed-payments", "capital-account", "m2-mismatch", "missing-k1", "depreciation"] as const;
+export const PARTNERSHIP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "guaranteed-payments", "capital-account", "m2-mismatch", "missing-k1", "depreciation", "cogs"] as const;
 export type PartnershipErrorType = (typeof PARTNERSHIP_ERROR_TYPES)[number];
 export type PartnershipErrorSpec = { count: number } | { types: PartnershipErrorType[] };
 
@@ -106,6 +108,8 @@ export async function injectPartnershipErrors(args: {
       return { formId: d.formId, document: d.docLabel, outputPath: d.outputPath, key: "L.ending", pdfFields: names, expected: before, actual: after,
         description: `Capital account doesn't roll forward: ${d.docLabel} item L ending capital shows ${after}, but beginning capital, contributions, the current year's increase and withdrawals come to ${before}.` };
     },
+    cogs: () => shift(byForm("f1125a"), "line8", (before, after) =>
+      `Cost of goods sold disagrees: Form 1125-A line 8 shows ${after}, but line 6 less line 7 is ${before}, the cost of goods sold on Form 1065 line 2.`),
     depreciation: () => shift(byForm("f4562"), "line22", (before, after) =>
       `Depreciation disagrees: Form 4562 line 22 shows ${after}, but lines 14, 17 and 19 add up to ${before}, the depreciation on Form 1065 lines 16a and 16c.`),
     "m2-mismatch": () => shift(byForm("f1065"), "M2.line9", (before, after) =>
