@@ -78,6 +78,9 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // Schedules L, M-1 and M-2; Form 1125-E's total.
   f1120s: (_, k) => /^(F\.totalAssets|line(1a|1c|6|7|8|14|21|22)|K\w+|L(15|24|27)\.[bd]|M1\.line[18]|M2\.line[178]\.a)$/.test(k),
   f1125e: (_, k) => k === "line2",
+  // Form 1065: item F, page 1's receipts, salaries, guaranteed payments and totals, Schedule K, the Analysis
+  // of Net Income, and the totals of Schedules L, M-1 and M-2.
+  f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
   f8825: (_, k) => /^line(19\.[A-D]|20a|20b|23)$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
@@ -199,6 +202,29 @@ const F8825: Record<string, string> = {
   "13": "Wages and salaries", "14": "Depreciation", "18": "Total rental real estate expenses", "19": "Income or (loss)",
 };
 const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "14": "Depreciation" };
+/** Form 1065's Schedule L rows, page 1 lines and Schedules M-1 and M-2 (its line numbers differ from the 1120-S's). */
+const SCH_L_1065: Record<string, string> = {
+  "1": "Cash", "2a": "Trade notes and accounts receivable", "2b": "Less allowance for bad debts", "9a": "Buildings and other depreciable assets",
+  "9b": "Less accumulated depreciation", "11": "Land", "14": "Total assets", "16": "Mortgages, notes, bonds payable in less than 1 year",
+  "18": "All nonrecourse loans", "19b": "Mortgages, notes, bonds payable in 1 year or more", "21": "Partners' capital accounts",
+  "22": "Total liabilities and capital",
+};
+const SCH_L_1065_NET: Record<string, string> = { "2b": "Trade notes and accounts receivable, net", "9b": "Buildings and other depreciable assets, net" };
+const F1065_PAGE1: Record<string, string> = {
+  "1a": "Gross receipts or sales", "9": "Salaries and wages (other than to partners)", "16a": "Depreciation", "16c": "Depreciation, net",
+  "23": "Ordinary business income (loss)",
+};
+const F1065_K: Record<string, string> = { "9a": "Net long-term capital gain (loss)" };
+const SCH_M1_1065: Record<string, string> = {
+  "1": "Net income (loss) per books", "3": "Guaranteed payments (other than health insurance)", "5": "Add lines 1 through 4",
+  "9": "Income (loss) (Analysis of Net Income (Loss) per Return, line 1)",
+};
+const SCH_M2_1065: Record<string, string> = {
+  "1": "Balance at beginning of year", "2a": "Capital contributed, cash", "3": "Net income (loss)", "5": "Add lines 1 through 4",
+  "6a": "Distributions, cash", "8": "Add lines 6 and 7", "9": "Balance at end of year",
+};
+/** The Analysis of Net Income (Loss) per Return is a part of Form 1065 without a schedule letter. */
+const ANALYSIS = "Analysis of Net Income (Loss)";
 const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)", "17a": "Investment income" };
 
 /**
@@ -219,6 +245,24 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     }
     if ((m = key.match(/^M1\.line(\w+?)(\.depreciation)?$/))) return { schedule: "M-1", line: m[1], item: SCH_M1[m[1]] ?? `Line ${m[1]}` };
     if ((m = key.match(/^M2\.line(\d)\.a$/))) return { schedule: "M-2", line: m[1], item: `${SCH_M2[m[1]]}, accumulated adjustments account` };
+    return undefined;
+  }
+  if (formId === "f1065") {
+    if (/^(C\.activityCode|I\.k1Count)$/.test(key)) return null;
+    let m = key.match(/^line(\w+)$/);
+    if (m && F1065_PAGE1[m[1]]) return { schedule: null, line: m[1], item: F1065_PAGE1[m[1]] };
+    if ((m = key.match(/^K(\d+[a-z]?)$/))) return { schedule: "K", line: m[1], item: F1065_K[m[1]] ?? "" };
+    if ((m = key.match(/^L(\d+[a-z]?)\.([abcd])$/))) {
+      const when = m[2] === "a" || m[2] === "b" ? "beginning of year" : "end of year";
+      const net = (m[2] === "b" || m[2] === "d") && SCH_L_1065_NET[m[1]];
+      return { schedule: "L", line: m[1], item: `${net || SCH_L_1065[m[1]] || `Line ${m[1]}`}, ${when}, column (${m[2]})` };
+    }
+    if ((m = key.match(/^M1\.line(\w+)$/))) return { schedule: "M-1", line: m[1], item: SCH_M1_1065[m[1]] ?? `Line ${m[1]}` };
+    if ((m = key.match(/^M2\.line(\w+)$/))) return { schedule: "M-2", line: m[1], item: SCH_M2_1065[m[1]] ?? `Line ${m[1]}` };
+    if (key === "analysis.line1") return { schedule: ANALYSIS, line: "1", item: "Net income (loss)" };
+    if ((m = key.match(/^analysis\.(2[ab])\.(active|passive)$/))) {
+      return { schedule: ANALYSIS, line: m[1], item: `${m[1] === "2a" ? "General" : "Limited"} partners, individual (${m[2]})` };
+    }
     return undefined;
   }
   if (formId === "f8825") {
@@ -324,6 +368,22 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
   const text = (item: string, reference: string, keywords: string[][], pages: number[], source: string, anchors: string[][] = []) =>
     lines.push({ table: "Return overview", item, reference, file, kind: "text", keywords, anchors, pages, source });
   const corp = key.entity?.type === "1120-S" ? key.entity.corporation : undefined;
+  const partnership = key.entity?.type === "1065" ? key.entity.partnership : undefined;
+  if (partnership) {
+    // An entity packet (fill:1065): the partnership, not the household whose K-1 it was derived from.
+    const f1065 = (key.documents ?? []).find((d: any) => d.formId === "f1065");
+    const p1 = f1065?.pages?.start ? [f1065.pages.start] : [];
+    const p2 = f1065?.pages?.start ? [f1065.pages.start + 1] : [];
+    const short = norm(String(partnership.name).replace(/,?\s+(lp|llc|llp)\.?$/i, ""));
+    text("Partnership name", `${partnership.name}. Form 1065`, [[short]], p1, "entity.partnership.name");
+    text("Tax year", `${taxYear}. Form 1065`, [[String(taxYear), "1065"]], p1, "packet.taxYear");
+    if (STATES[partnership.state]) text("State", `${STATES[partnership.state]}. Form 1065 address`, [[norm(STATES[partnership.state])]], p1, "entity.partnership.state");
+    text("Entity type", `${partnership.entityType === "LP" ? "Domestic limited partnership" : "Domestic limited liability company"}. Form 1065, Schedule B, question 1`,
+      partnership.entityType === "LP" ? [["limited partnership"]] : [["limited liability company"], ["llc"]], p2, "entity.partnership.entityType");
+    text("Business activity", `${partnership.activity}: ${partnership.product}. Form 1065, items A and B`, [[norm(partnership.product)]], p1, "entity.partnership.activity");
+    text("Partners", `${partnership.partners.length}. Form 1065, item I`, [["partners", String(partnership.partners.length)], ["k 1", String(partnership.partners.length)]], p1, "entity.partnership.partners");
+    text("Accounting method", `${partnership.accounting === "cash" ? "Cash" : "Accrual"}. Form 1065, item H`, [[partnership.accounting]], p1, "entity.partnership.accounting");
+  }
   if (corp) {
     // An entity packet (fill:1120s): the corporation, not the household whose K-1 it was derived from.
     const f1120s = (key.documents ?? []).find((d: any) => d.formId === "f1120s");
@@ -336,13 +396,14 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
     text("Shareholders", `${corp.shareholders.length}. Form 1120-S, item I`, [["shareholders", String(corp.shareholders.length)]], p1, "entity.corporation.shareholders");
     text("Accounting method", `${corp.accounting === "cash" ? "Cash" : "Accrual"}. Form 1120-S, Schedule B, question 1`, [[corp.accounting]], f1120s?.pages?.start ? [f1120s.pages.start + 1] : [], "entity.corporation.accounting");
   }
+  const entityPacket = !!(corp || partnership);
   const names = [`${t.firstName} ${t.lastName}`, t.spouseFirstName ? `${t.spouseFirstName} ${t.spouseLastName}` : ""].filter(Boolean);
-  if (!corp) text("Taxpayer name(s)", `${names.join(" and ")}. Form 1040`, [[norm(t.lastName)]], pagesOf((f) => /name/i.test(f.type ?? "") || /^names?$|first|last/i.test(f.key ?? "")), "taxpayer.name");
-  const fs = corp ? undefined : FILING_STATUS[t.filingStatus];
+  if (!entityPacket) text("Taxpayer name(s)", `${names.join(" and ")}. Form 1040`, [[norm(t.lastName)]], pagesOf((f) => /name/i.test(f.type ?? "") || /^names?$|first|last/i.test(f.key ?? "")), "taxpayer.name");
+  const fs = entityPacket ? undefined : FILING_STATUS[t.filingStatus];
   if (fs) text("Filing status", `${fs.name}. Form 1040`, fs.keywords, pagesOf((f) => f.type === "filing_status" || /filing/i.test(f.key ?? "")), "taxpayer.filingStatus");
-  if (!corp) text("Tax year", `${taxYear}. Form 1040`, [[String(taxYear), "1040"]], page1, "packet.taxYear");
-  if (!corp && STATES[t.state]) text("State of residence", `${STATES[t.state]}. Form 1040 address`, [[norm(STATES[t.state])]], pagesOf((f) => f.type === "state" || /state/i.test(f.key ?? "")), "taxpayer.state");
-  const deps: any[] = corp ? [] : t.dependents ?? [];
+  if (!entityPacket) text("Tax year", `${taxYear}. Form 1040`, [[String(taxYear), "1040"]], page1, "packet.taxYear");
+  if (!entityPacket && STATES[t.state]) text("State of residence", `${STATES[t.state]}. Form 1040 address`, [[norm(STATES[t.state])]], pagesOf((f) => f.type === "state" || /state/i.test(f.key ?? "")), "taxpayer.state");
+  const deps: any[] = entityPacket ? [] : t.dependents ?? [];
   const depPages = pagesOf((f) => /^dep/i.test(f.key ?? "") || f.type === "relationship");
   if (deps.length) {
     text("Dependents", `${deps.length}. Form 1040, Dependents`, [["dependent"], ["dependents"]], depPages, "taxpayer.dependents");
@@ -398,10 +459,12 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       const rowName = row ? (doc.fields ?? []).find((g: any) => g.key === `line${row[1]}.${row[2]}.a`)?.value : undefined;
       if (row) item = `${item}, row ${row[2]}${rowName ? ` (${rowName})` : ""}`;
       if (ent) { if (ent.item) item = ent.item; phrase = phraseOf(item); }
-      const sched = ent?.schedule ? `Schedule ${ent.schedule}, ` : "";
+      // A part without a schedule letter (Form 1065's Analysis of Net Income) is named as it is.
+      const isPart = ent?.schedule === ANALYSIS;
+      const sched = ent?.schedule ? `${isPart ? "" : "Schedule "}${ent.schedule}, ` : "";
       const where = line ? `${fo.title}, ${sched}${/^item /.test(line) ? line : `${fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line"} ${line}`}` : fo.title;
       const anchors: string[][] = [];
-      if (ent?.schedule) anchors.push([`schedule ${norm(ent.schedule)}`, norm(line ?? "")]);
+      if (ent?.schedule) anchors.push([isPart ? "analysis of net income" : `schedule ${norm(ent.schedule)}`, norm(line ?? "")]);
       if (ent?.anchor) anchors.push(ent.anchor);
       const lineWord = fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line";
       if (entity) {

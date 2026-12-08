@@ -1,0 +1,115 @@
+/**
+ * npm run fill:1065 -- --profile k1_investor --seed 103 [-y 2025]
+ *
+ * Form 1065 returns for the partnerships behind a household's Schedules K-1: one packet per partnership
+ * (the 1065, Form 8825 for a rental partnership, then every partner's K-1 with its statements) and an
+ * answer key beside it in the same structure as a 1040 packet's, with an `entity` section holding the
+ * partnership's figures and where it came from (the household's seed and K-1). The household's own K-1
+ * prints exactly as it does in the household's 1040 packet. See src/entity/partnership.ts for what is
+ * built and what is skipped.
+ *
+ * --errors <n|types> plants labelled errors (src/entity/partnership-errors.ts) and records them in the key.
+ */
+import { Command } from "commander";
+import chalk from "chalk";
+import fs from "fs-extra";
+import path from "path";
+import { PDFDocument } from "pdf-lib";
+import { loadProfile, profileName } from "../src/faker/profiles";
+import { FakeTaxpayer } from "../src/faker/taxpayer";
+import { useYearFolders, outputDir } from "../src/config/paths";
+import { runForm } from "../src/pipeline/runner";
+import { mergePdfs } from "../src/merger/index";
+import { PacketDocument, buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
+import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
+import { PartnershipReturn, partnerships, partnerView } from "../src/entity/partnership";
+import { PARTNERSHIP_ERROR_TYPES, PartnershipErrorSpec, injectPartnershipErrors, parsePartnershipErrors } from "../src/entity/partnership-errors";
+import { InjectedError, flattenPdf } from "../src/packet/errors";
+import { keepPages } from "../src/packet/copies";
+
+const program = new Command()
+  .option("-p, --profile <name>", "Household profile (default: the built-in random households)")
+  .option("-s, --seed <n>", "Household seed", "1")
+  .option("-y, --year <n>", "Tax year (2025 only for now)", "2025")
+  .option("--errors <n|types>", `Plant labelled errors in each packet: a count, or types (${PARTNERSHIP_ERROR_TYPES.join(",")})`, "0")
+  .option("--keep", "Keep the individual PDFs after merging")
+  .parse(process.argv);
+const opts = program.opts();
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile: string | undefined, spec: PartnershipErrorSpec | null): Promise<string> {
+  const taxYear = t.taxYear;
+  const docs: PacketDocument[] = [];
+  const fill = async (formId: string, view: FakeTaxpayer, label: string, suffix: string, docIndex: number, docCount: number) => {
+    const r = await runForm({ formId, taxpayer: view, docSuffix: suffix, flatten: !spec });
+    const doc: PacketDocument = { ...r, submission: 0, seed: t.seed, docIndex, docCount, docLabel: label };
+    docs.push(doc);
+    return doc;
+  };
+  let householdK1 = "";
+  await fill("f1065", { ...t, document: { source: t, partnership: c } }, `Form 1065 (${c.name})`, `p${n}`, 1, 1);
+  const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, partnership: c } }, `Form 8825 (${c.name})`, `p${n}_r`, 1, 1) : undefined;
+  for (const [j, s] of c.partners.entries()) {
+    // The household's K-1 is filled from the household (as in its 1040 packet); the others from a record holding only theirs.
+    const source = s.household ? t : partnerView(t, s);
+    const index = s.household ? c.k1Index : 0;
+    const d = await fill("f1065sk1", { ...source, document: { source, k1Index: index } },
+      `K-1 (1065) #${j + 1} (${s.firstName} ${s.lastName})`, `p${n}_k${j + 1}`, j + 1, c.partners.length);
+    const st = k1Statements(source, s.k1, index);
+    const before = (await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true })).getPageCount();
+    const startPages = await appendK1Statements(d.outputPath, st, taxYear);
+    const pagesAdded = (await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true })).getPageCount() - before;
+    d.k1Statements = { statements: st, startPages, pagesAdded };
+    if (s.household) householdK1 = d.outputPath;
+  }
+  let errors: InjectedError[] | undefined;
+  if (spec) {
+    const r = await injectPartnershipErrors({ docs, partnership: c, household: householdK1, seed: t.seed, taxYear, spec });
+    errors = r.errors;
+    for (const w of r.warnings) console.log(chalk.yellow(`  ! ${w}`));
+    for (const d of docs) await flattenPdf(d.outputPath);
+  }
+  // Form 8825's page 2 lists properties 5 to 8; with four or fewer it isn't attached. (Trimmed once flattened:
+  // copying the page out drops the form's fields.)
+  if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
+  const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1065_${slug(c.name)}.pdf`;
+  const merged = await mergePdfs(docs.map((d) => d.outputPath), name);
+  const key = await buildAnswerKey({ packetPath: merged, documents: docs, households: [{ submission: 0, seed: t.seed, taxpayer: t }], taxYear, sameTaxpayer: false, errors });
+  const k1 = c.partners.find((s) => s.household)!;
+  (key.packet as Record<string, unknown>).returnType = "1065";
+  key.entity = {
+    type: "1065",
+    derivedFrom: {
+      household: { profile: profile ?? null, seed: t.seed, taxYear },
+      k1Index: c.k1Index,
+      note: `Every pro-rata total is the household's K-1 amount divided by its ${k1.pct}% share; guaranteed payments and self-employment earnings follow each partner. The household's K-1 prints as it does in its 1040 packet.`,
+    },
+    partnership: c,
+  };
+  await saveAnswerKey(merged, key);
+  if (!opts.keep) for (const d of docs) if (path.resolve(d.outputPath) !== path.resolve(merged)) await fs.remove(d.outputPath);
+  return merged;
+}
+
+(async () => {
+  const taxYear = parseInt(opts.year, 10);
+  if (taxYear !== 2025) { console.error(chalk.red("Form 1065 is mapped for 2025 only.")); process.exit(1); }
+  const profile = opts.profile ? profileName(String(opts.profile)) : undefined;
+  if (profile) process.env.PACKET_PROFILE = profile;
+  const folders = useYearFolders(taxYear);
+  const t = loadProfile(profile)(parseInt(opts.seed, 10), taxYear);
+  const spec = parsePartnershipErrors(String(opts.errors));
+  const results = partnerships(t);
+  console.log(chalk.gray(`\nTax year ${taxYear}: forms from ${folders.forms}/; household seed ${t.seed}${profile ? ` (${profile})` : ""}: ${results.length} partnership K-1(s)\n`));
+  if (!results.length) { console.log("  This household has no partnership K-1s."); return; }
+  let n = 0;
+  for (const r of results) {
+    if ("skipped" in r) { console.log(chalk.yellow(`  – ${r.entityName}: skipped (${r.skipped})`)); continue; }
+    n++;
+    const out = await packet(t, r.partnership, n, profile, spec);
+    const pages = (await PDFDocument.load(await fs.readFile(out), { ignoreEncryption: true })).getPageCount();
+    console.log(chalk.green(`  ✓ ${r.partnership.name}: ${path.relative(process.cwd(), out)} (${pages} pages, ${r.partnership.partners.length} partners)`));
+  }
+  console.log(chalk.gray(`\n${n} packet(s) in ${path.relative(process.cwd(), outputDir())}/`));
+})().catch((e) => { console.error(chalk.red(e?.stack ?? e)); process.exit(1); });

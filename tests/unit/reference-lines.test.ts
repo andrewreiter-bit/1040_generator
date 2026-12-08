@@ -164,6 +164,53 @@ test("reference lines: form names, amounts and anchor words", () => {
   assert.equal(norm("K-1 (P)"), "k 1 p");
 });
 
+test("reference lines: a Form 1065 packet names its schedules, the Analysis of Net Income and the partnership", () => {
+  const key = {
+    packet: { file: "partnership.pdf", taxYear: 2025 },
+    households: [{ taxpayer: { firstName: "Pat", lastName: "Example", filingStatus: "MFJ", state: "SD" } }],
+    entity: { type: "1065", partnership: { name: "Acme Capital Partners LP", state: "MO", entityType: "LP", activity: "Professional services", product: "Engineering services", accounting: "accrual", partners: [{}, {}, {}] } },
+    documents: [
+      {
+        formId: "f1065", household: 0, document: "Form 1065 (Acme Capital Partners LP)", pages: { start: 1, end: 6 },
+        fields: [
+          { key: "C.activityCode", label: "C. Business code number.", type: "dollar_amount", value: "541330", page: 1 },
+          { key: "I.k1Count", label: "I. Number of Schedules K-1.", type: "tax_year", value: "3", page: 1 },
+          { key: "line1a", label: "Caution: Include only trade or business income and expenses on lines 1a through 23 below.", type: "dollar_amount", value: "9000.00", page: 1 },
+          { key: "line10", label: "10. Guaranteed payments to partners.", type: "dollar_amount", value: "700.00", page: 1 },
+          { key: "line23", label: "23. Ordinary business income (loss). Subtract line 22 from line 8.", type: "dollar_amount", value: "500.00", page: 1 },
+          { key: "K1", label: "Page 5. Schedule K. Partners’ Distributive Share Items. Income (Loss). 1. Ordinary business income (loss).", type: "dollar_amount", value: "500.00", page: 5 },
+          { key: "K4c", label: "4c. Total. Add lines 4a and 4b.", type: "dollar_amount", value: "700.00", page: 5 },
+          { key: "analysis.line1", label: "Page 6. Analysis of Net Income (Loss) per Return. 1. Net income (loss).", type: "dollar_amount", value: "1200.00", page: 6 },
+          { key: "analysis.2b.passive", label: "Row: 2b. Limited partners. Column: (i i i) Individual (passive).", type: "dollar_amount", value: "300.00", page: 6 },
+          { key: "L21.d", label: "Row: 21. Partners' capital accounts. Column: End of tax year. (d).", type: "tax_year", value: "4000.00", page: 6 },
+          { key: "L9b.d", label: "Row: 9b. Less accumulated depreciation. Column: End of tax year. (d).", type: "tax_year", value: "250.00", page: 6 },
+          { key: "M1.line3", label: "3. Guaranteed payments (other than health insurance).", type: "dollar_amount", value: "700.00", page: 6 },
+          { key: "M2.line9", label: "9. Balance at end of year. Subtract line 8 from line 5.", type: "tax_year", value: "4000.00", page: 6 },
+        ],
+      },
+    ],
+  };
+  const r = referenceLines(key);
+  const by = (s: string) => r.lines.find((l) => l.source === s)!;
+  assert.deepEqual(r.lines.filter((l) => l.kind === "text").map((l) => l.item), ["Partnership name", "Tax year", "State", "Entity type", "Business activity", "Partners", "Accounting method"]);
+  assert.equal(by("entity.partnership.entityType").reference, "Domestic limited partnership. Form 1065, Schedule B, question 1");
+  assert.equal(r.lines.find((l) => /activityCode|k1Count/.test(l.source)), undefined, "codes and counts aren't amounts");
+  assert.deepEqual([by("f1065:line1a").item, by("f1065:line1a").reference], ["Gross receipts or sales", "$9,000. Form 1065, line 1a"]);
+  assert.deepEqual(by("f1065:K1").locators?.[0], { form: "1065", schedule: "K", line: "1" });
+  assert.equal(by("f1065:K4c").reference, "$700. Form 1065, Schedule K, line 4c");
+  assert.deepEqual([by("f1065:analysis.line1").reference, by("f1065:analysis.line1").anchors[0]],
+    ["$1,200. Form 1065, Analysis of Net Income (Loss), line 1", ["analysis of net income", "1"]]);
+  assert.equal(by("f1065:analysis.2b.passive").item, "Limited partners, individual (passive)");
+  assert.equal(by("f1065:L21.d").item, "Partners' capital accounts, end of year, column (d)");
+  assert.equal(by("f1065:L9b.d").item, "Buildings and other depreciable assets, net, end of year, column (d)");
+  assert.equal(by("f1065:M1.line3").reference, "$700. Form 1065, Schedule M-1, line 3");
+  assert.equal(by("f1065:M2.line9").item, "Balance at end of year");
+  assert.deepEqual(unmatchable(r.lines).map((l) => l.source), []);
+  const short = referenceLines(key, { short: true });
+  assert.deepEqual(short.lines.filter((l) => l.kind === "amount").map((l) => l.source),
+    ["f1065:line1a", "f1065:line10", "f1065:line23", "f1065:analysis.line1", "f1065:L21.d"]);
+});
+
 test("reference lines: a Form 1120-S packet names its schedules and the corporation", () => {
   const key = {
     packet: { file: "corp.pdf", taxYear: 2025 },

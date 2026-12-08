@@ -1,6 +1,6 @@
 /**
  * Form 1120-S, 2025 PDF: page 1, Schedule B (pages 2–3), Schedule K, Schedules L, M-1 and M-2; Form
- * 1125-E; and Form 8825 (Rev. December 2025) for a rental corporation.
+ * 1125-E; and Form 8825 (Rev. December 2025) for a rental corporation or partnership.
  *
  * Filled from view.document.sCorp (src/entity/s-corp.ts). Text fields were placed from the form's XFA
  * labels; checkboxes, which have none, from their positions beside the printed questions (Yes is the
@@ -9,6 +9,7 @@
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
 import type { BalanceSheet, SCorpReturn } from "../entity/s-corp";
+import type { Form8825 } from "../entity/common";
 import { BLANK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 
 const corp = (t: FakeTaxpayer): SCorpReturn | undefined => t.document?.sCorp;
@@ -208,14 +209,18 @@ function f1125e(): FieldMap {
   return { formId: "f1125e", taxYear: 2025, strict: true, fields };
 }
 
-/** Form 8825, page 1: a rental corporation's properties A–D. Page 2 (properties 5–8) stays blank. */
+/** The entity a Form 8825 is for: a rental S corporation or a rental partnership. */
+type Lessor = { name: string; ein: string; form8825?: Form8825 };
+const lessor = (t: FakeTaxpayer): Lessor | undefined => t.document?.sCorp ?? t.document?.partnership;
+
+/** Form 8825, page 1: a rental corporation's or partnership's properties A–D. Page 2 (properties 5–8) stays blank. */
 function f8825(): FieldMap {
   const fields: Record<string, MappedField> = {};
-  const add = (path: string, key: string, value: (c: SCorpReturn) => string, text = false) => {
-    fields[full(path)] = { key, value: (t) => { const c = corp(t); return c?.form8825 ? value(c) : BLANK; }, ...(text ? { text } : {}) };
+  const add = (path: string, key: string, value: (c: Lessor) => string, text = false) => {
+    fields[full(path)] = { key, value: (t) => { const c = lessor(t); return c?.form8825 ? value(c) : BLANK; }, ...(text ? { text } : {}) };
   };
-  type P = NonNullable<SCorpReturn["form8825"]>["properties"][number];
-  const prop = (c: SCorpReturn, i: number): P | undefined => c.form8825!.properties[i];
+  type P = Form8825["properties"][number];
+  const prop = (c: Lessor, i: number): P | undefined => c.form8825!.properties[i];
   const COL = ["A", "B", "C", "D"];
   add("Page1.f1_1", "name", (c) => c.name, true);
   add("Page1.f1_2", "ein", (c) => c.ein, true);

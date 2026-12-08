@@ -1,6 +1,6 @@
-# Entity returns: Form 1120-S
+# Entity returns: Forms 1120-S and 1065
 
-`npm run fill:1120s` writes the Form 1120-S returns for the S corporations behind a household's Schedules K-1. Each corporation gets its own packet: the 1120-S (with Schedules B, K, L, M-1 and M-2), Form 1125-E when total receipts reach $500,000, Form 8825 for a rental corporation, then every shareholder's K-1 with its statements. An answer key sits beside each packet. The 1065 will follow the same pattern.
+`npm run fill:1120s` writes the Form 1120-S returns for the S corporations behind a household's Schedules K-1. Each corporation gets its own packet: the 1120-S (with Schedules B, K, L, M-1 and M-2), Form 1125-E when total receipts reach $500,000, Form 8825 for a rental corporation, then every shareholder's K-1 with its statements. An answer key sits beside each packet. `npm run fill:1065` does the same for the partnerships behind the household's 1065 K-1s (see [Form 1065](#form-1065)).
 
 ```bash
 npm run fill:1120s -- --profile k1_investor --seed 103
@@ -82,6 +82,65 @@ The household block is the household's, so a corporation can be traced back to t
 
 `npm run reference-lines -- <key>.json` works on these keys too. The overview names the corporation, its state, business activity, accounting method and number of shareholders. Lines from Schedules K, L, M-1 and M-2 name their schedule ("Form 1120-S, Schedule L, line 15") and anchor on it, because their line numbers repeat page 1's. Form 8825 lines name their property ("Repairs, property B (2761 Luettgen Cape)") and anchor on it. `--short` keeps page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2, Form 1125-E's total, and Form 8825's lines 19 to 23.
 
+## Form 1065
+
+`npm run fill:1065` writes the Form 1065 returns for the partnerships behind a household's Schedules K-1 (Form 1065), on the same pattern and with the same options:
+
+```bash
+npm run fill:1065 -- --profile k1_investor --seed 104
+```
+
+Each partnership gets its own packet: the 1065 (page 1, Schedule B with the partnership representative, Schedule K, the Analysis of Net Income (Loss), Schedules L, M-1 and M-2), Form 8825 for a rental partnership, then every partner's K-1 with its statements. Packets are named `<profile>_2025_seed<seed>_1065_<partnership>.pdf`.
+
+### Where the numbers come from
+
+- **Partnership totals** are the household's K-1 amounts divided by its share, as for the S corporations, and the household's K-1 prints as it does on its 1040.
+- **Other partners.** Two or three made-up partners hold the rest. None holds 50% or more, so Schedule B question 2 is No and no Schedule B-1 is needed. Each partner's profit, loss and capital percentages are the same. Their K-1s split the remainder of each total by their percentages; Schedule K is the sum of all the K-1s to the cent.
+- **Entity type** (Schedule B question 1) follows the name: an "LP" is a limited partnership, with at least one general partner; an "LLC" is a limited liability company, whose member-managers are its general partners.
+- **Guaranteed payments** aren't pro rata. They're paid to a partner for their work: the household's (from its K-1) plus any made-up general partner who works in the business. Their total is page 1 line 10 and Schedule K line 4.
+- **Self-employment earnings** (box 14, code A) follow each partner: a general partner's ordinary income plus guaranteed payments; a limited partner's guaranteed payments only.
+- **Page 1** is built backward from line 23 as the 1120-S's is from line 22. Salaries (line 9) are the K-1's § 199A W-2 wages. They don't include the partners' own pay, which is guaranteed payments. There's no advertising line, so rent and repairs absorb what a large loss needs.
+- **Debt is the partners' item K.** Nonrecourse and qualified nonrecourse loans (Schedule L line 18) are shared by percentage. Recourse debt (lines 16 and 19b) is the general partners' alone. The household's K-1 prints the same item K at both dates, so the debt doesn't change during the year. Interest (page 1 line 15, or Form 8825 line 8) is that debt times a drawn rate.
+- **Rental partnerships** (box 2) have a blank page 1 and their properties on Form 8825, as rental S corporations do. The difference is that the mortgages are the partners' item K debt, spread over the properties by value at no more than 75% of it. There are no wages.
+
+### The books
+
+The books are on the tax basis, as every K-1's item L is:
+
+- **Schedule M-1.** Book and tax depreciation are the same. Line 1 (net income per books) is the partners' item L current-year amounts added up, line 3 is guaranteed payments, and line 9 is the Analysis of Net Income line 1.
+- **Schedule M-2** is the partners' item L added up. Line 1 and line 9 are Schedule L line 21 at the two dates.
+- **Analysis of Net Income.** Line 2 splits line 1 by partner. Every partner is an individual: general or limited, active when they materially participate in a business (never for a rental).
+- **Schedule L balances** at both dates, and line 14 at year end is item F. Cash is what makes it balance. When the property needs more than the capital and debt provide, the made-up partners' beginning capital is raised.
+- **Schedule B question 4** (the small-partnership test) is answered as the figures say. The schedules are completed either way, as the form allows, and item L is on every K-1. None of the current profiles produce one.
+
+### Planted errors
+
+`--errors` works as for the 1120-S, with these types:
+
+| Type | What's wrong |
+|---|---|
+| `math` | Page 1 line 22, or a rental partnership's Form 8825 line 20b, is off by a round amount |
+| `k1-mismatch` | A made-up partner's K-1 box no longer matches their share of Schedule K |
+| `balance-sheet` | Schedule L line 14, end of year, no longer matches item F or line 22 |
+| `guaranteed-payments` | Page 1 line 10 no longer matches Schedule K line 4c and the K-1s (skipped when there are none) |
+| `capital-account` | A made-up partner's item L ending capital no longer follows from the lines above it |
+| `m2-mismatch` | Schedule M-2 line 9 no longer equals Schedule L line 21, end of year |
+| `missing-k1` | A made-up partner's K-1 is left out, so the packet has fewer K-1s than item I counts |
+
+### The answer key
+
+The key is the 1120-S's, with `returnType: "1065"` and `entity.partnership` holding the partners, page 1, Schedule K, the Analysis of Net Income and the books. `npm run reference-lines` names the partnership, its entity type, activity, accounting method and number of partners. Lines from the Analysis of Net Income read "Form 1065, Analysis of Net Income (Loss), line 1".
+
+### What's skipped
+
+Over the first 200 `k1_investor` households, 1,629 of the 2,075 partnership K-1s get a 1065 (517 of them rental). The rest are skipped, and the command says why:
+
+- **Schedule M-3** (395): total assets of $10 million or more, or total receipts of $35 million or more. A household's share is 0.5% to 15%, so a large K-1 or a large item K debt implies a large partnership.
+- **Guaranteed payments from a rental partnership** (51): they'd go on Form 8825 line 17 with Schedule A (Form 8825), which isn't built.
+- **Form 8990**: gross receipts over $31 million with business interest. None so far.
+
+One simplification is not skipped: **loss-year syndicates**. About a quarter of the partnerships (393 of the 1,629) have a loss, mostly allocated to limited or nonparticipating partners, plus interest expense. Strictly, such a partnership is a tax shelter (§§ 448(d)(3) and 1256(e)(3)(B)): it can't use the cash method, and it must file Form 8990 (Schedule B question 24c). For now they're built as ordinary partnerships: about 60% use the cash method and all answer No to question 24.
+
 ## Not built yet
 
 A corporation that needs one of these is skipped, and the command says why:
@@ -92,6 +151,8 @@ A corporation that needs one of these is skipped, and the command says why:
 
 Still to come:
 
-- **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a. Its PDF isn't in `forms_2025/` yet.
+- **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a, and **Schedule D (Form 1065)** behind lines 8 and 9a. Their PDFs aren't in `forms_2025/` yet.
+- **Schedules K-2 and K-3 (Form 1065)** for a partnership whose K-1s report foreign taxes (line 21).
+- **Schedule M-3 (Form 1065)** for the largest partnerships, which are skipped for now.
 - **Form 4562** for property placed in service in 2025, and **Form 1125-A** for cost of goods sold. Page 1 has no new property or cost of goods sold until these are mapped.
 - **More than four rental properties** (Form 8825 page 2), Schedule A (Form 8825) for other deductions, and Form 4797 sales of rental property (line 21).
