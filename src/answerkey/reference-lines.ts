@@ -58,20 +58,26 @@ export interface ReferenceOptions {
   /**
    * A short list near the size of a hand-written one: the return overview, Form 1040 and Schedules 1-3, A, B, D
    * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
+   * For a Form 1120-S packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2, and
+   * Form 1125-E's total.
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
   short?: boolean;
 }
 
-/** Forms in the short list, and which of their lines (all if no test). */
-const SHORT: Record<string, ((line: string | null) => boolean) | null> = {
+/** Forms in the short list, and which of their lines (all if no test; the test sees the line and the map key). */
+const SHORT: Record<string, ((line: string | null, key: string) => boolean) | null> = {
   f1040: null, f1040sr: null, f1040s1: null, f1040s2: null, f1040s3: null, f1040sa: null, f1040sb: null, f1040sd: null, f1040se: null,
   fw2: (l) => l === "1" || l === "2",
   // Income boxes: 1-11 on a partnership K-1, 1-10 on an S corporation's, 1-8 on an estate or trust's.
   f1065sk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 11,
   f1120ssk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 10,
   f1041sk1: (l) => /^\d+/.test(l ?? "") && parseInt(l!) <= 8,
+  // Form 1120-S: item F, page 1's receipts, payroll, depreciation and totals, Schedule K, and the totals of
+  // Schedules L, M-1 and M-2; Form 1125-E's total.
+  f1120s: (_, k) => /^(F\.totalAssets|line(1a|1c|6|7|8|14|21|22)|K\w+|L(15|24|27)\.[bd]|M1\.line[18]|M2\.line[178]\.a)$/.test(k),
+  f1125e: (_, k) => k === "line2",
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -169,6 +175,59 @@ const NAMES: Record<string, Record<string, string>> = {
   f1120ssk1: { "1": "Ordinary business income (loss)" },
 };
 
+/** Schedule L rows (Form 1120-S): the row's name; a "less" row's (b)/(d) column is the net of its pair. */
+const SCH_L: Record<string, string> = {
+  "1": "Cash", "2a": "Trade notes and accounts receivable", "2b": "Less allowance for bad debts", "10a": "Buildings and other depreciable assets",
+  "10b": "Less accumulated depreciation", "15": "Total assets", "16": "Accounts payable", "17": "Mortgages, notes, bonds payable in less than 1 year",
+  "19": "Loans from shareholders", "20": "Mortgages, notes, bonds payable in 1 year or more", "22": "Capital stock", "23": "Additional paid-in capital",
+  "24": "Retained earnings", "27": "Total liabilities and shareholders' equity",
+};
+const SCH_L_NET: Record<string, string> = { "2b": "Trade notes and accounts receivable, net", "10b": "Buildings and other depreciable assets, net" };
+const SCH_M1: Record<string, string> = {
+  "1": "Net income (loss) per books", "3a": "Depreciation recorded on books not on Schedule K", "3": "Expenses recorded on books not on Schedule K",
+  "4": "Add lines 1 through 3", "6a": "Depreciation on Schedule K not charged against book income", "6": "Deductions on Schedule K not charged against book income",
+  "7": "Add lines 5 and 6", "8": "Income (loss) (Schedule K, line 18)",
+};
+const SCH_M2: Record<string, string> = {
+  "1": "Balance at beginning of tax year", "2": "Ordinary income from page 1, line 22", "3": "Other additions", "4": "Loss from page 1, line 22",
+  "5": "Other reductions", "6": "Combine lines 1 through 5", "7": "Distributions", "8": "Balance at end of tax year",
+};
+const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "14": "Depreciation" };
+const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)", "17a": "Investment income" };
+
+/**
+ * Form 1120-S and Form 1125-E fields, named from their map keys: the schedule (K, L, M-1, M-2) matters
+ * because their line numbers repeat page 1's. Null: not an amount a reader would be asked for.
+ * Undefined: not one of these forms' keyed fields (named from its label as usual).
+ */
+function entityField(formId: string, key: string, fields: any[]): { schedule: string | null; line: string; item: string; anchor?: string[] } | null | undefined {
+  if (formId === "f1120s") {
+    if (/^(B\.activityCode|I\.shareholders)$/.test(key)) return null;
+    let m = key.match(/^line(\w+)$/);
+    if (m && F1120S_PAGE1[m[1]]) return { schedule: null, line: m[1], item: F1120S_PAGE1[m[1]] };
+    if ((m = key.match(/^K(\d+[a-z]?)$/))) return F1120S_K[m[1]] ? { schedule: "K", line: m[1], item: F1120S_K[m[1]] } : { schedule: "K", line: m[1], item: "" };
+    if ((m = key.match(/^L(\d+[a-z]?)\.([abcd])$/))) {
+      const when = m[2] === "a" || m[2] === "b" ? "beginning of year" : "end of year";
+      const net = (m[2] === "b" || m[2] === "d") && SCH_L_NET[m[1]];
+      return { schedule: "L", line: m[1], item: `${net || SCH_L[m[1]] || `Line ${m[1]}`}, ${when}, column (${m[2]})` };
+    }
+    if ((m = key.match(/^M1\.line(\w+?)(\.depreciation)?$/))) return { schedule: "M-1", line: m[1], item: SCH_M1[m[1]] ?? `Line ${m[1]}` };
+    if ((m = key.match(/^M2\.line(\d)\.a$/))) return { schedule: "M-2", line: m[1], item: `${SCH_M2[m[1]]}, accumulated adjustments account` };
+    return undefined;
+  }
+  if (formId === "f1125e") {
+    const m = key.match(/^officer(\d+)\.(\w+)$/);
+    if (m) {
+      if (m[2] !== "compensation") return null;
+      const name = fields.find((g: any) => g.key === `officer${m[1]}.name`)?.value;
+      return { schedule: null, line: "1", item: `Compensation of officer${name ? ` ${name}` : ""}`, ...(name ? { anchor: [norm(String(name)), "compensation"] } : {}) };
+    }
+    if (key === "line2") return { schedule: null, line: "2", item: "Total compensation of officers" };
+    if (key === "line4") return { schedule: null, line: "4", item: "Compensation of officers, less line 3" };
+  }
+  return undefined;
+}
+
 /** K-1 item L's boxes, whose labels are cut off ("Close parenthesis"). */
 const ITEM_L: Record<string, string> = {
   beginning: "Beginning capital account", contributed: "Capital contributed during the year", currentYear: "Current year net income (loss)",
@@ -248,13 +307,26 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
   };
   const text = (item: string, reference: string, keywords: string[][], pages: number[], source: string, anchors: string[][] = []) =>
     lines.push({ table: "Return overview", item, reference, file, kind: "text", keywords, anchors, pages, source });
+  const corp = key.entity?.type === "1120-S" ? key.entity.corporation : undefined;
+  if (corp) {
+    // An entity packet (fill:1120s): the corporation, not the household whose K-1 it was derived from.
+    const f1120s = (key.documents ?? []).find((d: any) => d.formId === "f1120s");
+    const p1 = f1120s?.pages?.start ? [f1120s.pages.start] : [];
+    const short = norm(String(corp.name).replace(/,?\s+(inc|corp|co|llc|ltd)\.?$/i, ""));
+    text("Corporation name", `${String(corp.name).replace(/\.$/, "")}. Form 1120-S`, [[short]], p1, "entity.corporation.name");
+    text("Tax year", `${taxYear}. Form 1120-S`, [[String(taxYear), "1120 s"]], p1, "packet.taxYear");
+    if (STATES[corp.state]) text("State", `${STATES[corp.state]}. Form 1120-S address`, [[norm(STATES[corp.state])]], p1, "entity.corporation.state");
+    text("Business activity", `${corp.activity}: ${corp.product}. Form 1120-S, Schedule B, question 2`, [[norm(corp.product)]], f1120s?.pages?.start ? [f1120s.pages.start + 1] : [], "entity.corporation.activity");
+    text("Shareholders", `${corp.shareholders.length}. Form 1120-S, item I`, [["shareholders", String(corp.shareholders.length)]], p1, "entity.corporation.shareholders");
+    text("Accounting method", `${corp.accounting === "cash" ? "Cash" : "Accrual"}. Form 1120-S, Schedule B, question 1`, [[corp.accounting]], f1120s?.pages?.start ? [f1120s.pages.start + 1] : [], "entity.corporation.accounting");
+  }
   const names = [`${t.firstName} ${t.lastName}`, t.spouseFirstName ? `${t.spouseFirstName} ${t.spouseLastName}` : ""].filter(Boolean);
-  text("Taxpayer name(s)", `${names.join(" and ")}. Form 1040`, [[norm(t.lastName)]], pagesOf((f) => /name/i.test(f.type ?? "") || /^names?$|first|last/i.test(f.key ?? "")), "taxpayer.name");
-  const fs = FILING_STATUS[t.filingStatus];
+  if (!corp) text("Taxpayer name(s)", `${names.join(" and ")}. Form 1040`, [[norm(t.lastName)]], pagesOf((f) => /name/i.test(f.type ?? "") || /^names?$|first|last/i.test(f.key ?? "")), "taxpayer.name");
+  const fs = corp ? undefined : FILING_STATUS[t.filingStatus];
   if (fs) text("Filing status", `${fs.name}. Form 1040`, fs.keywords, pagesOf((f) => f.type === "filing_status" || /filing/i.test(f.key ?? "")), "taxpayer.filingStatus");
-  text("Tax year", `${taxYear}. Form 1040`, [[String(taxYear), "1040"]], page1, "packet.taxYear");
-  if (STATES[t.state]) text("State of residence", `${STATES[t.state]}. Form 1040 address`, [[norm(STATES[t.state])]], pagesOf((f) => f.type === "state" || /state/i.test(f.key ?? "")), "taxpayer.state");
-  const deps: any[] = t.dependents ?? [];
+  if (!corp) text("Tax year", `${taxYear}. Form 1040`, [[String(taxYear), "1040"]], page1, "packet.taxYear");
+  if (!corp && STATES[t.state]) text("State of residence", `${STATES[t.state]}. Form 1040 address`, [[norm(STATES[t.state])]], pagesOf((f) => f.type === "state" || /state/i.test(f.key ?? "")), "taxpayer.state");
+  const deps: any[] = corp ? [] : t.dependents ?? [];
   const depPages = pagesOf((f) => /^dep/i.test(f.key ?? "") || f.type === "relationship");
   if (deps.length) {
     text("Dependents", `${deps.length}. Form 1040, Dependents`, [["dependent"], ["dependents"]], depPages, "taxpayer.dependents");
@@ -286,12 +358,14 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
     const listed = new Set<number>();   // short list: amounts already listed from this form
     for (const { f, positions } of groups.values()) {
       const a = parseAmount(f.value)!;
-      const line = lineOf(f);
+      const ent = entityField(doc.formId, String(f.key ?? ""), doc.fields ?? []);
+      if (ent === null) continue;
+      const line = ent ? ent.line : lineOf(f);
       if (opts.short) {
         const keep = SHORT[doc.formId];
         // Schedule B's payer rows and Schedule E's row per K-1 repeat the documents: their totals stay.
         const perPayer = /^(int|div)\d+\./.test(f.key ?? "") || /^line(28|33)\.[A-Z]\./.test(f.key ?? "");
-        if (a.amount === 0 || (keep && !keep(line)) || perPayer || listed.has(a.amount)) continue;
+        if (a.amount === 0 || (keep && !keep(line, String(f.key ?? ""))) || perPayer || listed.has(a.amount)) continue;
         listed.add(a.amount);
       }
       const code = /\.amount$/.test(f.key ?? "") ? (doc.fields ?? []).find((g: any) => g.key === f.key.replace(/\.amount$/, ".code"))?.value : undefined;
@@ -307,8 +381,12 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       const row = String(f.key ?? "").match(/^line(28|33)\.([A-Z])\.([a-z])$/);
       const rowName = row ? (doc.fields ?? []).find((g: any) => g.key === `line${row[1]}.${row[2]}.a`)?.value : undefined;
       if (row) item = `${item}, row ${row[2]}${rowName ? ` (${rowName})` : ""}`;
-      const where = line ? `${fo.title}, ${/^item /.test(line) ? line : `${fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line"} ${line}`}` : fo.title;
+      if (ent) { if (ent.item) item = ent.item; phrase = phraseOf(item); }
+      const sched = ent?.schedule ? `Schedule ${ent.schedule}, ` : "";
+      const where = line ? `${fo.title}, ${sched}${/^item /.test(line) ? line : `${fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line"} ${line}`}` : fo.title;
       const anchors: string[][] = [];
+      if (ent?.schedule) anchors.push([`schedule ${norm(ent.schedule)}`, norm(line ?? "")]);
+      if (ent?.anchor) anchors.push(ent.anchor);
       const lineWord = fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line";
       if (entity) {
         if (line) anchors.push([norm(entity), /^item /.test(line) ? norm(line) : `${lineWord} ${norm(line)}`]);
@@ -316,13 +394,13 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       } else if (line) {
         if (fo.form === "1040" && !fo.schedule) anchors.push([/^\d+$/.test(line) ? `line ${line}` : norm(line)]);
         else if (fo.schedule && fo.form === "1040") anchors.push([`schedule ${norm(fo.schedule)}`, norm(line)]);
-        else anchors.push([norm(fo.form), norm(line)]);
+        else if (!ent?.schedule) anchors.push([norm(fo.form), norm(line)]);
       }
       if (row && rowName) anchors.push([norm(String(rowName)), `${norm(line ?? "")}`].filter(Boolean));
       if (!entity && phrase) anchors.push([phrase]);
       lines.push({
         table, item, reference: `${money(a.amount, a.negative)}. ${where}${entity ? ` (${entity})` : ""}`, file, kind: "amount",
-        amounts: [a.amount], anchors, locators: [{ form: fo.form, schedule: fo.schedule, line }],
+        amounts: [a.amount], anchors, locators: [{ form: fo.form, schedule: ent?.schedule ?? fo.schedule, line }],
         pages: [...new Set(positions.map((p) => p.page))].sort((x, y) => x - y),
         value: String(f.value), ...(a.negative ? { negative: true as const } : {}), positions,
         ...(f.error ? { planted_error: { id: String(f.error), correct: String(f.expected ?? "") } } : {}),
@@ -395,7 +473,7 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
     .map((e: any) => ({ id: String(e.id), type: String(e.type), description: String(e.description ?? "") }));
 
   return {
-    note: `Reference lines for ${file} (tax year ${taxYear}, household ${h}), written from its answer key by the 1040 generator. `
+    note: `Reference lines for ${file} (tax year ${taxYear}, ${corp ? `Form 1120-S for ${corp.name}` : `household ${h}`}), written from its answer key by the 1040 generator. `
       + "Every value is synthetic and is what the packet prints, on the page it prints it. Amount lines match a value and one anchor "
       + "alternative; text lines match one keyword alternative. `amounts` are absolute values: `negative` marks a value printed as negative. "
       + (planted.length ? "Planted errors are listed as printed, with `planted_error.correct` beside them. " : "")
