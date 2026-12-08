@@ -534,6 +534,8 @@ export interface DocumentContext {
   source: FakeTaxpayer;
   /** Form 1120-S: the S corporation this return is for (src/entity/s-corp.ts). */
   sCorp?: import("../entity/s-corp").SCorpReturn;
+  /** Form 1065: the partnership this return is for (src/entity/partnership.ts). */
+  partnership?: import("../entity/partnership").PartnershipReturn;
   /** Index into computeReturn(source).scheduleC. */
   scheduleCIndex?: number;
   /** Whose Schedule SE this is. */

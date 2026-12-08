@@ -1,0 +1,422 @@
+/**
+ * Partnerships behind a household's Schedules K-1 (Form 1065), 2025 and later.
+ *
+ * As with the S corporations (src/entity/s-corp.ts), the household's K-1 is the fixed point: every
+ * partnership total is the household's K-1 amount divided by its share, and the household's K-1 prints
+ * exactly as it does on the 1040 packet. The rest belongs to two or three made-up partners, none with
+ * 50% or more (which would need Schedule B-1). Their K-1s are the remainder of each total split by
+ * their shares, and Schedule K is the sum of all the K-1s to the cent. Two things are not pro rata:
+ *   - Guaranteed payments are paid to a partner for their work, not by share: Schedule K line 4 is the
+ *     household's plus any made-up general partner's, and page 1 line 10 is the same total.
+ *   - Self-employment earnings (box 14, code A) follow each partner: a general partner's ordinary
+ *     income plus guaranteed payments, a limited partner's guaranteed payments only.
+ *
+ * Page 1 is built backward from line 23 (box 1): salaries come from the K-1's § 199A W-2 wages (the
+ * partners' own pay is guaranteed payments, never wages), other deductions are drawn, and gross receipts
+ * are what's left. A rental partnership (box 2) has no trade or business: page 1 is blank and its
+ * properties are on Form 8825, as an S corporation's are.
+ *
+ * The books are on the tax basis, as item L of every K-1 is: book and tax depreciation are the same, so
+ * Schedule M-1's only reconciling item is guaranteed payments (line 3), and Schedule M-2 is the sum of
+ * the partners' item L. The partnership's debt is what the partners' item K says, unchanged through the
+ * year (the household's K-1 prints the same item K at both dates): nonrecourse and qualified nonrecourse
+ * loans on Schedule L line 18, the general partners' recourse debt on lines 16 and 19b. Interest is that
+ * debt times a drawn rate. Cash is what makes the balance sheet balance at each date; when the property
+ * needs more than the partners' capital and the debt cover, the made-up partners put in more capital
+ * (a higher beginning balance).
+ *
+ * Not built here yet (a partnership that needs one is skipped, with the reason):
+ *   - total assets of $10 million or more, or total receipts of $35 million or more: Schedule M-3
+ *   - gross receipts over $31 million with business interest: Form 8990
+ *   - a rental partnership paying guaranteed payments (Form 8825 line 17, with Schedule A (Form 8825))
+ * And not attached yet: Schedule D (Form 1065) behind Schedule K lines 8 and 9a; Schedules K-2 and K-3
+ * behind foreign taxes (line 21). Page 1 avoids lines that need an attachment.
+ */
+import { Faker, en } from "@faker-js/faker";
+import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
+import { validSsn } from "../faker/tin";
+import { zipInState } from "../faker/zip";
+import { includedK1s } from "../tax/k1";
+import { ACTIVITIES, Form8825, RentalProperty, buildRentals, dateIn, drawBooks, money, round2, split } from "./common";
+
+export interface Partner {
+  firstName: string;
+  lastName: string;
+  ssn: string;
+  street: string; city: string; state: string; zip: string;
+  phone: string;
+  /** Percentage of profit, loss and capital (item J), three decimals at most. */
+  pct: number;
+  /** The household member this is, if any (their K-1 is the household's). */
+  household?: "primary" | "spouse";
+  /** General partner (or LLC member-manager), item G. */
+  general: boolean;
+  k1: ScheduleK1;
+}
+
+export interface Page1 {
+  grossReceipts: number; returns: number; balance: number;
+  totalIncome: number;
+  salaries: number;
+  /** Line 10. */
+  guaranteedPayments: number;
+  repairs: number; badDebts: number; rents: number; taxes: number; interest: number;
+  /** Lines 16a and 16c: depreciation on property placed in service before the year (no Form 4562 needed). */
+  depreciation: number;
+  retirement: number; benefits: number;
+  totalDeductions: number;
+  /** Line 23. */
+  ordinary: number;
+}
+
+/** Schedule K: the partnership's totals of the K-1 boxes we draw. */
+export interface ScheduleK {
+  line1: number; line2: number; line4a: number; line4c: number; line5: number; line6a: number; line6b: number;
+  line8: number; line9a: number; line13a: number; line13c: number; line14a: number; line19a: number; line21: number;
+  /** § 199A totals behind the box 20 code Z statements. */
+  qbi?: { qbi: number; w2Wages: number; ubia: number; sstb: boolean };
+}
+
+/** Schedule L at one date. */
+export interface BalanceSheet {
+  cash: number;
+  /** Lines 2a and 2b (accrual method only). */
+  receivables: number; allowance: number;
+  /** Lines 9a and 9b. */
+  depreciable: number; accumulatedDepreciation: number;
+  /** Line 11: a rental partnership's land. */
+  land: number;
+  /** Line 14. */
+  totalAssets: number;
+  /** Line 16: the part of the general partners' recourse debt due within a year. */
+  notesCurrent: number;
+  /** Line 18: nonrecourse and qualified nonrecourse loans. */
+  nonrecourse: number;
+  /** Line 19b: the rest of the recourse debt. */
+  notesLongTerm: number;
+  /** Line 21: the partners' item L balances. */
+  capital: number;
+  /** Line 22. */
+  totalLiabilitiesCapital: number;
+}
+
+export interface Books {
+  begin: BalanceSheet;
+  end: BalanceSheet;
+  /** Schedule M-1 (tax basis): net income per books, guaranteed payments, and the total. */
+  m1: { line1: number; line3: number; line5: number; line9: number };
+  /** Schedule M-2: the partners' item L added up. */
+  m2: { line1: number; line2a: number; line3: number; line5: number; line6a: number; line8: number; line9: number };
+}
+
+/** Analysis of Net Income (Loss) per Return: line 1, and line 2 by partner type (all partners are individuals). */
+export interface Analysis {
+  line1: number;
+  general: { active: number; passive: number };
+  limited: { active: number; passive: number };
+}
+
+export interface PartnershipReturn {
+  /** Index into includedK1s(household): the K-1 this partnership is derived from. */
+  k1Index: number;
+  name: string;
+  ein: string;
+  street: string; city: string; state: string; zip: string;
+  /** Schedule B question 1, from the name. */
+  entityType: "LP" | "LLC";
+  started: string;
+  activityCode: string; activity: string; product: string;
+  /** Item F: Schedule L line 14, end of year. */
+  totalAssets: number;
+  /** Total receipts as Schedule B question 4 defines them. */
+  totalReceipts: number;
+  /** Schedule B question 4 (the form is still completed in full: it may be, and item L is on every K-1). */
+  smallPartnership: boolean;
+  form8825?: Form8825;
+  books: Books;
+  accounting: "cash" | "accrual";
+  partners: Partner[];
+  /** Index into partners: the partnership representative (a general partner where there is one). */
+  representative: number;
+  page1: Page1;
+  k: ScheduleK;
+  analysis: Analysis;
+  files1099s: boolean;
+}
+
+export type PartnershipResult = { partnership: PartnershipReturn } | { k1Index: number; entityName: string; skipped: string };
+
+/** The K-1's item L increase: income items less deductions, tax basis (as src/faker/k1.ts figures it). */
+const currentYearOf = (k: ScheduleK1) => round2(k.ordinaryIncome + k.rentalRealEstate + k.interest + k.ordinaryDividends + k.shortTermGain
+  + k.longTermGain - k.charitableCash - k.investmentInterest - k.foreignTaxPaid);
+
+function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): PartnershipResult {
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 101 + 13 * k1Index);
+  const p = k.ownershipPct / 100;
+  const skip = (why: string): PartnershipResult => ({ k1Index, entityName: k.entityName, skipped: why });
+
+  // ── Draws, in a fixed order whatever the partnership turns out to be ──
+  const others = Math.max(2, f.number.int({ min: 1, max: 3 }));
+  const weights = Array.from({ length: 3 }, () => f.number.float({ min: 0.5, max: 2, fractionDigits: 3 }));
+  const people = Array.from({ length: 3 }, () => ({
+    sex: f.helpers.arrayElement(["female", "male"] as const),
+    area: f.number.int({ min: 100, max: 665 }), group: f.string.numeric(2), serial: f.string.numeric(4),
+    street: f.location.streetAddress(), city: f.location.city(), zipDraw: f.location.zipCode("#####"),
+    phone: f.string.numeric(3) + f.string.numeric(4),
+    general: f.datatype.boolean({ probability: 0.3 }), active: f.datatype.boolean({ probability: 0.5 }),
+    gpGo: f.datatype.boolean({ probability: 0.6 }), gp: money(f, 12000, 90000),
+  }));
+  const names = people.map((x) => ({ first: f.person.firstName(x.sex), last: f.person.lastName() }));
+  const nearby = f.datatype.boolean({ probability: 0.7 });
+  const activity = f.number.int({ min: 0, max: 99 });
+  const started = dateIn(f, 2004, 2021);
+  const accrual = f.datatype.boolean({ probability: 0.35 });
+  const r = {
+    licenses: money(f, 400, 6000), retirementGo: f.datatype.boolean({ probability: 0.5 }), retirement: f.number.float({ min: 0.02, max: 0.06, fractionDigits: 3 }),
+    benefitsGo: f.datatype.boolean({ probability: 0.7 }), benefits: f.number.float({ min: 0.03, max: 0.12, fractionDigits: 3 }),
+    rents: f.number.float({ min: 0.04, max: 0.15, fractionDigits: 3 }), repairs: f.number.float({ min: 0.005, max: 0.03, fractionDigits: 3 }),
+    badDebtsGo: f.datatype.boolean({ probability: 0.2 }), badDebts: f.number.float({ min: 0.001, max: 0.01, fractionDigits: 4 }),
+    returnsGo: f.datatype.boolean({ probability: 0.3 }), returns: f.number.float({ min: 0.003, max: 0.02, fractionDigits: 4 }),
+    files1099s: f.datatype.boolean({ probability: 0.8 }),
+    recourseGo: f.datatype.boolean({ probability: 0.5 }), recourseShare: f.number.float({ min: 0.05, max: 0.2, fractionDigits: 3 }),
+  };
+  const b = drawBooks(t, k1Index);
+
+  const rental = k.rentalRealEstate !== 0;
+  if (rental && k.guaranteedPayments) return skip("guaranteed payments from a rental partnership (they go on Form 8825 line 17 with Schedule A (Form 8825), which isn't built)");
+  if (!rental && !k.qbi) return skip("no § 199A statement to take the partnership's W-2 wages from");
+  const entityType: "LP" | "LLC" = / LP$/.test(k.entityName) ? "LP" : "LLC";
+
+  // ── Partners: the household member, then the others; their percentages make 100%, none at 50% or more ──
+  let w = weights.slice(0, others);
+  const pctSplit = (ws: number[]) => {
+    const x = split(100, k.ownershipPct, ws).map((v) => Math.round(v * 1000) / 1000);
+    x[others - 1] = Math.round((100 - k.ownershipPct - x.slice(0, -1).reduce((a, v) => a + v, 0)) * 1000) / 1000;
+    return x;
+  };
+  let otherPct = pctSplit(w);
+  if (otherPct.some((x) => x >= 50)) { w = w.map(() => 1); otherPct = pctSplit(w); }
+
+  // General partners: an LP needs at least one; the household's K-1 says whether it is one.
+  const general = people.slice(0, others).map((x) => x.general);
+  if (entityType === "LP" && !k.generalPartner && !general.some(Boolean)) general[0] = true;
+  const material = people.slice(0, others).map((x, i) => general[i] && x.active);
+  const gpPaid = people.slice(0, others).map((x, i) => (!rental && material[i] && x.gpGo ? x.gp : 0));
+
+  // ── Each pro-rata item: the partnership total, the household's share as its K-1 prints, the rest split ──
+  const total = (x: number) => round2(x / p);
+  const L = k.liabilities ?? { nonrecourse: 0, qualifiedNonrecourse: 0, recourse: 0 };
+  const C = k.capitalAccount!;
+  const items = {
+    ordinaryIncome: k.ordinaryIncome, rentalRealEstate: k.rentalRealEstate, interest: k.interest, ordinaryDividends: k.ordinaryDividends,
+    qualifiedDividends: k.qualifiedDividends, shortTermGain: k.shortTermGain, longTermGain: k.longTermGain, charitableCash: k.charitableCash,
+    investmentInterest: k.investmentInterest, distributions: k.distributions, foreignTaxPaid: k.foreignTaxPaid,
+    qbi: k.qbi?.qbi ?? 0, w2Wages: k.qbi?.w2Wages ?? 0, ubia: k.qbi?.ubia ?? 0,
+    nonrecourse: L.nonrecourse, qualifiedNonrecourse: L.qualifiedNonrecourse, beginning: C.beginning, contributed: C.contributed,
+  };
+  const totals = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, total(v)])) as typeof items;
+  const shares = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, split(totals[key as keyof typeof items], v, w)])) as Record<keyof typeof items, number[]>;
+
+  // Recourse debt is the general partners' alone, shared by their percentages. If the household is a
+  // general partner its K-1 fixes the total; otherwise it is drawn (a share of the nonrecourse debt).
+  const gpPct = otherPct.reduce((a, x, i) => a + (general[i] ? x : 0), k.generalPartner ? k.ownershipPct : 0);
+  const recourseTotal = k.generalPartner ? (L.recourse ? round2(L.recourse * gpPct / k.ownershipPct) : 0)
+    : r.recourseGo && general.some(Boolean) ? round2((totals.nonrecourse + totals.qualifiedNonrecourse) * r.recourseShare) : 0;
+  const recourse = general.map(() => 0);
+  {
+    const gps = general.map((g, i) => (g ? i : -1)).filter((i) => i >= 0);
+    let left = round2(recourseTotal - (k.generalPartner ? L.recourse : 0));
+    gps.forEach((i, j) => {
+      const v = j === gps.length - 1 ? left : round2((recourseTotal * otherPct[i]) / gpPct);
+      recourse[i] = v; left = round2(left - v);
+    });
+  }
+
+  const owner = k.owner === "spouse" ? "spouse" : "primary";
+  const household: Partner = {
+    firstName: owner === "spouse" ? (t.spouseFirstName ?? "") : t.firstName,
+    lastName: owner === "spouse" ? (t.spouseLastName ?? t.lastName) : t.lastName,
+    ssn: (owner === "spouse" ? t.spouseSSN : t.ssn) ?? "",
+    street: t.streetAddress, city: t.city, state: t.state, zip: t.zipCode, phone: t.phone,
+    pct: k.ownershipPct, household: owner, general: !!k.generalPartner, k1: k,
+  };
+  const [pStreet, pCity = "", pStZip = ""] = k.entityAddress.split(", ");
+  const [pState = t.state, pZip = ""] = pStZip.split(" ");
+  const made: Partner[] = people.slice(0, others).map((x, i): Partner => {
+    const state = nearby ? pState : t.state;
+    const pick = (key: keyof typeof items) => shares[key][i];
+    const k1: ScheduleK1 = {
+      type: "partnership", owner: "primary", entityName: k.entityName, ein: k.ein, entityAddress: k.entityAddress,
+      ownershipPct: otherPct[i], generalPartner: general[i], materialParticipation: material[i],
+      ...(rental && general[i] ? { activeParticipation: x.active } : {}),
+      ordinaryIncome: pick("ordinaryIncome"), rentalRealEstate: pick("rentalRealEstate"), guaranteedPayments: gpPaid[i],
+      interest: pick("interest"), ordinaryDividends: pick("ordinaryDividends"), qualifiedDividends: pick("qualifiedDividends"),
+      shortTermGain: pick("shortTermGain"), longTermGain: pick("longTermGain"),
+      charitableCash: pick("charitableCash"), investmentInterest: pick("investmentInterest"),
+      selfEmploymentEarnings: round2((general[i] ? pick("ordinaryIncome") : 0) + gpPaid[i]),
+      distributions: pick("distributions"), foreignTaxPaid: pick("foreignTaxPaid"),
+      ...(k.qbi ? { qbi: { qbi: pick("qbi"), w2Wages: pick("w2Wages"), ubia: pick("ubia"), sstb: k.qbi.sstb } } : {}),
+      liabilities: { nonrecourse: pick("nonrecourse"), qualifiedNonrecourse: pick("qualifiedNonrecourse"), recourse: recourse[i] },
+    };
+    // Item L as the faker figures it: the beginning balance covers the year's withdrawals.
+    const cy = currentYearOf(k1), contributed = pick("contributed"), withdrawals = k1.distributions;
+    const beginning = Math.max(pick("beginning"), round2(withdrawals - cy - contributed + 1000));
+    k1.capitalAccount = { beginning, contributed, currentYear: cy, withdrawals, ending: round2(beginning + contributed + cy - withdrawals) };
+    return {
+      firstName: names[i].first, lastName: names[i].last, ssn: validSsn(x.area, x.group, x.serial),
+      street: x.street, city: x.city, state, zip: zipInState(state, x.zipDraw), phone: `(${t.phone.slice(1, 4)}) ${x.phone.slice(0, 3)}-${x.phone.slice(3)}`,
+      pct: otherPct[i], general: general[i], k1,
+    };
+  });
+  const partners = [household, ...made];
+
+  const sum = (fn: (x: ScheduleK1) => number) => round2(partners.reduce((a, x) => a + fn(x.k1), 0));
+  const gpTotal = sum((x) => x.guaranteedPayments);
+  const debt = round2(totals.nonrecourse + totals.qualifiedNonrecourse + recourseTotal);
+  const ordinary = totals.ordinaryIncome;
+
+  let page1: Page1;
+  let form8825: Form8825 | undefined;
+  let depreciable: number, accEnd: number, land = 0, depreciation: number, receiptsBase: number;
+  let act: readonly [string, string, string];
+  if (rental) {
+    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt);
+    page1 = {
+      grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, salaries: 0, guaranteedPayments: 0, repairs: 0, badDebts: 0, rents: 0,
+      taxes: 0, interest: 0, depreciation: 0, retirement: 0, benefits: 0, totalDeductions: 0, ordinary: 0,
+    };
+    const props = form8825.properties;
+    const add = (fn: (x: RentalProperty) => number) => round2(props.reduce((a, x) => a + fn(x), 0));
+    depreciable = add((x) => x.building);
+    accEnd = round2(props.reduce((a, x) => a + Math.min(x.building, round2(x.depreciation * (x.yearsHeld + 1))), 0));
+    land = add((x) => x.land);
+    depreciation = add((x) => x.depreciation);
+    receiptsBase = form8825.income;
+    act = props.filter((x) => x.type === 4).length * 2 > props.length ? ["531120", "Real estate", "Commercial rentals"]
+      : ["531110", "Real estate", props.some((x) => x.type === 4) ? "Residential and commercial rentals" : "Residential rentals"];
+  } else {
+    // ── Page 1, backward from line 23 ──
+    const salaries = totals.w2Wages;
+    const scale = (x: number) => round2(salaries * x);
+    let rents = scale(r.rents), repairs = scale(r.repairs);
+    const taxes = round2(salaries * 0.0765 + r.licenses);
+    const retirement = r.retirementGo ? scale(r.retirement) : 0;
+    const benefits = r.benefitsGo ? scale(r.benefits) : 0;
+    const ubia = totals.ubia;
+    depreciable = ubia > 0 ? round2(ubia * (1 + b.older)) : 0;
+    depreciation = round2(ubia * b.taxRate);
+    accEnd = depreciable > 0 ? round2(depreciable - ubia + Math.max(ubia * b.accumulated, depreciation)) : 0;
+    const interest = round2(debt * b.loanRate);
+    const sumDeductions = () => round2(salaries + gpTotal + repairs + rents + taxes + interest + depreciation + retirement + benefits);
+    // Receipts must at least cover a share of costs: a large loss means larger costs (rent, repairs).
+    const d0 = sumDeductions();
+    if (ordinary + d0 < 0.3 * d0) {
+      const extra = round2(-ordinary / 0.7 - d0);
+      rents = round2(rents + extra * 0.6); repairs = round2(repairs + extra * 0.4);
+    }
+    const before = sumDeductions();
+    const badDebts = r.badDebtsGo && accrual ? round2((ordinary + before) * r.badDebts) : 0;
+    const totalDeductions = round2(before + badDebts);
+    const balance = round2(ordinary + totalDeductions);
+    const returns = r.returnsGo ? round2(balance * r.returns) : 0;
+    page1 = {
+      grossReceipts: round2(balance + returns), returns, balance, totalIncome: balance, salaries, guaranteedPayments: gpTotal,
+      repairs, badDebts, rents, taxes, interest, depreciation, retirement, benefits, totalDeductions, ordinary,
+    };
+    receiptsBase = page1.grossReceipts;
+    const list = k.qbi!.sstb ? ACTIVITIES.sstb : ACTIVITIES.service;
+    act = list[activity % list.length];
+  }
+
+  // ── Schedule K ──
+  const kk: ScheduleK = {
+    line1: page1.ordinary, line2: totals.rentalRealEstate, line4a: gpTotal, line4c: gpTotal, line5: totals.interest,
+    line6a: totals.ordinaryDividends, line6b: totals.qualifiedDividends, line8: totals.shortTermGain, line9a: totals.longTermGain,
+    line13a: totals.charitableCash, line13c: totals.investmentInterest, line14a: sum((x) => x.selfEmploymentEarnings),
+    line19a: totals.distributions, line21: totals.foreignTaxPaid,
+    ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: totals.ubia, sstb: k.qbi.sstb } } : {}),
+  };
+  const totalReceipts = round2(receiptsBase + kk.line5 + kk.line6a + Math.max(0, kk.line8) + Math.max(0, kk.line9a));
+  if (page1.grossReceipts > 31_000_000 && page1.interest > 0) return skip(`gross receipts of ${page1.grossReceipts} with business interest need Form 8990, which isn't built`);
+
+  // ── Books (tax basis) ──
+  const ar = accrual ? round2(receiptsBase * b.receivables) : 0;
+  const allowance = accrual && page1.badDebts > 0 ? round2(ar * b.allowance) : 0;
+  const notesCurrent = round2(recourseTotal * b.currentPart);
+  const notesLongTerm = round2(recourseTotal - notesCurrent);
+  const nonrecourse = round2(totals.nonrecourse + totals.qualifiedNonrecourse);
+  const arB = round2(ar * b.beginAr), allowanceB = round2(allowance * b.beginAr);
+  const accB = round2(accEnd - depreciation);
+  const capital = (key: "beginning" | "ending") => round2(partners.reduce((a, x) => a + x.k1.capitalAccount![key], 0));
+  const noncashEnd = round2(ar - allowance + depreciable - accEnd + land);
+  const noncashB = round2(arB - allowanceB + depreciable - accB + land);
+  // More capital from the made-up partners when the property needs more than capital and debt provide.
+  const short = round2(Math.max(0, b.minCash - (debt + capital("ending") - noncashEnd), b.minCash - (debt + capital("beginning") - noncashB)));
+  if (short > 0) {
+    split(short, 0, w).forEach((extra, i) => {
+      const ca = made[i].k1.capitalAccount!;
+      ca.beginning = round2(ca.beginning + extra); ca.ending = round2(ca.ending + extra);
+    });
+  }
+  const sheet = (x: Omit<BalanceSheet, "totalAssets" | "totalLiabilitiesCapital">): BalanceSheet => ({
+    ...x,
+    totalAssets: round2(x.cash + x.receivables - x.allowance + x.depreciable - x.accumulatedDepreciation + x.land),
+    totalLiabilitiesCapital: round2(x.notesCurrent + x.nonrecourse + x.notesLongTerm + x.capital),
+  });
+  const end = sheet({
+    cash: round2(debt + capital("ending") - noncashEnd), receivables: ar, allowance, depreciable, accumulatedDepreciation: accEnd, land,
+    notesCurrent, nonrecourse, notesLongTerm, capital: capital("ending"),
+  });
+  const begin = sheet({
+    cash: round2(debt + capital("beginning") - noncashB), receivables: arB, allowance: allowanceB, depreciable, accumulatedDepreciation: accB, land,
+    notesCurrent, nonrecourse, notesLongTerm, capital: capital("beginning"),
+  });
+  const netIncome = sum(currentYearOf);
+  const m1 = { line1: netIncome, line3: gpTotal, line5: round2(netIncome + gpTotal), line9: round2(netIncome + gpTotal) };
+  const m2line5 = round2(capital("beginning") + sum((x) => x.capitalAccount!.contributed) + netIncome);
+  const m2 = {
+    line1: capital("beginning"), line2a: sum((x) => x.capitalAccount!.contributed), line3: netIncome, line5: m2line5,
+    line6a: sum((x) => x.capitalAccount!.withdrawals), line8: sum((x) => x.capitalAccount!.withdrawals), line9: capital("ending"),
+  };
+
+  // ── Analysis of Net Income: each partner's income and guaranteed payments, by partner type ──
+  const analysis: Analysis = { line1: m1.line9, general: { active: 0, passive: 0 }, limited: { active: 0, passive: 0 } };
+  for (const x of partners) {
+    const row = x.general ? analysis.general : analysis.limited;
+    const v = round2(currentYearOf(x.k1) + x.k1.guaranteedPayments);
+    if (x.k1.materialParticipation && !rental) row.active = round2(row.active + v); else row.passive = round2(row.passive + v);
+  }
+
+  const totalAssets = end.totalAssets;
+  if (totalAssets >= 10_000_000 || totalReceipts >= 35_000_000) {
+    return skip(`total assets of ${totalAssets} and total receipts of ${totalReceipts} need Schedule M-3, which isn't built`);
+  }
+  const representative = Math.max(0, partners.findIndex((x) => x.general));
+  const [activityCode, activityName, product] = act;
+  return {
+    partnership: {
+      k1Index, name: k.entityName, ein: k.ein, street: pStreet, city: pCity, state: pState, zip: pZip, entityType, started,
+      activityCode, activity: activityName, product, totalAssets, totalReceipts,
+      smallPartnership: totalReceipts < 250_000 && totalAssets < 1_000_000,
+      ...(form8825 ? { form8825 } : {}),
+      books: { begin, end, m1, m2 }, accounting: accrual ? "accrual" : "cash",
+      partners, representative, page1, k: kk, analysis, files1099s: r.files1099s,
+    },
+  };
+}
+
+/** The partnerships behind the household's 1065 K-1s (one result per K-1, built or skipped with a reason). */
+export function partnerships(t: FakeTaxpayer): PartnershipResult[] {
+  return includedK1s(t).map((k, i) => ({ k, i })).filter(({ k }) => k.type === "partnership").map(({ k, i }) => deriveOne(t, k, i));
+}
+
+/** A taxpayer record for a made-up partner, holding only their K-1 (so the K-1 map and statements can fill it). */
+export function partnerView(t: FakeTaxpayer, x: Partner): FakeTaxpayer {
+  return {
+    ...t, firstName: x.firstName, middleInitial: "", lastName: x.lastName, ssn: x.ssn,
+    streetAddress: x.street, city: x.city, state: x.state, zipCode: x.zip, phone: x.phone,
+    filingStatus: "Single", spouseFirstName: undefined, spouseLastName: undefined, spouseSSN: undefined,
+    k1s: [x.k1], w2Records: [], document: undefined,
+  } as unknown as FakeTaxpayer;
+}

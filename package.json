@@ -36,6 +36,7 @@
     "workpaper:profile": "ts-node --transpile-only scripts/workpaper-profile.ts",
     "workpaper:return": "ts-node --transpile-only scripts/workpaper-return.ts",
     "fill:1120s": "ts-node --transpile-only scripts/fill-1120s.ts",
+    "fill:1065": "ts-node --transpile-only scripts/fill-1065.ts",
     "reference-lines": "ts-node --transpile-only scripts/reference-lines.ts",
     "twe-check": "ts-node scripts/twe-check.ts",
     "forms": "ts-node --transpile-only -e \"const {FORM_REGISTRY}=require('./src/registry/forms');FORM_REGISTRY.filter((f)=>f.pdfAvailable!==false).forEach((f)=>console.log(f.id.padEnd(16),f.displayName));\"",

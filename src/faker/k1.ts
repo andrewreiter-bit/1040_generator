@@ -146,7 +146,13 @@ export function drawK1s(t: FakeTaxpayer, n: number): ScheduleK1[] {
   // Keep foreign taxes within the § 904(j) election ($300, $600 joint).
   const limit = t.filingStatus === "MFJ" ? 600 : 300;
   const foreign = k1s.reduce((a, k) => a + k.foreignTaxPaid, 0);
-  if (foreign > limit) k1s.forEach((k) => (k.foreignTaxPaid = round2(k.foreignTaxPaid * (limit / foreign))));
+  if (foreign > limit) k1s.forEach((k) => {
+    const scaled = round2(k.foreignTaxPaid * (limit / foreign));
+    // Item L's current-year increase is net of foreign taxes, so it moves by what was taken off.
+    const ca = k.capitalAccount;
+    if (ca) { const d = round2(k.foreignTaxPaid - scaled); ca.currentYear = round2(ca.currentYear + d); ca.ending = round2(ca.ending + d); }
+    k.foreignTaxPaid = scaled;
+  });
   return k1s;
 }
 
