@@ -225,7 +225,7 @@ const SCH_M2_1065: Record<string, string> = {
 };
 /** The Analysis of Net Income (Loss) per Return is a part of Form 1065 without a schedule letter. */
 const ANALYSIS = "Analysis of Net Income (Loss)";
-const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)", "17a": "Investment income" };
+const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)" };
 
 /**
  * Form 1120-S and Form 1125-E fields, named from their map keys: the schedule (K, L, M-1, M-2) matters

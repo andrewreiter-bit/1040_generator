@@ -112,8 +112,9 @@ function f1120s(): FieldMap {
   k(20, "K12a", (c) => c.k.line12a);
   k(22, "K12c", (c) => c.k.line12c);
   k(46, "K16d", (c) => c.k.line16d);
-  // 17a: investment income (interest and dividends); line 18: the reconciliation.
-  k(1, "K17a", (c) => c.k.line4 + c.k.line5a, 4);
+  // 17a (investment income) stays blank: no K-1 reports box 17 code A, and the household's can't change.
+  add("Page4.f4_1", "K17a", () => BLANK);
+  // Line 18: the reconciliation.
   add("Page4.f4_4", "K18", (c) => money(c.k.line18));
   // The template's formula for line 3c would print a figure from fields this map leaves blank.
   add("Page3.f3_7", "formula.f3_7", () => BLANK);
