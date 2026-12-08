@@ -48,6 +48,7 @@ test("S corporations: Schedule K is the sum of the K-1s, to the cent, and alloca
     const k1s = c.shareholders.map((s) => s.k1);
     const of = (key: keyof (typeof k1s)[number]) => sum(k1s.map((k) => Number(k[key] ?? 0)));
     assert.equal(of("ordinaryIncome"), c.k.line1, `${at}: line 1`);
+    assert.equal(of("rentalRealEstate"), c.k.line2, `${at}: line 2`);
     assert.equal(of("interest"), c.k.line4, `${at}: line 4`);
     assert.equal(of("ordinaryDividends"), c.k.line5a, `${at}: line 5a`);
     assert.equal(of("qualifiedDividends"), c.k.line5b, `${at}: line 5b`);
@@ -56,20 +57,21 @@ test("S corporations: Schedule K is the sum of the K-1s, to the cent, and alloca
     assert.equal(of("charitableCash"), c.k.line12a, `${at}: line 12a`);
     assert.equal(of("investmentInterest"), c.k.line12c, `${at}: line 12c`);
     assert.equal(of("distributions"), c.k.line16d, `${at}: line 16d`);
-    assert.equal(sum(k1s.map((k) => k.qbi!.w2Wages)), c.k.qbi!.w2Wages, `${at}: § 199A W-2 wages`);
+    if (c.k.qbi) assert.equal(sum(k1s.map((k) => k.qbi!.w2Wages)), c.k.qbi.w2Wages, `${at}: § 199A W-2 wages`);
     assert.equal(round2(c.k.line18), round2(c.k.line1 + c.k.line2 + c.k.line4 + c.k.line5a + c.k.line7 + c.k.line8a - c.k.line12a - c.k.line12c), `${at}: line 18`);
     // Percentages make 100%, shares make 1,000, and each K-1's share of a sizable total is near its percentage.
     assert.equal(Math.round(sum(c.shareholders.map((s) => s.pct)) * 1000) / 1000, 100, at);
     assert.equal(c.shareholders.reduce((a, s) => a + s.shares, 0), SHARES_OUTSTANDING, at);
     for (const s of c.shareholders) {
       assert.ok(s.pct > 0 && s.shares > 0, at);
+      if (Math.abs(c.k.line2) > 1000) assert.ok(Math.abs(s.k1.rentalRealEstate / c.k.line2 - s.pct / 100) < 0.002, `${at}: ${s.lastName}'s box 2 share`);
       if (Math.abs(c.k.line1) > 1000) assert.ok(Math.abs(s.k1.ordinaryIncome / c.k.line1 - s.pct / 100) < 0.002, `${at}: ${s.lastName}'s box 1 share`);
     }
   }
 });
 
 test("S corporations: page 1 adds up and its payroll is the corporation's W-2 wages", () => {
-  for (const { c, seed } of CORPS) {
+  for (const { c, seed } of CORPS.filter((x) => !x.c.form8825)) {
     const p = c.page1, at = `seed ${seed} ${c.name}`;
     assert.equal(round2(p.grossReceipts - p.returns), p.balance, `${at}: 1c`);
     assert.equal(p.totalIncome, p.balance, at);
@@ -81,12 +83,10 @@ test("S corporations: page 1 adds up and its payroll is the corporation's W-2 wa
   }
 });
 
-test("S corporations: rental corporations are skipped with a reason; the 1120-S map fills from the corporation", () => {
+test("S corporations: the 1120-S map fills from the corporation", () => {
   const t = loadProfile("k1_investor")(103, 2025);
   const results = sCorporations(t);
-  const rentals = includedK1s(t).filter((k) => k.type === "sCorp" && k.rentalRealEstate).length;
-  assert.equal(results.filter((r) => "skipped" in r && /Form 8825/.test(r.skipped)).length, rentals);
-  const c = results.find((r): r is { corp: SCorpReturn } => "corp" in r)!.corp;
+  const c = results.find((r): r is { corp: SCorpReturn } => "corp" in r && !r.corp.form8825)!.corp;
   const map = getFieldMap("f1120s", 2025)!;
   const view = { ...t, document: { source: t, sCorp: c } };
   const value = (key: string) => Object.values(map.fields).find((f) => f.key === key)!.value!(view);
@@ -109,7 +109,7 @@ test("S corporations: Schedule L balances, ties to item F and rolls forward with
     const b = c.books, at = `seed ${seed} ${c.name}`;
     for (const [when, x] of [["beginning", b.begin], ["end", b.end]] as const) {
       assert.equal(x.totalAssets, x.totalLiabilitiesEquity, `${at}: ${when} line 15 = line 27`);
-      assert.equal(x.totalAssets, round2(x.cash + x.receivables - x.allowance + x.depreciable - x.accumulatedDepreciation), `${at}: ${when} line 15`);
+      assert.equal(x.totalAssets, round2(x.cash + x.receivables - x.allowance + x.depreciable - x.accumulatedDepreciation + x.land), `${at}: ${when} line 15`);
       assert.ok(x.cash >= 0 && x.totalAssets > 0, `${at}: ${when} cash`);
       assert.ok(x.accumulatedDepreciation >= 0 && x.accumulatedDepreciation <= x.depreciable, `${at}: ${when} line 10b`);
       if (c.accounting === "cash") assert.equal(x.receivables + x.payables, 0, `${at}: cash method carries no receivables or payables`);
@@ -120,7 +120,8 @@ test("S corporations: Schedule L balances, ties to item F and rolls forward with
     assert.equal(round2(b.end.retainedEarnings - b.begin.retainedEarnings), round2(b.m1.line1 - c.k.line16d), `${at}: line 24 roll-forward`);
     assert.equal(b.m1.line8, c.k.line18, `${at}: M-1 line 8 = K line 18`);
     assert.equal(round2(b.m1.line4 - b.m1.line7), b.m1.line8, `${at}: M-1 line 8 = 4 - 7`);
-    assert.equal(round2(b.m1.line3a - b.m1.line6a), round2(b.bookDepreciation - c.page1.depreciation), `${at}: M-1 depreciation`);
+    const taxDepreciation = round2(c.page1.depreciation + sum((c.form8825?.properties ?? []).map((p) => p.depreciation)));
+    assert.equal(round2(b.m1.line3a - b.m1.line6a), round2(b.bookDepreciation - taxDepreciation), `${at}: M-1 depreciation`);
     // M-2 column (a): its year's changes are Schedule K line 18; it never ends negative.
     const m = b.m2;
     assert.equal(round2(m.line2 + m.line3 - m.line4 - m.line5), c.k.line18, `${at}: M-2 lines 2-5 = K line 18`);
@@ -132,21 +133,72 @@ test("S corporations: Schedule L balances, ties to item F and rolls forward with
   }
 });
 
+test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2, with page 1 blank", () => {
+  const rentals = CORPS.filter((x) => x.c.form8825);
+  assert.ok(rentals.length >= 50, `${rentals.length} rental corporations`);
+  for (const { c, seed, t } of rentals) {
+    const F = c.form8825!, at = `seed ${seed} ${c.name}`;
+    assert.equal(F.net, c.k.line2, `${at}: line 23 = Schedule K line 2`);
+    assert.equal(c.k.line1, 0, at);
+    assert.equal(c.page1.totalDeductions + c.page1.grossReceipts + c.page1.officers, 0, `${at}: page 1 is blank`);
+    assert.ok(F.properties.length >= 1 && F.properties.length <= 4, at);
+    for (const p of F.properties) {
+      assert.equal(p.expenses, sum([p.advertising, p.cleaning, p.insurance, p.interest, p.legal, p.taxes, p.repairs, p.utilities, p.wages, p.depreciation]), `${at}: line 18`);
+      assert.equal(round2(p.rents - p.expenses), p.net, `${at}: line 19`);
+      assert.ok(p.rents >= 0.5 * p.expenses, `${at}: rents cover half the costs`);
+      assert.ok(p.fairRentalDays > 300 && p.fairRentalDays <= 365, at);
+    }
+    assert.equal(F.income, sum(F.properties.map((p) => p.rents)), `${at}: line 20a`);
+    assert.equal(F.expenses, sum(F.properties.map((p) => p.expenses)), `${at}: line 20b`);
+    // The working owner's pay is on line 13; the other shareholders are investors, with no § 199A statement.
+    assert.equal(sum(F.properties.map((p) => p.wages)), c.officersElsewhere, at);
+    assert.equal(c.officersElsewhere, c.shareholders.find((s) => s.household)!.wages, at);
+    for (const s of c.shareholders.filter((x) => !x.household)) assert.ok(!s.officer && !s.k1.qbi && s.k1.activeParticipation === false, at);
+    // Schedule L: the buildings and land, depreciated straight-line (book = tax).
+    assert.equal(c.books.end.depreciable, sum(F.properties.map((p) => p.building)), at);
+    assert.equal(c.books.end.land, sum(F.properties.map((p) => p.land)), at);
+    assert.equal(c.books.bookDepreciation, sum(F.properties.map((p) => p.depreciation)), at);
+    assert.equal(c.books.m1.line3a + c.books.m1.line6a, 0, at);
+    assert.equal(c.totalReceipts, round2(F.income + c.k.line4 + c.k.line5a + Math.max(0, c.k.line7) + Math.max(0, c.k.line8a)), `${at}: total receipts`);
+    if (!c.form1125E) continue;
+    const e = getFieldMap("f1125e", 2025)!;
+    const view = { ...t, document: { source: t, sCorp: c } };
+    const ev = (key: string) => Object.values(e.fields).find((f) => f.key === key)!.value!(view);
+    assert.deepEqual([ev("line2"), ev("line3"), ev("line4")], [c.officersElsewhere.toFixed(2), c.officersElsewhere.toFixed(2), "0.00"], at);
+  }
+  const { c, t } = rentals[0];
+  const map = getFieldMap("f8825", 2025)!;
+  const view = { ...t, document: { source: t, sCorp: c } };
+  const value = (key: string) => Object.values(map.fields).find((f) => f.key === key)!.value!(view);
+  const A = c.form8825!.properties[0];
+  assert.equal(value("line1.A.address"), A.address);
+  assert.equal(value("line2a.A"), A.rents.toFixed(2));
+  assert.equal(value("line14.A"), A.depreciation.toFixed(2));
+  assert.equal(value("line19.A"), A.net.toFixed(2));
+  assert.equal(value("line23"), c.k.line2.toFixed(2));
+  assert.equal(Object.keys(map.fields).find((n) => map.fields[n].key === "line14.A"), "topmostSubform[0].Page1[0].Table_Lines2-17[0].Line14[0].f1_99[0]");
+  const k1120 = getFieldMap("f1120s", 2025)!;
+  const kv = (key: string) => Object.values(k1120.fields).find((f) => f.key === key)!.value!(view);
+  assert.equal(kv("K2"), c.k.line2.toFixed(2));
+  assert.equal(kv("L12.d"), c.books.end.land.toFixed(2));
+  assert.equal(kv("line22"), "0.00");
+});
+
 test("S corporations: Form 1125-E is attached at $500,000 of receipts and lists the officers' pay on line 7", () => {
   let attached = 0;
   for (const { c, seed, t } of CORPS) {
     const at = `seed ${seed} ${c.name}`;
-    assert.equal(c.form1125E, c.totalReceipts >= 500_000 && c.page1.officers > 0, at);
+    assert.equal(c.form1125E, c.totalReceipts >= 500_000 && c.page1.officers + c.officersElsewhere > 0, at);
     assert.equal(c.smallCorporation, c.totalReceipts < 250_000 && c.totalAssets < 250_000, at);
     const officers = c.shareholders.filter((s) => s.officer);
-    assert.equal(sum(officers.map((s) => s.wages)), c.page1.officers, `${at}: officers' pay`);
+    assert.equal(sum(officers.map((s) => s.wages)), round2(c.page1.officers + c.officersElsewhere), `${at}: officers' pay`);
     for (const s of officers) assert.ok(s.timePct > 0 && s.timePct <= 100, at);
     if (!c.form1125E) continue;
     attached++;
     const map = getFieldMap("f1125e", 2025)!;
     const view = { ...t, document: { source: t, sCorp: c } };
     const value = (key: string) => Object.values(map.fields).find((f) => f.key === key)!.value!(view);
-    assert.equal(value("line2"), c.page1.officers.toFixed(2), at);
+    assert.equal(value("line2"), round2(c.page1.officers + c.officersElsewhere).toFixed(2), at);
     assert.equal(value("line4"), c.page1.officers.toFixed(2), at);
     assert.equal(value("officer1.name"), `${officers[0].firstName} ${officers[0].lastName}`, at);
     assert.equal(value(`officer${officers.length + 1}.name`), "", at);

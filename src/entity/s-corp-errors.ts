@@ -6,11 +6,12 @@
  *
  * The household's K-1 is never touched: it must print as it does in the household's 1040 packet.
  *
- *   math            page 1 line 21 (total deductions) is off by a round amount, so it no longer adds up
- *                   and line 22 no longer equals line 6 less line 21
+ *   math            a total is off by a round amount, so it no longer adds up: page 1 line 21 (total
+ *                   deductions), or a rental corporation's Form 8825 line 20b (total expenses)
  *   k1-mismatch     a made-up shareholder's K-1 box no longer matches their share of Schedule K
  *   balance-sheet   Schedule L line 15, end of year, no longer matches item F or line 27
- *   officer-comp    Form 1125-E lines 2 and 4 no longer match page 1 line 7 (skipped without a 1125-E)
+ *   officer-comp    Form 1125-E's total (line 2, and line 4 when it repeats it) no longer matches its officers
+ *                   (skipped without a 1125-E)
  *   m1-mismatch     Schedule M-1 line 8 no longer equals Schedule K line 18 (skipped for a small
  *                   corporation, which leaves Schedule M-1 blank)
  *   missing-k1      a made-up shareholder's K-1 is left out, so the packet has fewer K-1s than item I
@@ -34,7 +35,7 @@ export function parseSCorpErrors(value: string | undefined): SCorpErrorSpec | nu
   return { types: types as SCorpErrorType[] };
 }
 
-const K1_BOXES = ["box1", "box4", "box5a", "box8a"];
+const K1_BOXES = ["box1", "box2", "box4", "box5a", "box8a"];
 
 /**
  * Inject errors into one corporation's documents. `household` is the household K-1's PDF, which is never
@@ -65,8 +66,10 @@ export async function injectSCorpErrors(args: {
 
   type Attempt = () => Promise<Omit<InjectedError, "id" | "household" | "type"> | null>;
   const attempts: Record<SCorpErrorType, Attempt> = {
-    math: () => shift(byForm("f1120s"), "line21", (before, after) =>
-      `Arithmetic error: Form 1120-S line 21 shows ${after}, but lines 7 through 20 add up to ${before} (and line 22 is figured from ${before}).`),
+    math: async () => (await shift(byForm("f1120s"), "line21", (before, after) =>
+      `Arithmetic error: Form 1120-S line 21 shows ${after}, but lines 7 through 20 add up to ${before} (and line 22 is figured from ${before}).`))
+      ?? shift(byForm("f8825"), "line20b", (before, after) =>
+        `Arithmetic error: Form 8825 line 20b shows ${after}, but the properties' line 18 expenses add up to ${before} (and line 23 is figured from ${before}).`),
     "k1-mismatch": async () => {
       const options: Array<{ d: Doc; key: string; names: string[] }> = [];
       for (const d of otherK1s()) for (const key of K1_BOXES) {
@@ -87,13 +90,16 @@ export async function injectSCorpErrors(args: {
     "officer-comp": async () => {
       const d = byForm("f1125e");
       if (!d) return null;
-      const names = [...(await fieldsFor(d, taxYear, { key: "line2" })), ...(await fieldsFor(d, taxYear, { key: "line4" }))];
-      const before = names.length ? d.fieldValues[names[0]] : "";
+      const line2 = await fieldsFor(d, taxYear, { key: "line2" });
+      const before = line2.length ? d.fieldValues[line2[0]] : "";
       if (!isAmount(before)) return null;
+      // Line 4 carries the same figure only when no officer pay is deducted elsewhere (line 3).
+      const names = [...line2, ...(await fieldsFor(d, taxYear, { key: "line4" })).filter((n) => d.fieldValues[n] === before)];
       const after = (num(before) + roundDelta(before)).toFixed(2);
       await setText(d, names, () => after);
+      const where = corp.officersElsewhere > 0 ? "line 3, the officers' pay on Form 8825 line 13" : "Form 1120-S line 7";
       return { formId: d.formId, document: d.docLabel, outputPath: d.outputPath, key: "line2", pdfFields: names, expected: before, actual: after,
-        description: `Officer compensation disagrees: Form 1125-E lines 2 and 4 show ${after}, but its officers add up to ${before}, the amount on Form 1120-S line 7.` };
+        description: `Officer compensation disagrees: Form 1125-E line 2 shows ${after}, but its officers add up to ${before}, the amount on ${where}.` };
     },
     "m1-mismatch": () => (corp.smallCorporation ? Promise.resolve(null) : shift(byForm("f1120s"), "M1.line8", (before, after) =>
       `Reconciliation error: Schedule M-1 line 8 shows ${after}, but Schedule K line 18 is ${before}.`)),

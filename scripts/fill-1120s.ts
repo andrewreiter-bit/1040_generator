@@ -2,7 +2,7 @@
  * npm run fill:1120s -- --profile k1_investor --seed 103 [-y 2025]
  *
  * Form 1120-S returns for the S corporations behind a household's Schedules K-1: one packet per
- * corporation (the 1120-S, Form 1125-E when total receipts reach $500,000, then every shareholder's K-1 with its statements) and an answer key beside it
+ * corporation (the 1120-S, Form 1125-E when total receipts reach $500,000, Form 8825 for a rental corporation, then every shareholder's K-1 with its statements) and an answer key beside it
  * in the same structure as a 1040 packet's, with an `entity` section holding the corporation's figures
  * and where it came from (the household's seed and K-1). The household's own K-1 prints exactly as it
  * does in the household's 1040 packet. See src/entity/s-corp.ts for what is built and what is skipped.
@@ -24,6 +24,7 @@ import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
 import { SCorpReturn, sCorporations, shareholderView } from "../src/entity/s-corp";
 import { SCORP_ERROR_TYPES, SCorpErrorSpec, injectSCorpErrors, parseSCorpErrors } from "../src/entity/s-corp-errors";
 import { InjectedError, flattenPdf } from "../src/packet/errors";
+import { keepPages } from "../src/packet/copies";
 
 const program = new Command()
   .option("-p, --profile <name>", "Household profile (default: the built-in random households)")
@@ -48,6 +49,7 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   let householdK1 = "";
   await fill("f1120s", { ...t, document: { source: t, sCorp: c } }, `Form 1120-S (${c.name})`, `c${n}`, 1, 1);
   if (c.form1125E) await fill("f1125e", { ...t, document: { source: t, sCorp: c } }, `Form 1125-E (${c.name})`, `c${n}_e`, 1, 1);
+  const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, sCorp: c } }, `Form 8825 (${c.name})`, `c${n}_r`, 1, 1) : undefined;
   for (const [j, s] of c.shareholders.entries()) {
     // The household's K-1 is filled from the household (as in its 1040 packet); the others from a record holding only theirs.
     const source = s.household ? t : shareholderView(t, s);
@@ -68,6 +70,9 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
     for (const w of r.warnings) console.log(chalk.yellow(`  ! ${w}`));
     for (const d of docs) await flattenPdf(d.outputPath);
   }
+  // Form 8825's page 2 lists properties 5 to 8; with four or fewer it isn't attached. (Trimmed once flattened:
+  // copying the page out drops the form's fields.)
+  if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1120s_${slug(c.name)}.pdf`;
   const merged = await mergePdfs(docs.map((d) => d.outputPath), name);
   const key = await buildAnswerKey({ packetPath: merged, documents: docs, households: [{ submission: 0, seed: t.seed, taxpayer: t }], taxYear, sameTaxpayer: false, errors });

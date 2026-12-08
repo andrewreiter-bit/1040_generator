@@ -1,6 +1,6 @@
 /**
- * Form 1120-S, 2025 PDF: page 1, Schedule B (pages 2–3), Schedule K, Schedules L, M-1 and M-2, and
- * Form 1125-E.
+ * Form 1120-S, 2025 PDF: page 1, Schedule B (pages 2–3), Schedule K, Schedules L, M-1 and M-2; Form
+ * 1125-E; and Form 8825 (Rev. December 2025) for a rental corporation.
  *
  * Filled from view.document.sCorp (src/entity/s-corp.ts). Text fields were placed from the form's XFA
  * labels; checkboxes, which have none, from their positions beside the printed questions (Yes is the
@@ -128,7 +128,9 @@ function f1120s(): FieldMap {
   for (const [row, n, l] of [["Line3", 17, "3"], ["Line4", 21, "4"], ["Line5", 25, "5"], ["Line6", 29, "6"], ["Line7", 33, "7"], ["Line8", 37, "8"], ["Line9", 41, "9"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);
   rows.push([`${A}.Line10a`, 45, "10a", (x) => x.depreciable, null]);
   rows.push([`${A}.Line10b`, 49, "10b", (x) => x.accumulatedDepreciation, (x) => x.depreciable - x.accumulatedDepreciation]);
-  for (const [row, n, l] of [["Line11a", 53, "11a"], ["Line11b", 57, "11b"], ["Line12", 61, "12"], ["Line13a", 65, "13a"], ["Line13b", 69, "13b"], ["Line14", 73, "14"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);
+  for (const [row, n, l] of [["Line11a", 53, "11a"], ["Line11b", 57, "11b"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);
+  rows.push([`${A}.Line12`, 61, "12", null, (x) => x.land]);
+  for (const [row, n, l] of [["Line13a", 65, "13a"], ["Line13b", 69, "13b"], ["Line14", 73, "14"]] as const) rows.push([`${A}.${row}`, n, l, null, null]);
   rows.push([`${A}.Line15`, 77, "15", null, (x) => x.totalAssets]);
   rows.push([`${Lb}.Line16`, 81, "16", null, (x) => x.payables]);
   rows.push([`${Lb}.Line17`, 85, "17", null, (x) => x.notesCurrent]);
@@ -199,10 +201,57 @@ function f1125e(): FieldMap {
     add(`${row}.f1_${n + 4}`, `officer${i + 1}.preferredPct`, () => BLANK, true);
     add(`${row}.f1_${n + 5}`, `officer${i + 1}.compensation`, (c) => (o(c) ? money(o(c).wages) : BLANK));
   }
-  add("Page1.f1_123", "line2", (c) => money(c.page1.officers));
-  add("Page1.f1_124", "line3", () => BLANK);
+  // Line 3: a rental corporation's officer pay is on Form 8825 line 13, not page 1 line 7.
+  add("Page1.f1_123", "line2", (c) => money(c.page1.officers + c.officersElsewhere));
+  add("Page1.f1_124", "line3", (c) => amt(c.officersElsewhere));
   add("Page1.f1_125", "line4", (c) => money(c.page1.officers));
   return { formId: "f1125e", taxYear: 2025, strict: true, fields };
 }
 
-export const F1120S_MAPS: FieldMap[] = [f1120s(), f1125e()];
+/** Form 8825, page 1: a rental corporation's properties A–D. Page 2 (properties 5–8) stays blank. */
+function f8825(): FieldMap {
+  const fields: Record<string, MappedField> = {};
+  const add = (path: string, key: string, value: (c: SCorpReturn) => string, text = false) => {
+    fields[full(path)] = { key, value: (t) => { const c = corp(t); return c?.form8825 ? value(c) : BLANK; }, ...(text ? { text } : {}) };
+  };
+  type P = NonNullable<SCorpReturn["form8825"]>["properties"][number];
+  const prop = (c: SCorpReturn, i: number): P | undefined => c.form8825!.properties[i];
+  const COL = ["A", "B", "C", "D"];
+  add("Page1.f1_1", "name", (c) => c.name, true);
+  add("Page1.f1_2", "ein", (c) => c.ein, true);
+  COL.forEach((col, i) => {
+    const n = 3 + i * 5, row = `Page1.Table_Line1.Row${col}`;
+    add(`${row}.Col_a.f1_${n}`, `line1.${col}.address`, (c) => prop(c, i)?.address ?? BLANK, true);
+    add(`${row}.Col_b.f1_${n + 1}`, `line1.${col}.type`, (c) => (prop(c, i) ? String(prop(c, i)!.type) : BLANK), true);
+    add(`${row}.Col_c.f1_${n + 2}`, `line1.${col}.otherInfo`, () => BLANK, true);
+    add(`${row}.Col_d.f1_${n + 3}`, `line1.${col}.fairRentalDays`, (c) => (prop(c, i) ? String(prop(c, i)!.fairRentalDays) : BLANK), true);
+    add(`${row}.Col_e.f1_${n + 4}`, `line1.${col}.personalUseDays`, (c) => (prop(c, i) ? "0" : BLANK), true);
+  });
+  // [row, first field, line, value]; line 14's column A field is named f1_99 in the PDF, like line 19's.
+  const lines: Array<[string, number, string, ((x: P) => number) | null]> = [
+    ["Line2a", 23, "2a", (x) => x.rents], ["Line2b", 27, "2b", null], ["Line2c", 31, "2c", (x) => x.rents],
+    ["Line3", 35, "3", (x) => x.advertising], ["Line4", 39, "4", null], ["Line5", 43, "5", (x) => x.cleaning], ["Line6", 47, "6", null],
+    ["Line7", 51, "7", (x) => x.insurance], ["Line8", 55, "8", (x) => x.interest], ["Line9", 59, "9", (x) => x.legal],
+    ["Line10", 63, "10", (x) => x.taxes], ["Line11", 67, "11", (x) => x.repairs], ["Line12", 71, "12", (x) => x.utilities],
+    ["Line13", 75, "13", (x) => x.wages], ["Line14", 79, "14", (x) => x.depreciation], ["Line15", 83, "15", null], ["Line16", 87, "16", null],
+    ["Line17", 91, "17", null], ["Line18", 95, "18", (x) => x.expenses], ["Line19", 99, "19", (x) => x.net],
+  ];
+  for (const [row, first, line, v] of lines) COL.forEach((col, i) => {
+    const n = line === "14" && i === 0 ? 99 : first + i;
+    add(`Page1.Table_Lines2-17.${row}.f1_${n}`, `line${line}.${col}`, (c) => {
+      const x = prop(c, i);
+      if (!x || !v) return BLANK;
+      return line === "19" ? money(v(x)) : amt(v(x));
+    });
+  });
+  add("Page1.f1_103", "line20a", (c) => money(c.form8825!.income));
+  add("Page1.f1_104", "line20b", (c) => money(c.form8825!.expenses));
+  for (const n of [105, 106, 107, 108, 109, 110, 111, 112]) add(`Page1.f1_${n}`.replace(/f1_(10[7-9]|11[0-2])$/, (m) => {
+    const k = Number(m.slice(3)); const item = Math.floor((k - 107) / 2) + 1;
+    return `Table_Line22b.Item${item}.${m}`;
+  }), `page1.f1_${n}`, () => BLANK, true);
+  add("Page1.f1_113", "line23", (c) => money(c.form8825!.net));
+  return { formId: "f8825", taxYear: 2025, strict: true, fields };
+}
+
+export const F1120S_MAPS: FieldMap[] = [f1120s(), f1125e(), f8825()];

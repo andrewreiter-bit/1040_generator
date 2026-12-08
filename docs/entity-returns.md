@@ -1,6 +1,6 @@
 # Entity returns: Form 1120-S
 
-`npm run fill:1120s` writes the Form 1120-S returns for the S corporations behind a household's Schedules K-1. Each corporation gets its own packet: the 1120-S (with Schedules B, K, L, M-1 and M-2), Form 1125-E when total receipts reach $500,000, then every shareholder's K-1 with its statements. An answer key sits beside each packet. The 1065 will follow the same pattern.
+`npm run fill:1120s` writes the Form 1120-S returns for the S corporations behind a household's Schedules K-1. Each corporation gets its own packet: the 1120-S (with Schedules B, K, L, M-1 and M-2), Form 1125-E when total receipts reach $500,000, Form 8825 for a rental corporation, then every shareholder's K-1 with its statements. An answer key sits beside each packet. The 1065 will follow the same pattern.
 
 ```bash
 npm run fill:1120s -- --profile k1_investor --seed 103
@@ -31,7 +31,18 @@ The household's K-1 is the fixed point:
   - Gross receipts are what it takes to reach line 22.
   - Depreciation (line 14) is on property placed in service before 2025, so no Form 4562 is attached; an S corporation attaches one only for property placed in service during the year. The property is the K-1's § 199A UBIA plus some older, fully depreciated property.
 - **Header and Schedule B:** the business activity (a specified service trade when the K-1 says so), the dates, the accounting method, and the Schedule B answers.
-- **Form 1125-E** lists every paid officer with their share of the stock and the time they give the business. Its total is page 1 line 7. It's attached when total receipts (line 1a plus Schedule K's income and net gains) are $500,000 or more.
+- **Form 1125-E** lists every paid officer with their share of the stock and the time they give the business. Its total is page 1 line 7, or Form 8825 line 13 for a rental corporation (line 3). It's attached when total receipts (line 1a, Form 8825's rents, and Schedule K's income and net gains) are $500,000 or more.
+
+## Rental corporations: Form 8825
+
+About 40% of the S corporation K-1s report rental real estate income (box 2) instead of ordinary business income. Their corporations have no trade or business:
+
+- **Page 1** is blank down to line 22, which is zero, and so is Schedule K line 1.
+- **Form 8825** lists one to four properties (single-family, multi-family or commercial) in the corporation's state, all rented the whole year with no personal use. Line 23 is Schedule K line 2, the household's box 2 divided by its share.
+- **Each property's expenses** come from its value: insurance, real estate taxes, repairs, cleaning, utilities, mortgage interest, legal fees, some advertising, and straight-line depreciation on the building (27.5 years, or 39 for commercial). Its rents are its expenses plus its share of the net income. A large loss or profit means more property, so rents always cover at least half of each property's expenses, and at most 2.5 times the corporation's.
+- **The working owner** (a household owner with a W-2 from the corporation) is paid from the rental activity: Form 8825 line 13, and Form 1125-E line 3. Employer payroll taxes would go on line 17 with Schedule A (Form 8825), which isn't built, so there are none. The made-up shareholders are passive investors.
+- **The books** carry the buildings (line 10a) and land (line 12) on Schedule L, and the mortgages on lines 17 and 20, paid down slowly. Book and tax depreciation are both straight-line, so Schedule M-1 has no difference.
+- **Form 8825's page 2** (properties 5 to 8) isn't attached.
 
 ## The books: Schedules L, M-1 and M-2
 
@@ -51,10 +62,10 @@ The books come from a second seeded stream, so adding them didn't move page 1's 
 
 | Type | What's wrong |
 |---|---|
-| `math` | Page 1 line 21 is off by a round amount, so it no longer adds up and line 22 no longer follows from it |
+| `math` | A total is off by a round amount, so it no longer adds up: page 1 line 21, or a rental corporation's Form 8825 line 20b |
 | `k1-mismatch` | A made-up shareholder's K-1 box no longer matches their share of Schedule K |
 | `balance-sheet` | Schedule L line 15, end of year, no longer matches item F or line 27 |
-| `officer-comp` | Form 1125-E lines 2 and 4 no longer match its officers or page 1 line 7 (skipped without a 1125-E) |
+| `officer-comp` | Form 1125-E's total no longer matches its officers or page 1 line 7 (skipped without a 1125-E) |
 | `m1-mismatch` | Schedule M-1 line 8 no longer equals Schedule K line 18 (skipped for a small corporation) |
 | `missing-k1` | A made-up shareholder's K-1 is left out, so the packet has fewer K-1s than item I counts |
 
@@ -69,19 +80,18 @@ The key has the same structure as a 1040 packet's: `packet` (with `returnType: "
 
 The household block is the household's, so a corporation can be traced back to the 1040 it feeds.
 
-`npm run reference-lines -- <key>.json` works on these keys too. The overview names the corporation, its state, business activity, accounting method and number of shareholders. Lines from Schedules K, L, M-1 and M-2 name their schedule ("Form 1120-S, Schedule L, line 15") and anchor on it, because their line numbers repeat page 1's. `--short` keeps page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2, and Form 1125-E's total.
+`npm run reference-lines -- <key>.json` works on these keys too. The overview names the corporation, its state, business activity, accounting method and number of shareholders. Lines from Schedules K, L, M-1 and M-2 name their schedule ("Form 1120-S, Schedule L, line 15") and anchor on it, because their line numbers repeat page 1's. Form 8825 lines name their property ("Repairs, property B (2761 Luettgen Cape)") and anchor on it. `--short` keeps page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2, Form 1125-E's total, and Form 8825's lines 19 to 23.
 
 ## Not built yet
 
 A corporation that needs one of these is skipped, and the command says why:
 
-- **Rental real estate (K-1 box 2).** It's reported on Form 8825. About 40% of the S corporation K-1s are rental.
 - **An owner's W-2 larger than the corporation's W-2 wages** as the K-1 implies them. This is about 1%; fixing it would change the household's K-1.
 
-- **Total assets of $10 million or more.** These need Schedule M-3. None of the current profiles produce one.
+- **Total assets of $10 million or more.** These need Schedule M-3. Three of the 136 rental corporations in the test households (seeds 100–159 of `k1_investor` and the random households) are this large, all where the household owns a small share of a large profit or loss; no business corporation is.
 
 Still to come:
 
 - **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a. Its PDF isn't in `forms_2025/` yet.
 - **Form 4562** for property placed in service in 2025, and **Form 1125-A** for cost of goods sold. Page 1 has no new property or cost of goods sold until these are mapped.
-- **Form 8825**, for the rental corporations.
+- **More than four rental properties** (Form 8825 page 2), Schedule A (Form 8825) for other deductions, and Form 4797 sales of rental property (line 21).
