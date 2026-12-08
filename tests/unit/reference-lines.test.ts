@@ -163,3 +163,51 @@ test("reference lines: form names, amounts and anchor words", () => {
   assert.equal(parseAmount("12-3456789"), null);
   assert.equal(norm("K-1 (P)"), "k 1 p");
 });
+
+test("reference lines: a Form 1120-S packet names its schedules and the corporation", () => {
+  const key = {
+    packet: { file: "corp.pdf", taxYear: 2025 },
+    households: [{ taxpayer: { firstName: "Pat", lastName: "Example", filingStatus: "MFJ", state: "SD" } }],
+    entity: { type: "1120-S", corporation: { name: "Acme Services Inc.", state: "MO", activity: "Administrative services", product: "Janitorial services", accounting: "cash", shareholders: [{}, {}] } },
+    documents: [
+      {
+        formId: "f1120s", household: 0, document: "Form 1120-S (Acme Services Inc.)", pages: { start: 1, end: 5 },
+        fields: [
+          { key: "B.activityCode", label: "B. Business activity code number", type: "dollar_amount", value: "561720", page: 1 },
+          { key: "line22", line: "22", label: "22. Ordinary business income (loss).", type: "dollar_amount", value: "500.00", page: 1 },
+          { key: "line14", label: "14. Depreciation from Form 4562 not claimed on Form 1125-A or elsewhere on return (attach Form 4562).", type: "dollar_amount", value: "90.00", page: 1 },
+          { key: "K1", label: "Page 3. Schedule K. 1. Ordinary business income (loss).", type: "dollar_amount", value: "500.00", page: 3 },
+          { key: "L15.d", label: "Row: 15. Total assets. Column: End of tax year. (d).", type: "tax_year", value: "2500.00", page: 4 },
+          { key: "L10b.a", label: "Row: 10b. Less accumulated depreciation.", type: "tax_year", value: "300.00", page: 4 },
+          { key: "M1.line8", label: "8. Income (loss) (Schedule K, line 18). Subtract line 7 from line 4.", type: "dollar_amount", value: "500.00", page: 5 },
+          { key: "M2.line8.a", label: "Row: 8. Balance at end of tax year.", type: "dollar_amount", value: "1200.00", page: 5 },
+        ],
+      },
+      {
+        formId: "f1125e", household: 0, document: "Form 1125-E (Acme Services Inc.)", pages: { start: 6, end: 6 },
+        fields: [
+          { key: "officer1.name", label: "Name", type: "full_name", value: "Jo Smith", page: 6 },
+          { key: "officer1.timePct", label: "(c)", type: "percentage", value: "100", page: 6 },
+          { key: "officer1.compensation", label: "(f)", type: "dollar_amount", value: "800.00", page: 6 },
+          { key: "line2", label: "Line 2. Total compensation of officers.", type: "dollar_amount", value: "800.00", page: 6 },
+        ],
+      },
+    ],
+  };
+  const r = referenceLines(key);
+  const by = (s: string) => r.lines.find((l) => l.source === s)!;
+  assert.deepEqual(r.lines.filter((l) => l.kind === "text").map((l) => l.item), ["Corporation name", "Tax year", "State", "Business activity", "Shareholders", "Accounting method"]);
+  assert.equal(by("entity.corporation.name").reference, "Acme Services Inc. Form 1120-S");
+  assert.equal(r.lines.find((l) => /activityCode|timePct/.test(l.source)), undefined, "codes and percentages aren't amounts");
+  assert.deepEqual([by("f1120s:line14").item, by("f1120s:line14").reference], ["Depreciation", "$90. Form 1120-S, line 14"]);
+  assert.deepEqual(by("f1120s:K1").locators[0], { form: "1120-S", schedule: "K", line: "1" });
+  assert.deepEqual([by("f1120s:L15.d").item, by("f1120s:L15.d").anchors[0]], ["Total assets, end of year, column (d)", ["schedule l", "15"]]);
+  assert.equal(by("f1120s:L10b.a").item, "Less accumulated depreciation, beginning of year, column (a)");
+  assert.equal(by("f1120s:M1.line8").reference, "$500. Form 1120-S, Schedule M-1, line 8");
+  assert.equal(by("f1120s:M2.line8.a").item, "Balance at end of tax year, accumulated adjustments account");
+  assert.deepEqual(by("f1125e:officer1.compensation").anchors[0], ["jo smith", "compensation"]);
+  assert.deepEqual(unmatchable(r.lines).map((l) => l.source), []);
+  const short = referenceLines(key, { short: true });
+  assert.deepEqual(short.lines.filter((l) => l.kind === "amount").map((l) => l.source),
+    ["f1120s:line22", "f1120s:line14", "f1120s:L15.d", "f1120s:M2.line8.a", "f1125e:line2"]);
+});

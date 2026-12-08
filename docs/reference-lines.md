@@ -28,6 +28,15 @@ The full file lists every printed value: 1,339 lines for the seed-103 `k1_invest
 
 It leaves out $0 values, the supporting forms (8995-A, 7203, 8582, 8949 and the rest), statements, worksheets and the return summary page. It also leaves out a line that repeats an amount already listed from the same form, such as 1z after 1a or 11b after 11a. The seed-103 packet comes to 166 lines. Most are from its 25 K-1s; a household with a couple of W-2s and 1099s comes to far fewer.
 
+## Form 1120-S packets
+
+The exporter reads the keys `npm run fill:1120s` writes, too (see [entity-returns.md](entity-returns.md)):
+
+- The overview is the corporation's: its name, the year, its state, business activity, accounting method and number of shareholders.
+- Lines from Schedules K, L, M-1 and M-2 name their schedule, as in "Form 1120-S, Schedule L, line 15", and anchor on it (`["schedule l", "15"]`), because their line numbers repeat page 1's. Schedule L lines say which date and column they're from: "Total assets, end of year, column (d)".
+- Each Form 1125-E officer's pay anchors on the officer's name. The business activity code and the percentages aren't listed as amounts.
+- `--short` keeps item F, page 1 lines 1a, 1c, 6, 7, 8, 14, 21 and 22, Schedule K, Schedule L lines 15, 24 and 27, Schedule M-1 lines 1 and 8, Schedule M-2 lines 1, 7 and 8, Form 1125-E line 2, and each K-1's income boxes. The seed-103 packets come to 27 to 48 lines each.
+
 ## What's in a line
 
 Each line has the original schema's fields:

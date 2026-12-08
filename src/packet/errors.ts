@@ -32,7 +32,8 @@ export type ErrorSpec = { count: number } | { types: ErrorType[] };
 
 export interface InjectedError {
   id: string;
-  type: ErrorType;
+  /** An ErrorType here; entity packets have their own (src/entity/s-corp-errors.ts). */
+  type: string;
   household: number;
   formId: string;
   document: string;
@@ -48,7 +49,7 @@ export interface InjectedError {
   removedAmounts?: Record<string, string>;
 }
 
-type Doc = { submission: number; seed: number; docLabel: string } & FillResult;
+export type Doc = { submission: number; seed: number; docLabel: string } & FillResult;
 
 const INFO_RETURN = /^(fw2|fw2g|f1099|f1098|f3921|f1095a|f5498)/;
 const MATH_LINES = ["line9", "line11", "line15", "line22", "line24", "line33"];
@@ -67,17 +68,17 @@ export function parseErrors(value: string | undefined): ErrorSpec | null {
 }
 
 /** Small seeded generator, so the same seed always injects the same errors. */
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = (seed * 2654435761) >>> 0 || 1;
   const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return { next, pick: <T>(xs: T[]): T => xs[Math.floor(next() * xs.length)], shuffle: <T>(xs: T[]): T[] => xs.map((x) => [next(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x) };
 }
 
-const num = (s: string) => parseFloat(s.replace(/[,$\s]/g, ""));
-const isAmount = (s: string | undefined) => !!s && /^-?[\d,]+(\.\d+)?$/.test(s.trim()) && num(s) !== 0;
+export const num = (s: string) => parseFloat(s.replace(/[,$\s]/g, ""));
+export const isAmount = (s: string | undefined) => !!s && /^-?[\d,]+(\.\d+)?$/.test(s.trim()) && num(s) !== 0;
 
 /** Field names in `doc` holding the given map key or IRS line, with a non-empty value. */
-async function fieldsFor(doc: Doc, taxYear: number, by: { key?: string; line?: string }): Promise<string[]> {
+export async function fieldsFor(doc: Doc, taxYear: number, by: { key?: string; line?: string }): Promise<string[]> {
   const map = getFieldMap(doc.formId, taxYear);
   let defs: Array<{ pdfFieldName: string; lineNumber?: string }> = [];
   try { defs = (await loadTemplate(doc.formId)).fields; } catch { defs = []; }
@@ -87,7 +88,7 @@ async function fieldsFor(doc: Doc, taxYear: number, by: { key?: string; line?: s
     .filter((n) => (doc.fieldValues[n] ?? "") !== "" && doc.fieldValues[n] !== "Off");
 }
 
-async function setText(doc: Doc, names: string[], value: (old: string) => string): Promise<void> {
+export async function setText(doc: Doc, names: string[], value: (old: string) => string): Promise<void> {
   const pdf = await PDFDocument.load(await fs.readFile(doc.outputPath), { ignoreEncryption: true });
   const form = pdf.getForm();
   for (const n of names) {
