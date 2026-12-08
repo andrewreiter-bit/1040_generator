@@ -210,7 +210,7 @@ test("reference lines: a Form 1120-S packet names its schedules and the corporat
   assert.equal(by("entity.corporation.name").reference, "Acme Services Inc. Form 1120-S");
   assert.equal(r.lines.find((l) => /activityCode|timePct/.test(l.source)), undefined, "codes and percentages aren't amounts");
   assert.deepEqual([by("f1120s:line14").item, by("f1120s:line14").reference], ["Depreciation", "$90. Form 1120-S, line 14"]);
-  assert.deepEqual(by("f1120s:K1").locators[0], { form: "1120-S", schedule: "K", line: "1" });
+  assert.deepEqual(by("f1120s:K1").locators?.[0], { form: "1120-S", schedule: "K", line: "1" });
   assert.deepEqual([by("f1120s:L15.d").item, by("f1120s:L15.d").anchors[0]], ["Total assets, end of year, column (d)", ["schedule l", "15"]]);
   assert.equal(by("f1120s:L10b.a").item, "Less accumulated depreciation, beginning of year, column (a)");
   assert.equal(by("f1120s:M1.line8").reference, "$500. Form 1120-S, Schedule M-1, line 8");
