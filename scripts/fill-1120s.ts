@@ -1,0 +1,94 @@
+/**
+ * npm run fill:1120s -- --profile k1_investor --seed 103 [-y 2025]
+ *
+ * Form 1120-S returns for the S corporations behind a household's Schedules K-1: one packet per
+ * corporation (the 1120-S, then every shareholder's K-1 with its statements) and an answer key beside it
+ * in the same structure as a 1040 packet's, with an `entity` section holding the corporation's figures
+ * and where it came from (the household's seed and K-1). The household's own K-1 prints exactly as it
+ * does in the household's 1040 packet. See src/entity/s-corp.ts for what is built and what is skipped.
+ */
+import { Command } from "commander";
+import chalk from "chalk";
+import fs from "fs-extra";
+import path from "path";
+import { PDFDocument } from "pdf-lib";
+import { loadProfile, profileName } from "../src/faker/profiles";
+import { FakeTaxpayer } from "../src/faker/taxpayer";
+import { useYearFolders, outputDir } from "../src/config/paths";
+import { runForm } from "../src/pipeline/runner";
+import { mergePdfs } from "../src/merger/index";
+import { PacketDocument, buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
+import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
+import { SCorpReturn, sCorporations, shareholderView } from "../src/entity/s-corp";
+
+const program = new Command()
+  .option("-p, --profile <name>", "Household profile (default: the built-in random households)")
+  .option("-s, --seed <n>", "Household seed", "1")
+  .option("-y, --year <n>", "Tax year (2025 only for now)", "2025")
+  .option("--keep", "Keep the individual PDFs after merging")
+  .parse(process.argv);
+const opts = program.opts();
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: string | undefined): Promise<string> {
+  const taxYear = t.taxYear;
+  const docs: PacketDocument[] = [];
+  const fill = async (formId: string, view: FakeTaxpayer, label: string, suffix: string, docIndex: number, docCount: number) => {
+    const r = await runForm({ formId, taxpayer: view, docSuffix: suffix, flatten: true });
+    const doc: PacketDocument = { ...r, submission: 0, seed: t.seed, docIndex, docCount, docLabel: label };
+    docs.push(doc);
+    return doc;
+  };
+  await fill("f1120s", { ...t, document: { source: t, sCorp: c } }, `Form 1120-S (${c.name})`, `c${n}`, 1, 1);
+  for (const [j, s] of c.shareholders.entries()) {
+    // The household's K-1 is filled from the household (as in its 1040 packet); the others from a record holding only theirs.
+    const source = s.household ? t : shareholderView(t, s);
+    const index = s.household ? c.k1Index : 0;
+    const d = await fill("f1120ssk1", { ...source, document: { source, k1Index: index } },
+      `K-1 (1120-S) #${j + 1} (${s.firstName} ${s.lastName})`, `c${n}_k${j + 1}`, j + 1, c.shareholders.length);
+    const st = k1Statements(source, s.k1, index);
+    const before = (await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true })).getPageCount();
+    const startPages = await appendK1Statements(d.outputPath, st, taxYear);
+    const pagesAdded = (await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true })).getPageCount() - before;
+    d.k1Statements = { statements: st, startPages, pagesAdded };
+  }
+  const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1120s_${slug(c.name)}.pdf`;
+  const merged = await mergePdfs(docs.map((d) => d.outputPath), name);
+  const key = await buildAnswerKey({ packetPath: merged, documents: docs, households: [{ submission: 0, seed: t.seed, taxpayer: t }], taxYear, sameTaxpayer: false });
+  const k1 = c.shareholders.find((s) => s.household)!;
+  (key.packet as Record<string, unknown>).returnType = "1120-S";
+  key.entity = {
+    type: "1120-S",
+    derivedFrom: {
+      household: { profile: profile ?? null, seed: t.seed, taxYear },
+      k1Index: c.k1Index,
+      note: `Every total is the household's K-1 amount divided by its ${k1.pct}% share; the household's K-1 prints as it does in its 1040 packet.`,
+    },
+    corporation: c,
+  };
+  await saveAnswerKey(merged, key);
+  if (!opts.keep) for (const d of docs) if (path.resolve(d.outputPath) !== path.resolve(merged)) await fs.remove(d.outputPath);
+  return merged;
+}
+
+(async () => {
+  const taxYear = parseInt(opts.year, 10);
+  if (taxYear !== 2025) { console.error(chalk.red("Form 1120-S is mapped for 2025 only.")); process.exit(1); }
+  const profile = opts.profile ? profileName(String(opts.profile)) : undefined;
+  if (profile) process.env.PACKET_PROFILE = profile;
+  const folders = useYearFolders(taxYear);
+  const t = loadProfile(profile)(parseInt(opts.seed, 10), taxYear);
+  const results = sCorporations(t);
+  console.log(chalk.gray(`\nTax year ${taxYear}: forms from ${folders.forms}/; household seed ${t.seed}${profile ? ` (${profile})` : ""}: ${results.length} S corporation K-1(s)\n`));
+  if (!results.length) { console.log("  This household has no S corporation K-1s."); return; }
+  let n = 0;
+  for (const r of results) {
+    if ("skipped" in r) { console.log(chalk.yellow(`  – ${r.entityName}: skipped (${r.skipped})`)); continue; }
+    n++;
+    const out = await packet(t, r.corp, n, profile);
+    const pages = (await PDFDocument.load(await fs.readFile(out), { ignoreEncryption: true })).getPageCount();
+    console.log(chalk.green(`  ✓ ${r.corp.name}: ${path.relative(process.cwd(), out)} (${pages} pages, ${r.corp.shareholders.length} shareholders)`));
+  }
+  console.log(chalk.gray(`\n${n} packet(s) in ${path.relative(process.cwd(), outputDir())}/`));
+})().catch((e) => { console.error(chalk.red(e?.stack ?? e)); process.exit(1); });

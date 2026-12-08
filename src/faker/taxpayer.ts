@@ -532,6 +532,8 @@ export type FilingStatus = "Single" | "MFJ" | "MFS" | "HOH" | "QSS";
  */
 export interface DocumentContext {
   source: FakeTaxpayer;
+  /** Form 1120-S: the S corporation this return is for (src/entity/s-corp.ts). */
+  sCorp?: import("../entity/s-corp").SCorpReturn;
   /** Index into computeReturn(source).scheduleC. */
   scheduleCIndex?: number;
   /** Whose Schedule SE this is. */
@@ -619,6 +621,8 @@ export interface ScheduleK1 {
   capitalAccount?: { beginning: number; contributed: number; currentYear: number; withdrawals: number; ending: number };
   /** 1065 item K: share of liabilities at year end. */
   liabilities?: { nonrecourse: number; qualifiedNonrecourse: number; recourse: number };
+  /** 1120-S item H: the shareholder's shares, when set (otherwise the percentage of 1,000 shares, rounded). */
+  shares?: number;
   /** S corporation: Form 7203 inputs (stock basis at the start of the year; contributions this year). */
   stockBasis?: { beginning: number; contributions: number; acquired: "original" | "purchased" | "inherited" | "gift" };
 }
