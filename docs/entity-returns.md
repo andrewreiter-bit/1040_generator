@@ -29,7 +29,7 @@ The household's K-1 is the fixed point:
   - Salaries (line 8) are the rest of the payroll.
   - The other deductions are drawn: payroll taxes, rent, repairs, advertising, benefits and pension, and sometimes interest and bad debts.
   - Gross receipts are what it takes to reach line 22.
-  - Depreciation (line 14) is on property placed in service before 2025, so no Form 4562 is attached; an S corporation attaches one only for property placed in service during the year. The property is the K-1's § 199A UBIA plus some older, fully depreciated property.
+  - Depreciation (line 14) is on the K-1's § 199A UBIA plus some older, fully depreciated property. About a third of the corporations also placed property in service during 2025, so they attach Form 4562 and line 14 is its line 22 (see [Form 4562](#form-4562)).
 - **Header and Schedule B:** the business activity (a specified service trade when the K-1 says so), the dates, the accounting method, and the Schedule B answers.
 - **Form 1125-E** lists every paid officer with their share of the stock and the time they give the business. Its total is page 1 line 7, or Form 8825 line 13 for a rental corporation (line 3). It's attached when total receipts (line 1a, Form 8825's rents, and Schedule K's income and net gains) are $500,000 or more.
 
@@ -49,7 +49,7 @@ About 40% of the S corporation K-1s report rental real estate income (box 2) ins
 The books come from a second seeded stream, so adding them didn't move page 1's draws. They tie together the way a reviewer checks them:
 
 - **Schedule L balances** at both dates, and line 15 at year end is item F.
-- **Depreciation.** Line 10a is the depreciable property. Line 10b, accumulated depreciation per books, moves by the books' straight-line depreciation, which differs from page 1 line 14 in about two-thirds of corporations.
+- **Depreciation.** Line 10a is the depreciable property; it grows by the cost of anything placed in service during the year. Line 10b, accumulated depreciation per books, moves by the books' straight-line depreciation, which differs from page 1 line 14 in about two-thirds of corporations, and in every corporation that takes a special allowance on Form 4562.
 - **Schedule M-1.** That book-tax depreciation difference is the only M-1 item (line 3a or 6a), so line 8 equals Schedule K line 18. Nothing else can differ: a nondeductible expense or tax-exempt income would reach box 16 of the household's K-1, which is fixed.
 - **Schedule M-2.** Column (a), the accumulated adjustments account, moves by Schedule K line 18 less distributions, and it never ends negative. Columns (b) to (d) are blank. About a quarter of the corporations were C corporations before their S election (item A later than item E); they're taken to have no accumulated earnings and profits left, so column (c) and Schedule K line 17c stay blank. Earnings and profits would bring the tax on excess passive investment income (line 23a), which would change the household's K-1.
 - **Retained earnings** (line 24) move by book income (M-1 line 1) less distributions. They differ from the accumulated adjustments account by the cumulative book-tax depreciation difference.
@@ -68,6 +68,7 @@ The books come from a second seeded stream, so adding them didn't move page 1's 
 | `officer-comp` | Form 1125-E's total no longer matches its officers or page 1 line 7 (skipped without a 1125-E) |
 | `m1-mismatch` | Schedule M-1 line 8 no longer equals Schedule K line 18 (skipped for a small corporation) |
 | `missing-k1` | A made-up shareholder's K-1 is left out, so the packet has fewer K-1s than item I counts |
+| `depreciation` | Form 4562 line 22 no longer adds up or matches page 1 line 14 (skipped without a Form 4562) |
 
 Everything is drawn from the corporation's own seeded stream, so the household and its 1040 packet don't change. `npm test` checks this with the 1040 snapshot test.
 
@@ -107,7 +108,7 @@ Each partnership gets its own packet: the 1065 (page 1, Schedule B with the part
 
 The books are on the tax basis, as every K-1's item L is:
 
-- **Schedule M-1.** Book and tax depreciation are the same. Line 1 (net income per books) is the partners' item L current-year amounts added up, line 3 is guaranteed payments, and line 9 is the Analysis of Net Income line 1.
+- **Schedule M-1.** Book and tax depreciation are the same, Form 4562's special allowance included. Line 1 (net income per books) is the partners' item L current-year amounts added up, line 3 is guaranteed payments, and line 9 is the Analysis of Net Income line 1.
 - **Schedule M-2** is the partners' item L added up. Line 1 and line 9 are Schedule L line 21 at the two dates.
 - **Analysis of Net Income.** Line 2 splits line 1 by partner. Every partner is an individual: general or limited, active when they materially participate in a business (never for a rental).
 - **Schedule L balances** at both dates, and line 14 at year end is item F. Cash is what makes it balance. When the property needs more than the capital and debt provide, the made-up partners' beginning capital is raised.
@@ -126,6 +127,7 @@ The books are on the tax basis, as every K-1's item L is:
 | `capital-account` | A made-up partner's item L ending capital no longer follows from the lines above it |
 | `m2-mismatch` | Schedule M-2 line 9 no longer equals Schedule L line 21, end of year |
 | `missing-k1` | A made-up partner's K-1 is left out, so the packet has fewer K-1s than item I counts |
+| `depreciation` | Form 4562 line 22 no longer adds up or matches page 1 lines 16a and 16c (skipped without a Form 4562) |
 
 ### The answer key
 
@@ -135,11 +137,25 @@ The key is the 1120-S's, with `returnType: "1065"` and `entity.partnership` hold
 
 Over the first 200 `k1_investor` households, 1,629 of the 2,075 partnership K-1s get a 1065 (517 of them rental). The rest are skipped, and the command says why:
 
-- **Schedule M-3** (395): total assets of $10 million or more, or total receipts of $35 million or more. A household's share is 0.5% to 15%, so a large K-1 or a large item K debt implies a large partnership.
+- **Schedule M-3** (394): total assets of $10 million or more, or total receipts of $35 million or more. A household's share is 0.5% to 15%, so a large K-1 or a large item K debt implies a large partnership.
 - **Guaranteed payments from a rental partnership** (51): they'd go on Form 8825 line 17 with Schedule A (Form 8825), which isn't built.
-- **Form 8990**: gross receipts over $31 million with business interest. None so far.
+- **Form 8990** (1): gross receipts over $31 million with business interest.
 
 One simplification is not skipped: **loss-year syndicates**. About a quarter of the partnerships (393 of the 1,629) have a loss, mostly allocated to limited or nonparticipating partners, plus interest expense. Strictly, such a partnership is a tax shelter (§§ 448(d)(3) and 1256(e)(3)(B)): it can't use the cash method, and it must file Form 8990 (Schedule B question 24c). For now they're built as ordinary partnerships: about 60% use the cash method and all answer No to question 24.
+
+## Form 4562
+
+About half the business corporations and partnerships placed property in service during 2025, so they attach Form 4562 (an S corporation or partnership files one only then, or for § 179, listed property or new amortization). Over the first 200 `k1_investor` households that's 330 of the 1,046 S corporations built and 531 of the 1,629 partnerships. Rental entities don't: their buildings were all placed in service at least two years ago.
+
+- **The additions** are one to three assets: computer and office equipment (5-year property), furniture and machinery (7-year), and qualified improvement property (15-year, straight line). Their cost is 5% to 40% of the K-1's § 199A UBIA, which already includes them (property placed in service during the year is qualified property), so the K-1 doesn't change. Older property's MACRS is line 17, on the rest of the UBIA.
+- **Special allowance (line 14).** Property acquired after January 19, 2025 takes the 100% allowance. About a fifth of the assets were acquired before then and placed in service by April; they take 40%, and MACRS on the rest goes on line 19 with the half-year convention (200% declining balance, or straight line for the 15-year property). No more than 40% of the cost is placed in service in October to December, so the mid-quarter convention never applies.
+- **Line 22** is page 1's depreciation: Form 1120-S line 14, or Form 1065 lines 16a and 16c.
+- **Nothing reaches the household's K-1**, which is fixed. There's no § 179 expense, which would pass through on Schedule K and every K-1. Property that takes the special allowance has no AMT depreciation adjustment (§ 168(k)(2)(G)), so Schedule K's AMT line stays blank.
+- **The books.** Schedule L's depreciable property grows by the additions' cost. A corporation's books depreciate them straight-line, unless its books already follow tax, so the allowance adds to the Schedule M-1 depreciation difference. A partnership's books are on the tax basis and take the allowance too.
+- **Part I (§ 179), Parts V and VI** are blank.
+- **The answer key** names line 14 (special depreciation allowance), line 17, each line 19 row's basis and deduction ("7-year property, depreciation deduction"), and line 22. `--short` keeps lines 14, 17 and 22.
+
+The additions come from their own seeded stream, so an entity without a Form 4562 prints as it did before: over the first 200 `k1_investor` households, every such corporation and partnership is identical to the earlier output. With `--errors`, the new `depreciation` type changes which errors are drawn, in every packet. Higher receipts moved one partnership from the Schedule M-3 skip to the Form 8990 skip.
 
 ## Not built yet
 
@@ -154,5 +170,6 @@ Still to come:
 - **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a, and **Schedule D (Form 1065)** behind lines 8 and 9a. Their PDFs aren't in `forms_2025/` yet.
 - **Schedules K-2 and K-3 (Form 1065)** for a partnership whose K-1s report foreign taxes (line 21).
 - **Schedule M-3 (Form 1065)** for the largest partnerships, which are skipped for now.
-- **Form 4562** for property placed in service in 2025, and **Form 1125-A** for cost of goods sold. Page 1 has no new property or cost of goods sold until these are mapped.
+- **Form 1125-A** for cost of goods sold. Page 1 has no cost of goods sold until it's mapped.
+- **Form 4562 for rental activities** (a property bought during the year), which would need one Form 4562 for each activity.
 - **More than four rental properties** (Form 8825 page 2), Schedule A (Form 8825) for other deductions, and Form 4797 sales of rental property (line 21).

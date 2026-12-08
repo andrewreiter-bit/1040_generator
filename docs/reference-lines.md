@@ -35,8 +35,9 @@ The exporter reads the keys `npm run fill:1120s` writes, too (see [entity-return
 - The overview is the corporation's: its name, the year, its state, business activity, accounting method and number of shareholders.
 - Lines from Schedules K, L, M-1 and M-2 name their schedule, as in "Form 1120-S, Schedule L, line 15", and anchor on it (`["schedule l", "15"]`), because their line numbers repeat page 1's. Schedule L lines say which date and column they're from: "Total assets, end of year, column (d)".
 - Each Form 1125-E officer's pay anchors on the officer's name. The business activity code and the percentages aren't listed as amounts.
+- Form 4562 lines name the line ("Special depreciation allowance", "MACRS deductions for assets placed in service in prior tax years", "Total depreciation"), and each line 19 row its recovery class and column ("7-year property, depreciation deduction"). The recovery period, convention and method aren't listed.
 - Form 8825 lines name their property and its street ("Depreciation, property A (12548 Ruecker Mews)") and anchor on the property (`["property a", "14"]`). The property type codes and day counts aren't listed as amounts.
-- `--short` keeps item F, page 1 lines 1a, 1c, 6, 7, 8, 14, 21 and 22, Schedule K, Schedule L lines 15, 24 and 27, Schedule M-1 lines 1 and 8, Schedule M-2 lines 1, 7 and 8, Form 1125-E line 2, Form 8825 lines 19 (each property), 20a, 20b and 23, and each K-1's income boxes. The seed-103 packets come to 27 to 47 lines each.
+- `--short` keeps item F, page 1 lines 1a, 1c, 6, 7, 8, 14, 21 and 22, Schedule K, Schedule L lines 15, 24 and 27, Schedule M-1 lines 1 and 8, Schedule M-2 lines 1, 7 and 8, Form 1125-E line 2, Form 8825 lines 19 (each property), 20a, 20b and 23, Form 4562 lines 14, 17 and 22, and each K-1's income boxes. The seed-103 packets come to 28 to 47 lines each.
 
 ## Form 1065 packets
 
@@ -45,7 +46,7 @@ The keys `npm run fill:1065` writes work the same way:
 - The overview is the partnership's: its name, the year, its state, entity type (Schedule B question 1), business activity, accounting method and number of partners.
 - Lines from Schedules K, L, M-1 and M-2 name their schedule. The Analysis of Net Income (Loss) is named as it is printed ("Form 1065, Analysis of Net Income (Loss), line 1") and anchors on it (`["analysis of net income", "1"]`). Its line 2 cells name the partner type: "Limited partners, individual (passive)".
 - The business code and the number of K-1s aren't listed as amounts. Form 8825 lines are named as for an S corporation.
-- `--short` keeps item F, page 1 lines 1a, 1c, 8, 9, 10, 22 and 23, Schedule K, the Analysis of Net Income line 1, Schedule L lines 14, 21 and 22, Schedule M-1 lines 1, 5 and 9, Schedule M-2 lines 1, 3 and 9, Form 8825's totals and each K-1's income boxes. The seed-104 packets come to 22 to 38 lines each.
+- `--short` keeps item F, page 1 lines 1a, 1c, 8, 9, 10, 22 and 23, Schedule K, the Analysis of Net Income line 1, Schedule L lines 14, 21 and 22, Schedule M-1 lines 1, 5 and 9, Schedule M-2 lines 1, 3 and 9, Form 8825's totals, Form 4562 lines 14, 17 and 22, and each K-1's income boxes. The seed-104 packets come to 23 to 41 lines each.
 
 ## What's in a line
 
