@@ -111,8 +111,8 @@ test("partnerships: Schedule L balances and its liabilities and capital are the 
       assert.equal(bs.capital, sum(c.partners.map((x) => x.k1.capitalAccount![when === "begin" ? "beginning" : "ending"])));
     }
     assert.equal(c.totalAssets, c.books.end.totalAssets);
-    assert.ok(c.totalAssets < 50_000_000);
     assert.equal(!!c.m3, c.totalAssets >= 10_000_000);
+    assert.equal(!!c.m3?.parts, c.totalAssets >= 50_000_000);
   }
 });
 
