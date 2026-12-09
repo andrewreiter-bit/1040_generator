@@ -200,13 +200,15 @@ function f1065(): FieldMap {
   }
 
   // ── Schedule M-1 (tax-basis books): guaranteed payments are the only reconciling item ──
-  add("Page6.SchM-1_Left.f6_126", "M1.line1", (c) => money(c.books.m1.line1));
+  // Schedule M-1 is blank when Schedule M-3 Parts II and III take its place ($50 million or more of total assets).
+  const m1 = (v: (c: PartnershipReturn) => string) => (c: PartnershipReturn) => (c.m3?.parts ? BLANK : v(c));
+  add("Page6.SchM-1_Left.f6_126", "M1.line1", m1((c) => money(c.books.m1.line1)));
   for (const n of [127, 128, 130, 131, 132]) add(`Page6.SchM-1_Left.f6_${n}`, `M1.f6_${n}`, () => BLANK);
-  add("Page6.SchM-1_Left.f6_129", "M1.line3", (c) => amt(c.books.m1.line3));
-  add("Page6.SchM-1_Left.f6_133", "M1.line5", (c) => money(c.books.m1.line5));
+  add("Page6.SchM-1_Left.f6_129", "M1.line3", m1((c) => amt(c.books.m1.line3)));
+  add("Page6.SchM-1_Left.f6_133", "M1.line5", m1((c) => money(c.books.m1.line5)));
   for (const n of [134, 135, 136, 137, 138, 139]) add(`Page6.SchM-1_Right.f6_${n}`, `M1.f6_${n}`, () => BLANK);
   add("Page6.SchM-1_Right.f6_140", "M1.line8", () => BLANK);
-  add("Page6.SchM-1_Right.f6_141", "M1.line9", (c) => money(c.books.m1.line9));
+  add("Page6.SchM-1_Right.f6_141", "M1.line9", m1((c) => money(c.books.m1.line9)));
 
   // ── Schedule M-2: the partners' capital accounts ──
   add("Page6.SchM-2_Left.f6_142", "M2.line1", (c) => money(c.books.m2.line1));

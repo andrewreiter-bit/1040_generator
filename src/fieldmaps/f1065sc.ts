@@ -2,7 +2,7 @@
  * Schedule C (Form 1065) (Rev. December 2014), additional information for Schedule M-3 filers: attached
  * by every partnership that files Schedule M-3 (src/entity/partnership.ts, ScheduleM3). All six answers
  * are No for the partnerships built here: no transfers with partners needing disclosure under Regs.
- * § 1.707-8, no Schedule M-3 Part II lines 7 and 8 (Parts II and III aren't completed), no intangible
+ * § 1.707-8, nothing on Schedule M-3 Part II lines 7 and 8 (no income from other partnerships), no intangible
  * assets moving to or from related persons, and no change in an accounting principle or a tax accounting
  * method.
  *

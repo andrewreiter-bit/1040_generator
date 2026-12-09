@@ -61,7 +61,7 @@ export interface ReferenceOptions {
    * For a Form 1120-S or 1065 packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
    * Form 1125-E's total, Form 1125-A's inventories and cost of goods sold, Form 4562 lines 14, 17 and 22, and
    * Form 8825's lines 19 to 23, Schedule A (Form 8825)'s total for each property (line 31), and Schedule M-3 (Form 1065)
-   * Part I line 11.
+   * Part I line 11 and Part II line 26, columns (a) and (d).
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
@@ -87,7 +87,8 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
   f1125a: (_, k) => /^line[178]$/.test(k),
   f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
-  f1065sm3: (_, k) => k === "line11",
+  // Part I line 11; and Part II line 26 when Parts II and III replace Schedule M-1.
+  f1065sm3: (_, k) => k === "line11" || /^part2\.line26\.[ad]$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -223,6 +224,26 @@ const F1065SM3: Record<string, [string, string]> = {
   "line12a.liabilities": ["12a", "Total liabilities, included on Part I, line 4"],
   "C.amount": ["C", "Total receipts for the tax year"],
 };
+/** Schedule M-3 (Form 1065) Parts II and III: the lines filled here, and the four columns. */
+const F1065SM3_PART2: Record<string, string> = {
+  "6": "U.S. dividends", "11": "Interest income", "15": "Cost of goods sold", "21a": "Book gain or loss on dispositions of assets",
+  "21b": "Gross capital gains from Schedule D", "21c": "Gross capital losses from Schedule D", "23": "Total income (loss) items",
+  "24": "Total expense/deduction items", "25": "Other items with no differences", "26": "Reconciliation totals",
+};
+const F1065SM3_PART3: Record<string, string> = {
+  "9": "Guaranteed payments", "13": "Charitable contribution of cash and tangible property", "25": "Depreciation", "26": "Bad debt expense",
+  "27": "Interest expense", "31": "Total expense/deduction items",
+};
+const F1065SM3_COLUMN: Record<string, [string, string]> = {
+  a: ["per income statement", "income statement"], b: ["temporary difference", "temporary difference"],
+  c: ["permanent difference", "permanent difference"], d: ["per tax return", "tax return"],
+};
+/** Form 8916-A: the no-difference lines and totals filled here (cost of goods sold, interest income and expense). */
+const F8916A: Record<string, [string, string]> = {
+  "part1.line7": ["7", "Cost of goods sold, other items with no differences"], "part1.line8": ["8", "Total cost of goods sold"],
+  "part2.line6": ["6", "Other interest income"], "part2.line7": ["7", "Total interest income"],
+  "part3.line4": ["4", "Other interest expense"], "part3.line5": ["5", "Total interest expense"],
+};
 const F4562: Record<string, string> = {
   "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
 };
@@ -265,7 +286,7 @@ const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (lo
  * because their line numbers repeat page 1's. Null: not an amount a reader would be asked for.
  * Undefined: not one of these forms' keyed fields (named from its label as usual).
  */
-function entityField(formId: string, key: string, fields: any[]): { schedule: string | null; line: string; item: string; anchor?: string[] } | null | undefined {
+function entityField(formId: string, key: string, fields: any[]): { schedule: string | null; line: string; item: string; anchor?: string[]; phrase?: string } | null | undefined {
   if (formId === "f1120s") {
     if (/^(B\.activityCode|I\.shareholders)$/.test(key)) return null;
     let m = key.match(/^line(\w+)$/);
@@ -314,7 +335,23 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     return null;   // the property letters over the columns
   }
   if (formId === "f1065sc") return null;   // name, EIN and Yes/No answers only
+  if (formId === "f8916a") {
+    const m = key.match(/^(part[123]\.line\d)\.([abcd])$/);
+    const x = m && F8916A[m[1]];
+    if (!x) return null;   // names and EINs
+    const part = { "1": "I", "2": "II", "3": "III" }[m![1][4]]!;
+    const [col, word] = F1065SM3_COLUMN[m![2]];
+    return { schedule: null, line: x[0], item: `${x[1]}, ${col} (Part ${part})`, anchor: [`part ${part.toLowerCase()}`, x[0], word] };
+  }
   if (formId === "f1065sm3") {
+    const p = key.match(/^part([23])\.line(\w+)\.([abcd])$/);
+    if (p) {
+      const name = (p[1] === "2" ? F1065SM3_PART2 : F1065SM3_PART3)[p[2]] ?? `Line ${p[2]}`;
+      const [col, word] = F1065SM3_COLUMN[p[3]];
+      // "U.S. dividends" would give the phrase "u s", which any "U.S." meets.
+      return { schedule: null, line: p[2], item: `${name}, ${col} (Part ${p[1] === "2" ? "II" : "III"})`, anchor: [`part ${p[1] === "2" ? "ii" : "iii"}`, norm(p[2]), word],
+        ...(p[1] === "2" && p[2] === "6" ? { phrase: "dividends" } : {}) };
+    }
     const x = F1065SM3[key];
     return x ? { schedule: null, line: x[0], item: x[1] } : null;   // name, EIN and the checkboxes
   }
@@ -516,7 +553,7 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       const row = String(f.key ?? "").match(/^line(28|33)\.([A-Z])\.([a-z])$/);
       const rowName = row ? (doc.fields ?? []).find((g: any) => g.key === `line${row[1]}.${row[2]}.a`)?.value : undefined;
       if (row) item = `${item}, row ${row[2]}${rowName ? ` (${rowName})` : ""}`;
-      if (ent) { if (ent.item) item = ent.item; phrase = phraseOf(item); }
+      if (ent) { if (ent.item) item = ent.item; phrase = ent.phrase ?? phraseOf(item); }
       // A part without a schedule letter (Form 1065's Analysis of Net Income) is named as it is.
       const isPart = ent?.schedule === ANALYSIS;
       const sched = ent?.schedule ? `${isPart ? "" : "Schedule "}${ent.schedule}, ` : "";
@@ -532,7 +569,8 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
         if (fo.form === "1040" && !fo.schedule) anchors.push([/^\d+$/.test(line) ? `line ${line}` : norm(line)]);
         else if (fo.schedule && fo.form === "1040") anchors.push([`schedule ${norm(fo.schedule)}`, norm(line)]);
         // Schedule M-3's line numbers repeat Form 1065 page 1's, so it anchors on the schedule, as Schedules K to M-2 do.
-        else if (fo.schedule === "M-3") anchors.push(["schedule m 3", norm(line)]);
+        // (Parts II and III repeat each other's line numbers too, so their cells anchor on the part and column instead.)
+        else if (fo.schedule === "M-3") { if (!/^part[23]\./.test(String(f.key ?? ""))) anchors.push(["schedule m 3", norm(line)]); }
         else if (!ent?.schedule) anchors.push([norm(fo.form), norm(line)]);
       }
       if (row && rowName) anchors.push([norm(String(rowName)), `${norm(line ?? "")}`].filter(Boolean));

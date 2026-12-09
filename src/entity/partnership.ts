@@ -31,12 +31,12 @@
  * (a higher beginning balance).
  *
  * A partnership with total assets of $10 million or more (or total receipts of $35 million or more)
- * files Schedule M-3. Under $50 million of total assets it may complete only Part I and keep Schedule
- * M-1 in place of Parts II and III, which is what's built here: the books and records are on the tax
- * basis, so Part I line 11 is Schedule M-1 line 1. Schedule C (Form 1065) goes with it, all No.
+ * files Schedule M-3. Under $50 million of total assets it completes only Part I and keeps Schedule M-1
+ * in place of Parts II and III: the books and records are on the tax basis, so Part I line 11 is Schedule
+ * M-1 line 1. From $50 million it completes Parts II and III (ScheduleM3Parts) and Form 8916-A, and
+ * Schedule M-1 is blank. Schedule C (Form 1065) goes with either, all No.
  *
  * Not built here yet (a partnership that needs one is skipped, with the reason):
- *   - total assets of $50 million or more: Schedule M-3 Parts II and III, with Form 8916-A for interest
  *   - gross receipts over $31 million with business interest: Form 8990
  * And not attached yet: Schedule D (Form 1065) behind Schedule K lines 8 and 9a; Schedules K-2 and K-3
  * behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
@@ -122,9 +122,10 @@ export interface Books {
 }
 
 /**
- * Schedule M-3 Part I, for a partnership that completes Schedule M-1 in place of Parts II and III. It
- * has no SEC Form 10-K and no non-tax-basis income statement (lines 1a to 1c are No), so lines 2 to 3b
- * are skipped and line 4a is net income per its books and records, on the tax basis (line 4b).
+ * Schedule M-3. Part I: the partnership has no SEC Form 10-K and no non-tax-basis income statement (lines
+ * 1a to 1c are No), so lines 2 to 3b are skipped and line 4a is net income per its books and records, on
+ * the tax basis (line 4b). Under $50 million of total assets it completes Schedule M-1 in place of Parts II
+ * and III; from $50 million it completes them (`parts`) and files no Schedule M-1.
  */
 export interface ScheduleM3 {
   /** Box A: total assets at the end of the year of $10 million or more. */
@@ -137,6 +138,26 @@ export interface ScheduleM3 {
   /** Line 12a: the partnership's own total assets and liabilities (Schedule L lines 14 and 16 to 19b), end of year. */
   assets: number;
   liabilities: number;
+  /** Parts II and III, when total assets are $50 million or more. */
+  parts?: ScheduleM3Parts;
+}
+
+/** One line of Schedule M-3 Part II or III: (a) per income statement, (b) temporary and (c) permanent differences, (d) per return. */
+export type M3Line = { a?: number; b?: number; c?: number; d?: number };
+/**
+ * Schedule M-3 Parts II and III, on tax-basis books: book and tax are the same, so each item's amount is in
+ * columns (a) and (d), except
+ *   - guaranteed payments (Part III line 9): a book expense in (a); income on Schedule K line 4, so (c) is
+ *     its negative and (d), the page 1 or Form 8825 deduction less Schedule K line 4, is zero;
+ *   - capital gains (lines 21a to 21c): the book gain on line 21a column (a), reversed in column (b), and the
+ *     gross gains and losses from Schedule D on lines 21b and 21c, in columns (b) and (d).
+ * Part II line 25 holds everything else (receipts, rents and the other expenses, and foreign taxes, which
+ * are withholding), so line 26 column (d) is the Analysis of Net Income line 1 and column (a) is Part I line 11.
+ * Part II income is positive; Part III expenses are positive, and line 31 enters Part II line 24 negated.
+ */
+export interface ScheduleM3Parts {
+  part2: Partial<Record<"6" | "11" | "15" | "21a" | "21b" | "21c" | "23" | "24" | "25" | "26", M3Line>>;
+  part3: Partial<Record<"9" | "13" | "25" | "26" | "27" | "31", M3Line>>;
 }
 
 /** Analysis of Net Income (Loss) per Return: line 1, and line 2 by partner type (all partners are individuals). */
@@ -483,13 +504,52 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
 
   const totalAssets = end.totalAssets;
   const m3Required = totalAssets >= 10_000_000 || totalReceipts >= 35_000_000;
-  if (m3Required && totalAssets >= 50_000_000) {
-    return skip(`total assets of ${totalAssets} need Schedule M-3 Parts II and III, and Form 8916-A for interest, which aren't built (under $50 million, Schedule M-1 takes their place)`);
-  }
   const m3: ScheduleM3 | undefined = m3Required ? {
     boxA: totalAssets >= 10_000_000, boxC: totalReceipts >= 35_000_000, totalReceipts, netIncome: m1.line1,
     assets: totalAssets, liabilities: round2(end.notesCurrent + end.nonrecourse + end.notesLongTerm),
+    ...(totalAssets >= 50_000_000 ? { parts: m3Parts() } : {}),
   } : undefined;
+
+  /** Schedule M-3 Parts II and III (see ScheduleM3Parts). */
+  function m3Parts(): ScheduleM3Parts {
+    const props = form8825?.properties ?? [];
+    const addP = (fn: (x: RentalProperty) => number) => round2(props.reduce((a, x) => a + fn(x), 0));
+    const same = (v: number): M3Line | undefined => (v ? { a: v, d: v } : undefined);
+    const part3: ScheduleM3Parts["part3"] = {};
+    const put3 = (line: keyof ScheduleM3Parts["part3"], v: M3Line | undefined) => { if (v) part3[line] = v; };
+    put3("9", gpTotal ? { a: gpTotal, c: round2(-gpTotal), d: 0 } : undefined);
+    put3("13", same(kk.line13a));
+    put3("25", same(round2(page1.depreciation + addP((x) => x.depreciation))));
+    put3("26", same(page1.badDebts));
+    put3("27", same(round2(page1.interest + addP((x) => x.interest) + kk.line13c)));
+    const col = (k: "a" | "b" | "c" | "d", lines: Record<string, M3Line>) => round2(Object.values(lines).reduce((acc, l) => acc + (l[k] ?? 0), 0));
+    part3["31"] = { a: col("a", part3), b: col("b", part3), c: col("c", part3), d: col("d", part3) };
+
+    const part2: ScheduleM3Parts["part2"] = {};
+    const put2 = (line: keyof ScheduleM3Parts["part2"], v: M3Line | undefined) => { if (v) part2[line] = v; };
+    put2("6", same(kk.line6a));
+    put2("11", same(kk.line5));
+    const cogs = form1125A?.line8 ?? 0;
+    put2("15", cogs ? { a: round2(-cogs), d: round2(-cogs) } : undefined);
+    const gains = [kk.line8, kk.line9a];
+    const book = round2(gains[0] + gains[1]);
+    const gross = round2(gains.filter((g) => g > 0).reduce((a, g) => a + g, 0));
+    const losses = round2(gains.filter((g) => g < 0).reduce((a, g) => a + g, 0));
+    if (gains.some((g) => g)) {
+      put2("21a", book ? { a: book, b: round2(-book) } : undefined);
+      put2("21b", gross ? { b: gross, d: gross } : undefined);
+      put2("21c", losses ? { b: losses, d: losses } : undefined);
+    }
+    const items = { ...part2 };
+    part2["23"] = { a: col("a", items), b: col("b", items), c: col("c", items), d: col("d", items) };
+    const t31 = part3["31"]!;
+    part2["24"] = { a: round2(-(t31.a ?? 0)), b: round2(-(t31.b ?? 0)), c: round2(-(t31.c ?? 0)), d: round2(-(t31.d ?? 0)) };
+    const rest = round2(analysis.line1 - part2["23"].d! - part2["24"].d!);
+    part2["25"] = { a: rest, d: rest };
+    const t = (k: "a" | "b" | "c" | "d") => round2((part2["23"]![k] ?? 0) + (part2["24"]![k] ?? 0) + (part2["25"]![k] ?? 0));
+    part2["26"] = { a: t("a"), b: t("b"), c: t("c"), d: t("d") };
+    return { part2, part3 };
+  }
   const representative = Math.max(0, partners.findIndex((x) => x.general));
   const [activityCode, activityName, product] = act;
   return {
