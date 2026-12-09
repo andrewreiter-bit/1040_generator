@@ -7,7 +7,9 @@
  * 50% or more (which would need Schedule B-1). Their K-1s are the remainder of each total split by
  * their shares, and Schedule K is the sum of all the K-1s to the cent. Two things are not pro rata:
  *   - Guaranteed payments are paid to a partner for their work, not by share: Schedule K line 4 is the
- *     household's plus any made-up general partner's, and page 1 line 10 is the same total.
+ *     household's plus any made-up general partner's, and page 1 line 10 is the same total. A rental
+ *     partnership pays only the household's, and deducts them on Form 8825 (Schedule A line 30, "Other",
+ *     split over the properties), not page 1; they're active income on the Analysis of Net Income.
  *   - Self-employment earnings (box 14, code A) follow each partner: a general partner's ordinary
  *     income plus guaranteed payments, a limited partner's guaranteed payments only.
  *
@@ -36,8 +38,6 @@
  * Not built here yet (a partnership that needs one is skipped, with the reason):
  *   - total assets of $50 million or more: Schedule M-3 Parts II and III, with Form 8916-A for interest
  *   - gross receipts over $31 million with business interest: Form 8990
- *   - a rental partnership paying guaranteed payments (they'd go on Form 8825 line 17 through Schedule A
- *     (Form 8825), with Schedule K line 4, self-employment earnings and a Schedule M-1 item to match)
  * And not attached yet: Schedule D (Form 1065) behind Schedule K lines 8 and 9a; Schedules K-2 and K-3
  * behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
  * corporation does; page 1 avoids other deductions, which need a statement.
@@ -220,7 +220,6 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const b = drawBooks(t, k1Index);
 
   const rental = k.rentalRealEstate !== 0;
-  if (rental && k.guaranteedPayments) return skip("guaranteed payments from a rental partnership, which would also need Schedule K line 4 and the partners' self-employment earnings for a rental activity");
   if (!rental && !k.qbi) return skip("no § 199A statement to take the partnership's W-2 wages from");
   const entityType: "LP" | "LLC" = / LP$/.test(k.entityName) ? "LP" : "LLC";
 
@@ -349,7 +348,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   let act: readonly [string, string, string];
   if (rental) {
     // A property bought during the year was bought for cash: the debt (item K) is the same at both dates.
-    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought, { other });
+    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought, { other, guaranteedPayments: gpTotal });
     page1 = {
       grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, salaries: 0, guaranteedPayments: 0, repairs: 0, badDebts: 0, rents: 0,
       taxes: 0, interest: 0, depreciation: 0, retirement: 0, benefits: 0, totalDeductions: 0, ordinary: 0,
@@ -473,7 +472,13 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   for (const x of partners) {
     const row = x.general ? analysis.general : analysis.limited;
     const v = round2(currentYearOf(x.k1) + x.k1.guaranteedPayments);
-    if (x.k1.materialParticipation && !rental) row.active = round2(row.active + v); else row.passive = round2(row.passive + v);
+    // A rental partnership's guaranteed payments are for services, not rental income, so they're active.
+    if (x.k1.materialParticipation && !rental) row.active = round2(row.active + v);
+    else {
+      const gp = rental ? x.k1.guaranteedPayments : 0;
+      if (gp) row.active = round2(row.active + gp);
+      row.passive = round2(row.passive + v - gp);
+    }
   }
 
   const totalAssets = end.totalAssets;

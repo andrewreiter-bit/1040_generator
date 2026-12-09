@@ -53,7 +53,8 @@ test("Schedule A (Form 8825): each item fits the property, and the management fe
   for (const e of RENTALS) for (const p of e.form8825.properties) {
     const a = p.scheduleA, at = `seed ${e.seed} ${e.name}`;
     if (!a) continue;
-    assert.deepEqual(Object.keys(a).filter((l) => !["4", "9", "11", "13", "14", "20"].includes(l)), [], at);
+    assert.deepEqual(Object.keys(a).filter((l) => !["4", "9", "11", "13", "14", "20", "30"].includes(l)), [], at);
+    if (a["30"]) assert.equal(e.kind, "1065", `${at}: line 30 is a partnership's guaranteed payments`);
     if (a["9"]) assert.equal(p.type, 1, `${at}: HOA fee for a single-family home`);
     if (a["20"]) assert.notEqual(p.type, 4, `${at}: turnover for a residential property`);
     if (a["4"]) assert.equal(p.type, 4, `${at}: common charges for a commercial property`);
