@@ -60,7 +60,8 @@ export interface ReferenceOptions {
    * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
    * For a Form 1120-S or 1065 packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
    * Form 1125-E's total, Form 1125-A's inventories and cost of goods sold, Form 4562 lines 14, 17 and 22, and
-   * Form 8825's lines 19 to 23, and Schedule A (Form 8825)'s total for each property (line 31).
+   * Form 8825's lines 19 to 23, Schedule A (Form 8825)'s total for each property (line 31), and Schedule M-3 (Form 1065)
+   * Part I line 11.
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
@@ -86,6 +87,7 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
   f1125a: (_, k) => /^line[178]$/.test(k),
   f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
+  f1065sm3: (_, k) => k === "line11",
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -131,6 +133,8 @@ export function formOf(formId: string): { form: string; schedule: string | null;
   if (id === "f1099bc") return { form: "1099", schedule: "Consolidated", title: "Consolidated Form 1099" };
   if (id === "f8995ac") return { form: "8995-A", schedule: "C", title: "Form 8995-A, Schedule C" };
   if (id === "f8825sa") return { form: "8825", schedule: "A", title: "Schedule A (Form 8825)" };
+  if (id === "f1065sm3") return { form: "1065", schedule: "M-3", title: "Schedule M-3 (Form 1065)" };
+  if (id === "f1065sc") return { form: "1065", schedule: "C", title: "Schedule C (Form 1065)" };
   const w = id.match(/^f?w(\d+)([a-z]*)$/);
   if (w) { const form = `W-${w[1]}${w[2].toUpperCase()}`; return { form, schedule: null, title: `Form ${form}` }; }
   const m = id.match(/^f(\d+)([a-z]*)$/);
@@ -210,6 +214,14 @@ const F8825: Record<string, string> = {
 const F8825SA: Record<string, string> = {
   "4": "Common charges", "9": "Homeowner association fee", "11": "Landscaping", "13": "Management fee", "14": "Other taxes",
   "20": "Turnover expenses", "31": "Total other deductions",
+};
+/** Schedule M-3 (Form 1065) Part I: the amounts filled here (box C's receipts beside the box). */
+const F1065SM3: Record<string, [string, string]> = {
+  "line4a": ["4a", "Worldwide consolidated net income (loss) from income statement source"],
+  "line11": ["11", "Net income (loss) per income statement of the partnership"],
+  "line12a.assets": ["12a", "Total assets, included on Part I, line 4"],
+  "line12a.liabilities": ["12a", "Total liabilities, included on Part I, line 4"],
+  "C.amount": ["C", "Total receipts for the tax year"],
 };
 const F4562: Record<string, string> = {
   "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
@@ -300,6 +312,11 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     const m = key.match(/^line(\d+)\.([A-D])$/);
     if (m) return { schedule: null, line: m[1], item: `${F8825SA[m[1]] ?? `Line ${m[1]}`}, property ${m[2]}`, anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
     return null;   // the property letters over the columns
+  }
+  if (formId === "f1065sc") return null;   // name, EIN and Yes/No answers only
+  if (formId === "f1065sm3") {
+    const x = F1065SM3[key];
+    return x ? { schedule: null, line: x[0], item: x[1] } : null;   // name, EIN and the checkboxes
   }
   if (formId === "f1125a") {
     const m = key.match(/^line(\d)$/);
@@ -514,6 +531,8 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       } else if (line) {
         if (fo.form === "1040" && !fo.schedule) anchors.push([/^\d+$/.test(line) ? `line ${line}` : norm(line)]);
         else if (fo.schedule && fo.form === "1040") anchors.push([`schedule ${norm(fo.schedule)}`, norm(line)]);
+        // Schedule M-3's line numbers repeat Form 1065 page 1's, so it anchors on the schedule, as Schedules K to M-2 do.
+        else if (fo.schedule === "M-3") anchors.push(["schedule m 3", norm(line)]);
         else if (!ent?.schedule) anchors.push([norm(fo.form), norm(line)]);
       }
       if (row && rowName) anchors.push([norm(String(rowName)), `${norm(line ?? "")}`].filter(Boolean));

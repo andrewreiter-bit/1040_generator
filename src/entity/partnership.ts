@@ -28,8 +28,13 @@
  * needs more than the partners' capital and the debt cover, the made-up partners put in more capital
  * (a higher beginning balance).
  *
+ * A partnership with total assets of $10 million or more (or total receipts of $35 million or more)
+ * files Schedule M-3. Under $50 million of total assets it may complete only Part I and keep Schedule
+ * M-1 in place of Parts II and III, which is what's built here: the books and records are on the tax
+ * basis, so Part I line 11 is Schedule M-1 line 1. Schedule C (Form 1065) goes with it, all No.
+ *
  * Not built here yet (a partnership that needs one is skipped, with the reason):
- *   - total assets of $10 million or more, or total receipts of $35 million or more: Schedule M-3
+ *   - total assets of $50 million or more: Schedule M-3 Parts II and III, with Form 8916-A for interest
  *   - gross receipts over $31 million with business interest: Form 8990
  *   - a rental partnership paying guaranteed payments (they'd go on Form 8825 line 17 through Schedule A
  *     (Form 8825), with Schedule K line 4, self-employment earnings and a Schedule M-1 item to match)
@@ -116,6 +121,24 @@ export interface Books {
   m2: { line1: number; line2a: number; line3: number; line5: number; line6a: number; line8: number; line9: number };
 }
 
+/**
+ * Schedule M-3 Part I, for a partnership that completes Schedule M-1 in place of Parts II and III. It
+ * has no SEC Form 10-K and no non-tax-basis income statement (lines 1a to 1c are No), so lines 2 to 3b
+ * are skipped and line 4a is net income per its books and records, on the tax basis (line 4b).
+ */
+export interface ScheduleM3 {
+  /** Box A: total assets at the end of the year of $10 million or more. */
+  boxA: boolean;
+  /** Box C: total receipts of $35 million or more (entered beside it). */
+  boxC: boolean;
+  totalReceipts: number;
+  /** Lines 4a and 11: Schedule M-1 line 1. */
+  netIncome: number;
+  /** Line 12a: the partnership's own total assets and liabilities (Schedule L lines 14 and 16 to 19b), end of year. */
+  assets: number;
+  liabilities: number;
+}
+
 /** Analysis of Net Income (Loss) per Return: line 1, and line 2 by partner type (all partners are individuals). */
 export interface Analysis {
   line1: number;
@@ -144,6 +167,8 @@ export interface PartnershipReturn {
   form4562?: Form4562;
   /** Form 1125-A, for a product business (page 1 line 2). */
   form1125A?: Form1125A;
+  /** Schedule M-3 Part I (with Schedule C (Form 1065)), when total assets or receipts call for it. */
+  m3?: ScheduleM3;
   books: Books;
   accounting: "cash" | "accrual";
   partners: Partner[];
@@ -452,9 +477,14 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   }
 
   const totalAssets = end.totalAssets;
-  if (totalAssets >= 10_000_000 || totalReceipts >= 35_000_000) {
-    return skip(`total assets of ${totalAssets} and total receipts of ${totalReceipts} need Schedule M-3, which isn't built`);
+  const m3Required = totalAssets >= 10_000_000 || totalReceipts >= 35_000_000;
+  if (m3Required && totalAssets >= 50_000_000) {
+    return skip(`total assets of ${totalAssets} need Schedule M-3 Parts II and III, and Form 8916-A for interest, which aren't built (under $50 million, Schedule M-1 takes their place)`);
   }
+  const m3: ScheduleM3 | undefined = m3Required ? {
+    boxA: totalAssets >= 10_000_000, boxC: totalReceipts >= 35_000_000, totalReceipts, netIncome: m1.line1,
+    assets: totalAssets, liabilities: round2(end.notesCurrent + end.nonrecourse + end.notesLongTerm),
+  } : undefined;
   const representative = Math.max(0, partners.findIndex((x) => x.general));
   const [activityCode, activityName, product] = act;
   return {
@@ -465,6 +495,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
       ...(form8825 ? { form8825 } : {}),
       ...(form4562 ? { form4562 } : {}),
       ...(form1125A ? { form1125A } : {}),
+      ...(m3 ? { m3 } : {}),
       books: { begin, end, m1, m2 }, accounting: accrual ? "accrual" : "cash",
       partners, representative, page1, k: kk, analysis, files1099s: r.files1099s,
     },
