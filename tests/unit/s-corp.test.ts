@@ -147,7 +147,8 @@ test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2
       assert.equal(p.expenses, sum([p.advertising, p.cleaning, p.insurance, p.interest, p.legal, p.taxes, p.repairs, p.utilities, p.wages, p.depreciation]), `${at}: line 18`);
       assert.equal(round2(p.rents - p.expenses), p.net, `${at}: line 19`);
       assert.ok(p.rents >= 0.5 * p.expenses, `${at}: rents cover half the costs`);
-      assert.ok(p.fairRentalDays > 300 && p.fairRentalDays <= 365, at);
+      // A property bought during the year is rented only part of it (tests/unit/form4562.test.ts).
+      assert.ok((p.bought || p.fairRentalDays > 300) && p.fairRentalDays <= 365, at);
     }
     assert.equal(F.income, sum(F.properties.map((p) => p.rents)), `${at}: line 20a`);
     assert.equal(F.expenses, sum(F.properties.map((p) => p.expenses)), `${at}: line 20b`);

@@ -15,8 +15,8 @@
  *   m1-mismatch     Schedule M-1 line 8 no longer equals Schedule K line 18 (skipped for a small
  *                   corporation, which leaves Schedule M-1 blank)
  *   missing-k1      a made-up shareholder's K-1 is left out, so the packet has fewer K-1s than item I
- *   depreciation    Form 4562 line 22 no longer adds up or matches Form 1120-S line 14 (skipped without a
- *                   Form 4562)
+ *   depreciation    Form 4562 line 22 no longer adds up or matches Form 1120-S line 14, or a rental's Form
+ *                   8825 line 14 for the property bought during the year (skipped without a Form 4562)
  *   cogs            Form 1125-A line 8 no longer equals line 6 less line 7, or Form 1120-S line 2
  *                   (skipped without a Form 1125-A)
  */
@@ -53,6 +53,9 @@ export async function injectSCorpErrors(args: {
   const errors: InjectedError[] = [];
   const warnings: string[] = [];
   const byForm = (id: string) => docs.find((d) => d.formId === id);
+  // A rental entity's Form 4562 is for the property it bought during the year (Form 8825 line 14 for that property).
+  const bought = corp.form8825?.properties.findIndex((x) => x.bought) ?? -1;
+  const depreciationOn = bought >= 0 ? `the depreciation on Form 8825 line 14 for property ${String.fromCharCode(65 + bought)}` : "the depreciation on Form 1120-S line 14";
   const otherK1s = () => docs.filter((d) => d.formId === "f1120ssk1" && d.outputPath !== household);
   const edited = (d: Doc) => errors.some((e) => e.outputPath === d.outputPath);
   const roundDelta = (before: string) => r.pick([100, 1000, 90, 900, 10000]) * (num(before) > 20000 && r.next() < 0.5 ? -1 : 1);
@@ -108,7 +111,7 @@ export async function injectSCorpErrors(args: {
     cogs: () => shift(byForm("f1125a"), "line8", (before, after) =>
       `Cost of goods sold disagrees: Form 1125-A line 8 shows ${after}, but line 6 less line 7 is ${before}, the cost of goods sold on Form 1120-S line 2.`),
     depreciation: () => shift(byForm("f4562"), "line22", (before, after) =>
-      `Depreciation disagrees: Form 4562 line 22 shows ${after}, but lines 14, 17 and 19 add up to ${before}, the depreciation on Form 1120-S line 14.`),
+      `Depreciation disagrees: Form 4562 line 22 shows ${after}, but lines 14, 17 and 19 add up to ${before}, ${depreciationOn}.`),
     "m1-mismatch": () => (corp.smallCorporation ? Promise.resolve(null) : shift(byForm("f1120s"), "M1.line8", (before, after) =>
       `Reconciliation error: Schedule M-1 line 8 shows ${after}, but Schedule K line 18 is ${before}.`)),
     "missing-k1": async () => {

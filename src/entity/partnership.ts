@@ -14,8 +14,10 @@
  * Page 1 is built backward from line 23 (box 1): salaries come from the K-1's § 199A W-2 wages (the
  * partners' own pay is guaranteed payments, never wages), other deductions are drawn, and gross receipts
  * are what's left. About half the business partnerships placed property in service during the year and
- * attach Form 4562 (as with the S corporations; see drawAdditions in src/entity/common.ts). A rental partnership (box 2) has no trade or business: page 1 is blank and its
- * properties are on Form 8825, as an S corporation's are.
+ * attach Form 4562 (as with the S corporations; see drawAdditions in src/entity/common.ts). A rental
+ * partnership (box 2) has no trade or business: page 1 is blank and its properties are on Form 8825, as an
+ * S corporation's are, with Form 4562 for a property bought during the year (bought for cash, so the debt
+ * is spread over the others).
  *
  * The books are on the tax basis, as item L of every K-1 is: book and tax depreciation are the same, so
  * Schedule M-1's only reconciling item is guaranteed payments (line 3), and Schedule M-2 is the sum of
@@ -39,7 +41,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, RentalProperty, buildForm1125A, buildForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawPurchase, money, productOf, round2, split } from "./common";
 
 export interface Partner {
   firstName: string;
@@ -287,10 +289,17 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     const built = build(cogsDraw);
     if ("partnership" in built && built.partnership.page1.grossReceipts <= 31_000_000) return built;
   }
+  // A rental partnership that bought one of its properties during the year attaches Form 4562 for it; if
+  // that one would be skipped, it's built as though it owned them all at January 1 instead.
+  const purchase = rental ? drawPurchase(t, k1Index) : undefined;
+  if (purchase && b.properties >= 2) {
+    const built = build(undefined, purchase);
+    if ("partnership" in built) return built;
+  }
   return build(undefined);
 
   /** Page 1 (or Form 8825), Schedule K and the books. Works on copies of the made-up partners, whose capital it may raise. */
-  function build(cogs: CogsDraw | undefined): PartnershipResult {
+  function build(cogs: CogsDraw | undefined, bought?: Purchase): PartnershipResult {
   const made = made0.map((x) => ({ ...x, k1: { ...x.k1, capitalAccount: { ...x.k1.capitalAccount! } } }));
   const partners = [household, ...made];
   const accrual = accrual0 || !!cogs;
@@ -304,10 +313,11 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   let page1: Page1;
   let form8825: Form8825 | undefined;
   let form4562: Form4562 | undefined;
-  let depreciable: number, accEnd: number, land = 0, depreciation: number, receiptsBase: number, additions = 0;
+  let depreciable: number, accEnd: number, land = 0, landB = 0, depreciation: number, receiptsBase: number, additions = 0;
   let act: readonly [string, string, string];
   if (rental) {
-    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt);
+    // A property bought during the year was bought for cash: the debt (item K) is the same at both dates.
+    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought);
     page1 = {
       grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, salaries: 0, guaranteedPayments: 0, repairs: 0, badDebts: 0, rents: 0,
       taxes: 0, interest: 0, depreciation: 0, retirement: 0, benefits: 0, totalDeductions: 0, ordinary: 0,
@@ -317,6 +327,12 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     depreciable = add((x) => x.building);
     accEnd = round2(props.reduce((a, x) => a + Math.min(x.building, round2(x.depreciation * (x.yearsHeld + 1))), 0));
     land = add((x) => x.land);
+    const i = props.findIndex((x) => x.bought);
+    if (i >= 0) {
+      form4562 = buildRentalForm4562(props[i], String.fromCharCode(65 + i));
+      additions = props[i].building;
+    }
+    landB = i >= 0 ? round2(land - props[i].land) : land;
     depreciation = add((x) => x.depreciation);
     receiptsBase = form8825.income;
     act = props.filter((x) => x.type === 4).length * 2 > props.length ? ["531120", "Real estate", "Commercial rentals"]
@@ -390,7 +406,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const [invB, invE] = form1125A ? [form1125A.line1, form1125A.line7] : [0, 0];
   const noncashEnd = round2(ar - allowance + invE + depreciable - accEnd + land);
   const depreciableB = round2(depreciable - additions);
-  const noncashB = round2(arB - allowanceB + invB + depreciableB - accB + land);
+  const noncashB = round2(arB - allowanceB + invB + depreciableB - accB + landB);
   // More capital from the made-up partners when the property needs more than capital and debt provide.
   const short = round2(Math.max(0, b.minCash - (debt + capital("ending") - noncashEnd), b.minCash - (debt + capital("beginning") - noncashB)));
   if (short > 0) {
@@ -409,7 +425,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     notesCurrent, nonrecourse, notesLongTerm, capital: capital("ending"),
   });
   const begin = sheet({
-    cash: round2(debt + capital("beginning") - noncashB), receivables: arB, allowance: allowanceB, ...(form1125A ? { inventory: invB } : {}), depreciable: depreciableB, accumulatedDepreciation: accB, land,
+    cash: round2(debt + capital("beginning") - noncashB), receivables: arB, allowance: allowanceB, ...(form1125A ? { inventory: invB } : {}), depreciable: depreciableB, accumulatedDepreciation: accB, land: landB,
     notesCurrent, nonrecourse, notesLongTerm, capital: capital("beginning"),
   });
   const netIncome = sum(currentYearOf);
