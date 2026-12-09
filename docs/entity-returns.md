@@ -1,6 +1,6 @@
 # Entity returns: Forms 1120-S and 1065
 
-`npm run fill:1120s` writes the Form 1120-S returns for the S corporations behind a household's Schedules K-1. Each corporation gets its own packet: the 1120-S (with Schedules B, K, L, M-1 and M-2), Form 1125-E when total receipts reach $500,000, Form 8825 for a rental corporation, then every shareholder's K-1 with its statements. An answer key sits beside each packet. `npm run fill:1065` does the same for the partnerships behind the household's 1065 K-1s (see [Form 1065](#form-1065)).
+`npm run fill:1120s` writes the Form 1120-S returns for the S corporations behind a household's Schedules K-1. Each corporation gets its own packet: the 1120-S (with Schedules B, K, L, M-1 and M-2), Form 1125-E when total receipts reach $500,000, Form 8825 for a rental corporation, Schedule D when Schedule K has capital gains, then every shareholder's K-1 with its statements. An answer key sits beside each packet. `npm run fill:1065` does the same for the partnerships behind the household's 1065 K-1s (see [Form 1065](#form-1065)).
 
 ```bash
 npm run fill:1120s -- --profile k1_investor --seed 103
@@ -92,7 +92,7 @@ The household block is the household's, so a corporation can be traced back to t
 npm run fill:1065 -- --profile k1_investor --seed 104
 ```
 
-Each partnership gets its own packet: the 1065 (page 1, Schedule B with the partnership representative, Schedule K, the Analysis of Net Income (Loss), Schedules L, M-1 and M-2), Schedules M-3 and C for one with $10 million of assets (and Form 8916-A from $50 million), Form 8825 for a rental partnership, then every partner's K-1 with its statements. Packets are named `<profile>_2025_seed<seed>_1065_<partnership>.pdf`.
+Each partnership gets its own packet: the 1065 (page 1, Schedule B with the partnership representative, Schedule K, the Analysis of Net Income (Loss), Schedules L, M-1 and M-2), Schedules M-3 and C for one with $10 million of assets (and Form 8916-A from $50 million), Form 8825 for a rental partnership, Schedule D when Schedule K has capital gains, then every partner's K-1 with its statements. Packets are named `<profile>_2025_seed<seed>_1065_<partnership>.pdf`.
 
 ### Where the numbers come from
 
@@ -228,6 +228,19 @@ About a third of the business corporations and partnerships that aren't specifie
 
 As with Form 4562, the draws come from their own seeded stream, so an entity without cost of goods sold prints as it did before: over the first 200 `k1_investor` households every one is identical. The new `cogs` error type changes which errors `--errors` draws.
 
+## Schedule D
+
+An S corporation or partnership with capital gains on Schedule K (1120-S lines 7 and 8a, 1065 lines 8 and 9a) attaches Schedule D (Form 1120-S) or Schedule D (Form 1065). Over the first 200 `k1_investor` households, 367 of the 1,046 corporations built and 765 of the 2,074 partnerships do.
+
+- **The sales** are securities sold through a broker that reported their basis to the IRS, with no adjustments. So each part is one line, with no Form 8949: line 1a for short-term sales and line 8a for long-term, in columns (d) proceeds, (e) cost and (h) gain or (loss). A gain is 6% to 45% of the proceeds and a loss 4% to 30%, so proceeds less cost is the gain to the cent. Proceeds reach $21 million.
+- **Lines 7 and 15** are the Schedule K gains, so nothing else on the return changes. Short-term gains can be losses (35 corporations, 80 partnerships). Long-term ones never are, as the household K-1s carry long-term gains only.
+- **Nothing else is filled:** no installment sales, like-kind exchanges or capital gain distributions, and on the 1065 no gains from other partnerships (Schedule C (Form 1065) question 2 is No). The qualified opportunity fund question is No.
+- **Built-in gains.** The 1120-S's page 2 is Part III, the built-in gains tax for a corporation that was once a C corporation. None here was (Schedule B question 8 and page 1 line 23b are blank), so the packet keeps page 1 only.
+- **Schedule M-3.** A partnership with Parts II and III reports the same gains on Part II lines 21b (gains) and 21c (losses).
+- **The answer key** names lines 1a and 8a by column ("Long-term totals from Form 1099-B (basis reported), proceeds") and lines 7 and 15 from the form, anchored on Schedule D since its line numbers repeat page 1's. Lines 7 and 15 (and column (h)) repeat Schedule K's amounts, so no anchor of theirs also names Schedule K's line. `--short` keeps lines 7 and 15.
+
+The proceeds come from their own seeded stream, so every corporation and partnership is otherwise identical to the earlier output. Planted errors are placed as before (the same errors on the seed-1 and seed-2 packets as on the earlier output) and don't target Schedule D: a K-1 mismatch on box 7, 8a, 8 or 9a still reads against Schedule K and Schedule D's true figure.
+
 ## Not built yet
 
 A corporation that needs one of these is skipped, and the command says why:
@@ -238,6 +251,5 @@ A corporation that needs one of these is skipped, and the command says why:
 
 Still to come:
 
-- **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a, and **Schedule D (Form 1065)** behind lines 8 and 9a. Their PDFs aren't in `forms_2025/` yet.
 - **Schedules K-2 and K-3 (Form 1065)** for a partnership whose K-1s report foreign taxes (line 21).
 - **More than four rental properties** (Form 8825 page 2), and Form 4797 sales of rental property (line 21).

@@ -41,7 +41,7 @@
  *
  * Not built here yet (a corporation that needs one is skipped, with the reason):
  *   - total assets of $10 million or more: Schedule M-3
- * And not attached yet: Schedule D (Form 1120-S) behind Schedule K lines 7 and 8a. A product business has
+ * Schedule K's capital gains (lines 7 and 8a) are behind Schedule D (Form 1120-S). A product business has
  * cost of goods sold on Form 1125-A (see below); page 1 avoids other deductions, which need a statement.
  */
 import { Faker, en } from "@faker-js/faker";
@@ -49,7 +49,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
 
 export type { Form1125A, Form4562, Form8825, RentalProperty } from "./common";
 
@@ -164,6 +164,8 @@ export interface SCorpReturn {
   form4562?: Form4562;
   /** Form 1125-A, for a product business (page 1 line 2). */
   form1125A?: Form1125A;
+  /** Schedule D, behind Schedule K's capital gains (src/entity/common.ts, buildScheduleD). */
+  scheduleD?: ScheduleD;
   books: Books;
   accounting: "cash" | "accrual";
   shareholders: Shareholder[];
@@ -429,6 +431,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
         ...(x.form8825 ? { form8825: x.form8825 } : {}),
         ...(x.form4562 ? { form4562: x.form4562 } : {}),
         ...(x.form1125A ? { form1125A: x.form1125A } : {}),
+        ...((d) => (d ? { scheduleD: d } : {}))(buildScheduleD(t, k1Index, kk.line7, kk.line8a)),
         books, accounting: onAccrual ? "accrual" : "cash",
         shareholders, page1: x.page1, k: kk,
         smallCorporation: totalReceipts < 250000 && totalAssets < 250000,

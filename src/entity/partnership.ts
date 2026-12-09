@@ -38,8 +38,8 @@
  *
  * Not built here yet (a partnership that needs one is skipped, with the reason):
  *   - gross receipts over $31 million with business interest: Form 8990
- * And not attached yet: Schedule D (Form 1065) behind Schedule K lines 8 and 9a; Schedules K-2 and K-3
- * behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
+ * Schedule K's capital gains (lines 8 and 9a) are behind Schedule D (Form 1065). Not attached yet:
+ * Schedules K-2 and K-3 behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
  * corporation does; page 1 avoids other deductions, which need a statement.
  */
 import { Faker, en } from "@faker-js/faker";
@@ -47,7 +47,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
 
 export interface Partner {
   firstName: string;
@@ -188,6 +188,8 @@ export interface PartnershipReturn {
   form4562?: Form4562;
   /** Form 1125-A, for a product business (page 1 line 2). */
   form1125A?: Form1125A;
+  /** Schedule D, behind Schedule K's capital gains (src/entity/common.ts, buildScheduleD). */
+  scheduleD?: ScheduleD;
   /** Schedule M-3 Part I (with Schedule C (Form 1065)), when total assets or receipts call for it. */
   m3?: ScheduleM3;
   books: Books;
@@ -560,6 +562,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
       ...(form8825 ? { form8825 } : {}),
       ...(form4562 ? { form4562 } : {}),
       ...(form1125A ? { form1125A } : {}),
+      ...((d) => (d ? { scheduleD: d } : {}))(buildScheduleD(t, k1Index, kk.line8, kk.line9a)),
       ...(m3 ? { m3 } : {}),
       books: { begin, end, m1, m2 }, accounting: accrual ? "accrual" : "cash",
       partners, representative, page1, k: kk, analysis, files1099s: r.files1099s,
