@@ -48,7 +48,7 @@ function f1065(): FieldMap {
   add("Page1.c1_6[2]", "H.other", () => OFF);
   add("Page1.f1_17", "H.otherSpecify", () => BLANK, true);
   add("Page1.f1_18", "I.k1Count", (c) => String(c.partners.length), true);
-  add("Page1.c1_7", "J.schedulesCM3", () => OFF);
+  add("Page1.c1_7", "J.schedulesCM3", (c) => checkIf(!!c.m3));
   add("Page1.c1_8", "K.aggregated465", () => OFF);
   add("Page1.c1_9", "K.grouped469", () => OFF);
 

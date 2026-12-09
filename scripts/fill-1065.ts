@@ -49,6 +49,8 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   };
   let householdK1 = "";
   await fill("f1065", { ...t, document: { source: t, partnership: c } }, `Form 1065 (${c.name})`, `p${n}`, 1, 1);
+  const m3 = c.m3 ? await fill("f1065sm3", { ...t, document: { source: t, partnership: c } }, `Schedule M-3 (Form 1065) (${c.name})`, `p${n}_m3`, 1, 1) : undefined;
+  if (c.m3) await fill("f1065sc", { ...t, document: { source: t, partnership: c } }, `Schedule C (Form 1065) (${c.name})`, `p${n}_sc`, 1, 1);
   const f1125a = c.form1125A ? await fill("f1125a", { ...t, document: { source: t, partnership: c } }, `Form 1125-A (${c.name})`, `p${n}_a`, 1, 1) : undefined;
   const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, partnership: c } }, `Form 8825 (${c.name})`, `p${n}_r`, 1, 1) : undefined;
   if (c.form8825?.properties.some((x) => x.other)) await fill("f8825sa", { ...t, document: { source: t, partnership: c } }, `Schedule A (Form 8825) (${c.name})`, `p${n}_ra`, 1, 1);
@@ -77,6 +79,7 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   // four or fewer it isn't attached. (Trimmed once flattened: copying the page out drops the form's fields.)
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
   if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
+  if (m3) { await keepPages(m3.outputPath, [0]); m3.keptPages = [0]; }
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1065_${slug(c.name)}.pdf`;
   const merged = await mergePdfs(docs.map((d) => d.outputPath), name);
   const key = await buildAnswerKey({ packetPath: merged, documents: docs, households: [{ submission: 0, seed: t.seed, taxpayer: t }], taxYear, sameTaxpayer: false, errors });
