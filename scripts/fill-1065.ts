@@ -22,7 +22,9 @@ import { runForm } from "../src/pipeline/runner";
 import { mergePdfs } from "../src/merger/index";
 import { PacketDocument, buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
 import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
-import { PartnershipReturn, partnerships, partnerView } from "../src/entity/partnership";
+import { Partner, PartnershipReturn, partnerships, partnerView } from "../src/entity/partnership";
+import { K2Data, translationStatement } from "../src/entity/k2";
+import { addStatementPages } from "../src/packet/statement-pages";
 import { PARTNERSHIP_ERROR_TYPES, PartnershipErrorSpec, injectPartnershipErrors, parsePartnershipErrors } from "../src/entity/partnership-errors";
 import { InjectedError, flattenPdf } from "../src/packet/errors";
 import { keepPages } from "../src/packet/copies";
@@ -38,6 +40,16 @@ const program = new Command()
 const opts = program.opts();
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+/** Keep a K-2 or K-3's first pages (Parts I to III) and append its Part I box 4 statement. */
+async function attachK2(d: PacketDocument, c: PartnershipReturn, data: K2Data, taxYear: number, pages: number, form: string, partner?: Partner) {
+  const keep = Array.from({ length: pages }, (_, i) => i);
+  await keepPages(d.outputPath, keep);
+  d.keptPages = keep;
+  const sections = [translationStatement(data, data.accrued, taxYear)];
+  const added = await addStatementPages(d.outputPath, { title: c.name, titleRight: `EIN ${c.ein}`, subtitle: `${form} — Statement`, ...(partner ? { detail: `${partner.firstName} ${partner.lastName}   ${partner.ssn}` } : {}) }, sections);
+  d.generatedStatements = { statements: sections, ...added };
+}
 
 async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile: string | undefined, spec: PartnershipErrorSpec | null): Promise<string> {
   const taxYear = t.taxYear;
@@ -58,18 +70,24 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   if (c.form8825?.properties.some((x) => x.other)) await fill("f8825sa", { ...t, document: { source: t, partnership: c } }, `Schedule A (Form 8825) (${c.name})`, `p${n}_ra`, 1, 1);
   if (c.scheduleD) await fill("f1065sd", { ...t, document: { source: t, partnership: c } }, `Schedule D (Form 1065) (${c.name})`, `p${n}_sd`, 1, 1);
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, partnership: c } }, `Form 4562 (${c.name})`, `p${n}_d`, 1, 1);
+  // Schedule K-2, then each partner's K-3 behind its K-1 (src/entity/k2.ts).
+  const k2 = c.foreign && "k2" in c.foreign ? c.foreign : undefined;
+  const k2doc = k2 ? await fill("f1065sk2", { ...t, document: { source: t, partnership: c } }, `Schedule K-2 (Form 1065) (${c.name})`, `p${n}_k2`, 1, 1) : undefined;
+  const k3docs: PacketDocument[] = [];
   for (const [j, s] of c.partners.entries()) {
     // The household's K-1 is filled from the household (as in its 1040 packet); the others from a record holding only theirs.
     const source = s.household ? t : partnerView(t, s);
     const index = s.household ? c.k1Index : 0;
-    const d = await fill("f1065sk1", { ...source, document: { source, k1Index: index } },
+    const d = await fill("f1065sk1", { ...source, document: { source, k1Index: index, partnership: c } },
       `K-1 (1065) #${j + 1} (${s.firstName} ${s.lastName})`, `p${n}_k${j + 1}`, j + 1, c.partners.length);
-    const st = k1Statements(source, s.k1, index);
+    const st = k1Statements(source, s.k1, index, c.foreign);
     const before = (await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true })).getPageCount();
     const startPages = await appendK1Statements(d.outputPath, st, taxYear);
     const pagesAdded = (await PDFDocument.load(await fs.readFile(d.outputPath), { ignoreEncryption: true })).getPageCount() - before;
     d.k1Statements = { statements: st, startPages, pagesAdded };
     if (s.household) householdK1 = d.outputPath;
+    if (k2) k3docs.push(await fill("f1065sk3", { ...t, document: { source: t, partnership: c, partnerIndex: j } },
+      `Schedule K-3 (Form 1065) #${j + 1} (${s.firstName} ${s.lastName})`, `p${n}_k3_${j + 1}`, j + 1, c.partners.length));
   }
   let errors: InjectedError[] | undefined;
   if (spec) {
@@ -86,6 +104,10 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   if (m3 && !c.m3?.parts) { await keepPages(m3.outputPath, [0]); m3.keptPages = [0]; }
   // Form 8916-A's last two pages are its instructions.
   if (f8916a) { await keepPages(f8916a.outputPath, [0, 1]); f8916a.keptPages = [0, 1]; }
+  // Schedules K-2 and K-3: only the parts that apply (I to III), then the Part I box 4 statement.
+  if (k2doc && k2) await attachK2(k2doc, c, k2.k2, taxYear, 8, `Schedule K-2 (Form 1065) ${taxYear}`);
+  // (A planted missing K-1 takes its K-3 with it.)
+  for (const [j, d] of k3docs.entries()) if (docs.includes(d)) await attachK2(d, c, k2!.k3[j], taxYear, 9, `Schedule K-3 (Form 1065) ${taxYear}`, c.partners[j]);
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1065_${slug(c.name)}.pdf`;
   const merged = await mergePdfs(docs.map((d) => d.outputPath), name);
   const key = await buildAnswerKey({ packetPath: merged, documents: docs, households: [{ submission: 0, seed: t.seed, taxpayer: t }], taxYear, sameTaxpayer: false, errors });

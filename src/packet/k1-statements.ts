@@ -14,6 +14,7 @@
  *
  * Every line is recorded for the answer key with what it affects (`flowsTo`) or `informational`.
  */
+import { ForeignReporting, exceptionNotice } from "../entity/k2";
 import fs from "fs-extra";
 import { Faker, en } from "@faker-js/faker";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
@@ -42,7 +43,7 @@ function recipient(t: FakeTaxpayer, k: ScheduleK1) {
 }
 
 /** The footnotes a K-1 carries: drawn from the household seed and the K-1's position. */
-function footnotes(t: FakeTaxpayer, k: ScheduleK1, index: number): StatementLine[] {
+function footnotes(t: FakeTaxpayer, k: ScheduleK1, index: number, foreign?: ForeignReporting): StatementLine[] {
   const f = new Faker({ locale: [en] });
   f.seed(t.seed * 7919 + 101 + index * 13);
   const state = /,\s*([A-Z]{2})\s+\d{5}/.exec(k.entityAddress)?.[1] ?? "";
@@ -61,12 +62,17 @@ function footnotes(t: FakeTaxpayer, k: ScheduleK1, index: number): StatementLine
   }
   if (state) pool.push([0.35, `State information: 100% of the entity's income is apportioned to ${state}. A state K-1 equivalent is provided separately.`]);
   if (k.type === "trust") pool.push([0.5, "Amounts shown are the beneficiary's share of distributable net income; no excess deductions on termination."]);
-  const picked = pool.filter(([p]) => f.datatype.boolean({ probability: p })).slice(0, 3);
-  return picked.map(([, text]) => ({ label: text, informational: true }));
+  // With foreign taxes the partnership's own reporting decides: the exception notice the instructions
+  // require (always, and first), or none at all when it files Schedule K-3 (or can't explain the taxes).
+  const DFE = pool[0]?.[1].startsWith("The partnership meets the domestic filing exception") ? pool[0][1] : undefined;
+  let picked = pool.filter(([p]) => f.datatype.boolean({ probability: p })).map(([, text]) => text);
+  if (foreign && DFE) picked = picked.filter((x) => x !== DFE);
+  if (foreign && "exception" in foreign) picked.unshift(exceptionNotice(foreign.exception, t.taxYear));
+  return picked.slice(0, 3).map((text) => ({ label: text, informational: true }));
 }
 
 /** The statements for one K-1 (empty when it needs none). */
-export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number): K1Statements {
+export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, foreign?: ForeignReporting): K1Statements {
   const who = recipient(t, k);
   const statements: Statement[] = [];
   if (k.qbi) {
@@ -87,7 +93,10 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number): K1S
   if (k.charitableCash) detail.push({ label: `Box ${dBox}, Code A — Cash contributions (60%)`, amount: k.charitableCash, flowsTo: "Schedule A line 11 (if itemizing)", informational: false });
   if (k.investmentInterest) detail.push({ label: `Box ${dBox}, Code H — Investment interest expense`, amount: k.investmentInterest, flowsTo: "Form 4952 line 1", informational: false });
   if (k.distributions) detail.push({ label: `Box ${k.type === "partnership" ? "19, Code A" : "16, Code D"} — Cash and marketable securities distributed`, amount: k.distributions, informational: true });
-  if (k.foreignTaxPaid) detail.push({ label: `${k.type === "trust" ? "Box 14, Code B" : "Box 21"} — Foreign taxes paid (passive category, all reported on this statement)`, amount: k.foreignTaxPaid, flowsTo: "Schedule 3 line 1", informational: false });
+  if (k.foreignTaxPaid) {
+    const k3 = !!foreign && "k2" in foreign;
+    detail.push({ label: `${k.type === "trust" ? "Box 14, Code B" : "Box 21"} — Foreign taxes paid (passive category, ${k3 ? "by country on Schedule K-3, Part III, Section 4" : "all reported on this statement"})`, amount: k.foreignTaxPaid, flowsTo: "Schedule 3 line 1", informational: false });
+  }
   if (detail.length) statements.push({ id: "B", title: "Deductions, Distributions and Foreign Taxes — Detail", lines: detail });
   if (k.capitalAccount) {
     const c = k.capitalAccount;
@@ -108,7 +117,7 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number): K1S
     }
     statements.push({ id: "C", title: "Item L — Capital Account Analysis and Item K — Liabilities", lines });
   }
-  const notes = footnotes(t, k, index);
+  const notes = footnotes(t, k, index, foreign);
   if (notes.length) statements.push({ id: "Footnotes", title: "Additional Information", lines: notes, footnotes: true });
   return { entityName: k.entityName, ein: k.ein, form: FORM[k.type], recipient: who.name, recipientTin: who.tin, statements };
 }

@@ -14,7 +14,8 @@
  *                        (skipped when no guaranteed payments are paid)
  *   capital-account      a made-up partner's item L ending balance no longer follows from the lines above it
  *   m2-mismatch          Schedule M-2 line 9 no longer equals Schedule L line 21, end of year
- *   missing-k1           a made-up partner's K-1 is left out, so the packet has fewer K-1s than item I
+ *   missing-k1           a made-up partner's K-1 (and its Schedule K-3) is left out, so the packet has fewer
+ *                        K-1s than item I
  *   depreciation         Form 4562 line 22 no longer adds up or matches Form 1065 lines 16a and 16c, or a
  *                        rental's Form 8825 line 14 for the property bought during the year (skipped without a
  *                        Form 4562)
@@ -130,6 +131,10 @@ export async function injectPartnershipErrors(args: {
       }
       docs.splice(docs.indexOf(d), 1);
       await fs.remove(d.outputPath);
+      // The partner's Schedule K-3 goes with its K-1 (labelled "#n (name)" like it).
+      const tag = d.docLabel.match(/#\d+ \(.*\)$/)?.[0];
+      const k3 = tag ? docs.find((x) => x.formId === "f1065sk3" && x.docLabel.endsWith(tag)) : undefined;
+      if (k3) { docs.splice(docs.indexOf(k3), 1); await fs.remove(k3.outputPath); }
       return { formId: d.formId, document: d.docLabel, pdfFields: [], expected: "present", actual: "missing", removedAmounts,
         description: `Missing K-1: ${d.docLabel} is not in the packet, but item I counts ${c.partners.length} partners and Schedule K includes their share.` };
     },

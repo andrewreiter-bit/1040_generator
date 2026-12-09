@@ -38,8 +38,8 @@
  *
  * Not built here yet (a partnership that needs one is skipped, with the reason):
  *   - gross receipts over $31 million with business interest: Form 8990
- * Schedule K's capital gains (lines 8 and 9a) are behind Schedule D (Form 1065). Not attached yet:
- * Schedules K-2 and K-3 behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
+ * Schedule K's capital gains (lines 8 and 9a) are behind Schedule D (Form 1065), and its foreign taxes (line 21)
+ * behind Schedules K-2 and K-3, or an exception to filing them (src/entity/k2.ts). A product business has cost of goods sold on Form 1125-A, as an S
  * corporation does; page 1 avoids other deductions, which need a statement.
  */
 import { Faker, en } from "@faker-js/faker";
@@ -47,6 +47,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
+import { ForeignReporting, foreignReporting } from "./k2";
 import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
 
 export interface Partner {
@@ -190,6 +191,8 @@ export interface PartnershipReturn {
   form1125A?: Form1125A;
   /** Schedule D, behind Schedule K's capital gains (src/entity/common.ts, buildScheduleD). */
   scheduleD?: ScheduleD;
+  /** Schedules K-2 and K-3, or the exception to filing them, when Schedule K line 21 has foreign taxes. */
+  foreign?: ForeignReporting;
   /** Schedule M-3 Part I (with Schedule C (Form 1065)), when total assets or receipts call for it. */
   m3?: ScheduleM3;
   books: Books;
@@ -573,7 +576,25 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
 
 /** The partnerships behind the household's 1065 K-1s (one result per K-1, built or skipped with a reason). */
 export function partnerships(t: FakeTaxpayer): PartnershipResult[] {
-  return includedK1s(t).map((k, i) => ({ k, i })).filter(({ k }) => k.type === "partnership").map(({ k, i }) => deriveOne(t, k, i));
+  return includedK1s(t).map((k, i) => ({ k, i })).filter(({ k }) => k.type === "partnership").map(({ k, i }) => {
+    const r = deriveOne(t, k, i);
+    if (!("partnership" in r)) return r;
+    // Schedules K-2 and K-3 (or the exception to filing them), behind foreign taxes: src/entity/k2.ts.
+    const foreign = foreignReporting(t, i, r.partnership);
+    return foreign ? { partnership: { ...r.partnership, foreign } } : r;
+  });
+}
+
+const built = new WeakMap<FakeTaxpayer, Map<number, PartnershipReturn>>();
+/** The partnership built behind one of the household's K-1s (by its index into includedK1s), if it was built. */
+export function partnershipFor(t: FakeTaxpayer, k1Index: number): PartnershipReturn | undefined {
+  let m = built.get(t);
+  if (!m) {
+    m = new Map();
+    for (const r of partnerships(t)) if ("partnership" in r) m.set(r.partnership.k1Index, r.partnership);
+    built.set(t, m);
+  }
+  return m.get(k1Index);
 }
 
 /** A taxpayer record for a made-up partner, holding only their K-1 (so the K-1 map and statements can fill it). */

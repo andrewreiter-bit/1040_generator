@@ -536,6 +536,8 @@ export interface DocumentContext {
   sCorp?: import("../entity/s-corp").SCorpReturn;
   /** Form 1065: the partnership this return is for (src/entity/partnership.ts). */
   partnership?: import("../entity/partnership").PartnershipReturn;
+  /** Schedule K-3 (Form 1065): which partner (index into partnership.partners) this copy is for. */
+  partnerIndex?: number;
   /** Index into computeReturn(source).scheduleC. */
   scheduleCIndex?: number;
   /** Whose Schedule SE this is. */
