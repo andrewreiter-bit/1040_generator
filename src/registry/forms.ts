@@ -263,6 +263,7 @@ export const FORM_REGISTRY: FormEntry[] = [
     "business",
     "Rental Real Estate Income and Expenses of a Partnership or S Corporation",
   ),
+  irs("f8825sa", "Schedule A (Form 8825)", "business", "Rental Real Estate Other Deductions"),
   irs(
     "f8865",
     "Form 8865",

@@ -60,7 +60,7 @@ export interface ReferenceOptions {
    * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
    * For a Form 1120-S or 1065 packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
    * Form 1125-E's total, Form 1125-A's inventories and cost of goods sold, Form 4562 lines 14, 17 and 22, and
-   * Form 8825's lines 19 to 23.
+   * Form 8825's lines 19 to 23, and Schedule A (Form 8825)'s total for each property (line 31).
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
@@ -85,6 +85,7 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   f8825: (_, k) => /^line(19\.[A-D]|20a|20b|23)$/.test(k),
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
   f1125a: (_, k) => /^line[178]$/.test(k),
+  f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -129,6 +130,7 @@ export function formOf(formId: string): { form: string; schedule: string | null;
   if (sch && SCHEDULES[sch[1]]) return { form: "1040", schedule: SCHEDULES[sch[1]], title: `Schedule ${SCHEDULES[sch[1]]}` };
   if (id === "f1099bc") return { form: "1099", schedule: "Consolidated", title: "Consolidated Form 1099" };
   if (id === "f8995ac") return { form: "8995-A", schedule: "C", title: "Form 8995-A, Schedule C" };
+  if (id === "f8825sa") return { form: "8825", schedule: "A", title: "Schedule A (Form 8825)" };
   const w = id.match(/^f?w(\d+)([a-z]*)$/);
   if (w) { const form = `W-${w[1]}${w[2].toUpperCase()}`; return { form, schedule: null, title: `Form ${form}` }; }
   const m = id.match(/^f(\d+)([a-z]*)$/);
@@ -202,7 +204,12 @@ const SCH_M2: Record<string, string> = {
 const F8825: Record<string, string> = {
   "2a": "Gross rents", "2c": "Total rental real estate income", "3": "Advertising", "5": "Cleaning and maintenance", "7": "Insurance",
   "8": "Interest", "9": "Legal and other professional fees", "10": "Real estate taxes", "11": "Repairs", "12": "Utilities",
-  "13": "Wages and salaries", "14": "Depreciation", "18": "Total rental real estate expenses", "19": "Income or (loss)",
+  "13": "Wages and salaries", "14": "Depreciation", "17": "Other deductions", "18": "Total rental real estate expenses", "19": "Income or (loss)",
+};
+/** Schedule A (Form 8825): the lines used here, and line 31 (each property's Form 8825 line 17). */
+const F8825SA: Record<string, string> = {
+  "4": "Common charges", "9": "Homeowner association fee", "11": "Landscaping", "13": "Management fee", "14": "Other taxes",
+  "20": "Turnover expenses", "31": "Total other deductions",
 };
 const F4562: Record<string, string> = {
   "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
@@ -288,6 +295,11 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
         anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
     }
     return undefined;
+  }
+  if (formId === "f8825sa") {
+    const m = key.match(/^line(\d+)\.([A-D])$/);
+    if (m) return { schedule: null, line: m[1], item: `${F8825SA[m[1]] ?? `Line ${m[1]}`}, property ${m[2]}`, anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
+    return null;   // the property letters over the columns
   }
   if (formId === "f1125a") {
     const m = key.match(/^line(\d)$/);

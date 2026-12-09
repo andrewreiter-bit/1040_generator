@@ -144,7 +144,7 @@ test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2
     assert.equal(c.page1.totalDeductions + c.page1.grossReceipts + c.page1.officers, 0, `${at}: page 1 is blank`);
     assert.ok(F.properties.length >= 1 && F.properties.length <= 4, at);
     for (const p of F.properties) {
-      assert.equal(p.expenses, sum([p.advertising, p.cleaning, p.insurance, p.interest, p.legal, p.taxes, p.repairs, p.utilities, p.wages, p.depreciation]), `${at}: line 18`);
+      assert.equal(p.expenses, sum([p.advertising, p.cleaning, p.insurance, p.interest, p.legal, p.taxes, p.repairs, p.utilities, p.wages, p.depreciation, p.other ?? 0]), `${at}: line 18`);
       assert.equal(round2(p.rents - p.expenses), p.net, `${at}: line 19`);
       assert.ok(p.rents >= 0.5 * p.expenses, `${at}: rents cover half the costs`);
       // A property bought during the year is rented only part of it (tests/unit/form4562.test.ts).
