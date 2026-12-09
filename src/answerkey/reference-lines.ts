@@ -210,10 +210,10 @@ const F8825: Record<string, string> = {
   "8": "Interest", "9": "Legal and other professional fees", "10": "Real estate taxes", "11": "Repairs", "12": "Utilities",
   "13": "Wages and salaries", "14": "Depreciation", "17": "Other deductions", "18": "Total rental real estate expenses", "19": "Income or (loss)",
 };
-/** Schedule A (Form 8825): the lines used here, and line 31 (each property's Form 8825 line 17). */
+/** Schedule A (Form 8825): the lines used here (line 30 holds only guaranteed payments), and line 31 (each property's Form 8825 line 17). */
 const F8825SA: Record<string, string> = {
   "4": "Common charges", "9": "Homeowner association fee", "11": "Landscaping", "13": "Management fee", "14": "Other taxes",
-  "20": "Turnover expenses", "31": "Total other deductions",
+  "20": "Turnover expenses", "30": "Other (guaranteed payments to partners)", "31": "Total other deductions",
 };
 /** Schedule M-3 (Form 1065) Part I: the amounts filled here (box C's receipts beside the box). */
 const F1065SM3: Record<string, [string, string]> = {

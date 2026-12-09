@@ -34,8 +34,11 @@ export interface RentalProperty {
   scheduleA?: ScheduleA;
 }
 
-/** Schedule A (Form 8825) lines used here: common charges, HOA fee, landscaping, management fee, other taxes, turnover. */
-export type ScheduleALine = "4" | "9" | "11" | "13" | "14" | "20";
+/**
+ * Schedule A (Form 8825) lines used here: common charges, HOA fee, landscaping, management fee, other taxes,
+ * turnover, and other (a rental partnership's guaranteed payments to its partners).
+ */
+export type ScheduleALine = "4" | "9" | "11" | "13" | "14" | "20" | "30";
 export type ScheduleA = Partial<Record<ScheduleALine, number>>;
 
 /**
@@ -124,7 +127,7 @@ export function drawBooks(t: FakeTaxpayer, k1Index: number) {
  */
 export function buildRentals(
   b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
-  extra?: { other?: OtherDeductionsDraw; payrollTax?: number },
+  extra?: { other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number },
 ): Form8825 {
   const draws = b.rental.slice(0, b.properties);
   // The last property, when bought during the year: held from the middle of its month (the mid-month
@@ -143,7 +146,9 @@ export function buildRentals(
   const advertising = draws.map((d, i) => (d.advertisingGo ? (i === last ? round2(d.advertising * held(i)) : d.advertising) : 0));
   const legal = draws.map((d, i) => (i === last ? round2(d.legal * held(i)) : d.legal));
   // Schedule A (Form 8825): drawn items by property type (fixed amounts, and rates per dollar of value),
-  // for a bought property the part of the year it was owned, and the employer's payroll taxes on the wages.
+  // for a bought property the part of the year it was owned, the employer's payroll taxes on the wages, and
+  // a rental partnership's guaranteed payments (line 30, "Other": § 707(c) payments are never rental income,
+  // and Schedule A has no line of their own). Both are split by weight, for the whole year.
   const od = (i: number) => extra?.other?.[i];
   const residential = (d: (typeof draws)[number]) => d.type !== 4;
   const fixedA = draws.map((d, i) => {
@@ -160,7 +165,8 @@ export function buildRentals(
     return o?.commonGo && !residential(d) ? o.common : 0;
   });
   const payrollSplit = extra?.payrollTax ? split(extra.payrollTax, 0, draws.map((d) => d.weight)) : [];
-  const fixedSum = (i: number) => Object.values(fixedA[i]).reduce((a, x) => a + (x ?? 0), 0) + (payrollSplit[i] ?? 0);
+  const gpSplit = extra?.guaranteedPayments ? split(extra.guaranteedPayments, 0, draws.map((d) => d.weight)) : [];
+  const fixedSum = (i: number) => Object.values(fixedA[i]).reduce((a, x) => a + (x ?? 0), 0) + (payrollSplit[i] ?? 0) + (gpSplit[i] ?? 0);
   const fixed = draws.reduce((a, d, i) => a + advertising[i] + legal[i] + givenInterest[i] + fixedSum(i), 0) + wages;
   const variable = draws.reduce((a, d, i) => a + d.value * (perDollar(d, i) + rateA[i] * held(i)), 0);
   // Expenses E must satisfy E + net >= 0.5 E (a loss), and rents at most 2.5 times expenses (a profit): more
@@ -192,6 +198,7 @@ export function buildRentals(
     const scheduleA: ScheduleA = { ...fixedA[i] };
     if (o?.commonGo && !residential(d)) scheduleA["4"] = round2(value * o.common * h);
     if (payrollSplit[i]) scheduleA["14"] = payrollSplit[i];
+    if (gpSplit[i]) scheduleA["30"] = gpSplit[i];
     // The management fee is a share of rents, which are the expenses (the fee among them) plus the net:
     // rents = (other expenses + net) / (1 − share). It adds the same to rents and expenses, so rents still
     // cover at least half of expenses.

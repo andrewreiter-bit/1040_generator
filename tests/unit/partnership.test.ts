@@ -31,7 +31,7 @@ test("partnerships: enough are built to test, of both kinds, and skips say why",
   assert.ok(ALL.length >= 150, `${ALL.length} built, ${skipped.length} skipped`);
   assert.ok(ALL.some((x) => x.c.form8825) && ALL.some((x) => !x.c.form8825));
   assert.ok(ALL.some((x) => x.c.k.line4c > 0), "some pay guaranteed payments");
-  for (const s of skipped) assert.match(s, /Schedule M-3|Form 8990|guaranteed payments from a rental/);
+  for (const s of skipped) assert.match(s, /Schedule M-3|Form 8990/);
 });
 
 test("partnerships: the household's K-1 is the one on its 1040, unchanged, and no partner holds 50%", () => {
@@ -81,6 +81,23 @@ test("partnerships: page 1 adds up; a rental partnership's Form 8825 reaches Sch
       assert.equal(round2(p.salaries + p.guaranteedPayments + p.repairs + p.badDebts + p.rents + p.taxes + p.interest + p.depreciation + p.retirement + p.benefits), p.totalDeductions);
       assert.ok(p.grossReceipts > 0);
     }
+  }
+});
+
+test("partnerships: a rental partnership deducts the household's guaranteed payments on Schedule A (Form 8825) line 30", () => {
+  const paying = ALL.filter((x) => x.c.form8825 && x.c.k.line4c > 0);
+  assert.ok(paying.length >= 3, `${paying.length} rental partnerships with guaranteed payments`);
+  for (const { c, seed } of paying) {
+    const hh = c.partners.find((x) => x.household)!;
+    assert.equal(c.k.line4c, hh.k1.guaranteedPayments, `${where(seed, c)}: only the household is paid`);
+    assert.equal(c.page1.guaranteedPayments, 0, "page 1 line 10 stays blank");
+    assert.equal(sum(c.form8825!.properties.map((x) => x.scheduleA?.["30"] ?? 0)), c.k.line4c, `${where(seed, c)}: line 30 adds up`);
+    assert.equal(c.k.line14a, c.k.line4c, "self-employment earnings are the guaranteed payments alone");
+    const active = round2(c.analysis.general.active + c.analysis.limited.active);
+    assert.equal(active, c.k.line4c, `${where(seed, c)}: guaranteed payments are the active part of the Analysis`);
+  }
+  for (const { c } of ALL.filter((x) => x.c.form8825 && !x.c.k.line4c)) {
+    assert.ok(c.form8825!.properties.every((x) => !x.scheduleA?.["30"]), "no line 30 without guaranteed payments");
   }
 });
 
