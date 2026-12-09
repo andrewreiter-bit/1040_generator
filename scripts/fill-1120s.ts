@@ -52,6 +52,7 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   if (c.form1125E) await fill("f1125e", { ...t, document: { source: t, sCorp: c } }, `Form 1125-E (${c.name})`, `c${n}_e`, 1, 1);
   const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, sCorp: c } }, `Form 8825 (${c.name})`, `c${n}_r`, 1, 1) : undefined;
   if (c.form8825?.properties.some((x) => x.other)) await fill("f8825sa", { ...t, document: { source: t, sCorp: c } }, `Schedule A (Form 8825) (${c.name})`, `c${n}_ra`, 1, 1);
+  const sd = c.scheduleD ? await fill("f1120ssd", { ...t, document: { source: t, sCorp: c } }, `Schedule D (Form 1120-S) (${c.name})`, `c${n}_sd`, 1, 1) : undefined;
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, sCorp: c } }, `Form 4562 (${c.name})`, `c${n}_d`, 1, 1);
   for (const [j, s] of c.shareholders.entries()) {
     // The household's K-1 is filled from the household (as in its 1040 packet); the others from a record holding only theirs.
@@ -77,6 +78,8 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   // four or fewer it isn't attached. (Trimmed once flattened: copying the page out drops the form's fields.)
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
   if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
+  // Schedule D's page 2 is Part III, the built-in gains tax, which none of these corporations owes.
+  if (sd) { await keepPages(sd.outputPath, [0]); sd.keptPages = [0]; }
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1120s_${slug(c.name)}.pdf`;
   const merged = await mergePdfs(docs.map((d) => d.outputPath), name);
   const key = await buildAnswerKey({ packetPath: merged, documents: docs, households: [{ submission: 0, seed: t.seed, taxpayer: t }], taxYear, sameTaxpayer: false, errors });

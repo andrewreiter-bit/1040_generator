@@ -456,3 +456,31 @@ export function buildForm1125A(d: CogsDraw, costs: number, labor: number): Form1
   const line6 = round2(line1 + line2 + labor);
   return { line1, line2, line3: labor, line4: 0, line5: 0, line6, line7, line8: round2(line6 - line7), method: d.lcm ? "lcm" : "cost" };
 }
+
+/** A Schedule D line 1a or 8a: Form 1099-B sales with basis reported to the IRS and no adjustments. */
+export interface CapitalLine { proceeds: number; cost: number; gain: number }
+/**
+ * Schedule D (Form 1120-S or 1065), behind Schedule K's short-term (1120-S line 7, 1065 line 8) and
+ * long-term (1120-S line 8a, 1065 line 9a) gains. The entity's sales are securities through a broker that
+ * reported their basis, with no adjustments, so each part is one line: 1a (short-term) and 8a (long-term),
+ * with no Form 8949. Lines 7 and 15 are those gains, so Schedule K is unchanged.
+ */
+export interface ScheduleD { line1a?: CapitalLine; line7: number; line8a?: CapitalLine; line15: number }
+
+/**
+ * The proceeds behind each gain, from their own stream so nothing else changes: a gain is 6% to 45% of the
+ * proceeds and a loss 4% to 30%. Undefined when the entity has neither gain.
+ */
+export function buildScheduleD(t: FakeTaxpayer, k1Index: number, short: number, long: number): ScheduleD | undefined {
+  if (!short && !long) return undefined;
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 241 + 13 * k1Index);
+  const ratios = [0, 1].map(() => ({ gain: g.number.float({ min: 0.06, max: 0.45, fractionDigits: 4 }), loss: g.number.float({ min: 0.04, max: 0.3, fractionDigits: 4 }) }));
+  const line = (gain: number, r: { gain: number; loss: number }): CapitalLine | undefined => {
+    if (!gain) return undefined;
+    const proceeds = round2(Math.abs(gain) / (gain > 0 ? r.gain : r.loss));
+    return { proceeds, cost: round2(proceeds - gain), gain };
+  };
+  const line1a = line(short, ratios[0]), line8a = line(long, ratios[1]);
+  return { ...(line1a ? { line1a } : {}), line7: short, ...(line8a ? { line8a } : {}), line15: long };
+}

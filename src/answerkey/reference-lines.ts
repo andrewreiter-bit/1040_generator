@@ -61,7 +61,7 @@ export interface ReferenceOptions {
    * For a Form 1120-S or 1065 packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
    * Form 1125-E's total, Form 1125-A's inventories and cost of goods sold, Form 4562 lines 14, 17 and 22, and
    * Form 8825's lines 19 to 23, Schedule A (Form 8825)'s total for each property (line 31), and Schedule M-3 (Form 1065)
-   * Part I line 11 and Part II line 26, columns (a) and (d).
+   * Part I line 11 and Part II line 26, columns (a) and (d), and Schedule D's lines 7 and 15.
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
    */
@@ -89,6 +89,9 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
   // Part I line 11; and Part II line 26 when Parts II and III replace Schedule M-1.
   f1065sm3: (_, k) => k === "line11" || /^part2\.line26\.[ad]$/.test(k),
+  // Schedule D: the net short- and long-term gains.
+  f1120ssd: (_, k) => /^line(7|15)$/.test(k),
+  f1065sd: (_, k) => /^line(7|15)$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -136,6 +139,8 @@ export function formOf(formId: string): { form: string; schedule: string | null;
   if (id === "f8825sa") return { form: "8825", schedule: "A", title: "Schedule A (Form 8825)" };
   if (id === "f1065sm3") return { form: "1065", schedule: "M-3", title: "Schedule M-3 (Form 1065)" };
   if (id === "f1065sc") return { form: "1065", schedule: "C", title: "Schedule C (Form 1065)" };
+  if (id === "f1120ssd") return { form: "1120-S", schedule: "D", title: "Schedule D (Form 1120-S)" };
+  if (id === "f1065sd") return { form: "1065", schedule: "D", title: "Schedule D (Form 1065)" };
   const w = id.match(/^f?w(\d+)([a-z]*)$/);
   if (w) { const form = `W-${w[1]}${w[2].toUpperCase()}`; return { form, schedule: null, title: `Form ${form}` }; }
   const m = id.match(/^f(\d+)([a-z]*)$/);
@@ -244,6 +249,10 @@ const F8916A: Record<string, [string, string]> = {
   "part2.line6": ["6", "Other interest income"], "part2.line7": ["7", "Total interest income"],
   "part3.line4": ["4", "Other interest expense"], "part3.line5": ["5", "Total interest expense"],
 };
+/** Schedule D (Form 1120-S or 1065): lines 1a and 8a by column, and the net lines. */
+const ENTITY_SD: Record<string, string> = { "1a": "Short-term totals from Form 1099-B (basis reported)", "8a": "Long-term totals from Form 1099-B (basis reported)",
+  "7": "Net short-term capital gain or (loss)", "15": "Net long-term capital gain or (loss)" };
+const ENTITY_SD_COLUMN: Record<string, [string, string]> = { d: ["proceeds", "proceeds"], e: ["cost or other basis", "cost"], h: ["gain or (loss)", "gain"] };
 const F4562: Record<string, string> = {
   "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
 };
@@ -335,6 +344,15 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     return null;   // the property letters over the columns
   }
   if (formId === "f1065sc") return null;   // name, EIN and Yes/No answers only
+  if (formId === "f1120ssd" || formId === "f1065sd") {
+    const m = key.match(/^line(1a|8a|7|15)(?:\.([deh]))?$/);
+    if (!m) return null;   // name, EIN and the opportunity fund question
+    // Lines 7 and 15 repeat Schedule K's gains, and column (h) usually repeats them, so those name Schedule D
+    // and the line and get no phrase anchor ("net short" would meet Schedule K's line too).
+    if (!m[2]) return { schedule: null, line: m[1], item: ENTITY_SD[m[1]], anchor: ["schedule d", m[1]], phrase: "" };
+    const [col, word] = ENTITY_SD_COLUMN[m[2]];
+    return { schedule: null, line: m[1], item: `${ENTITY_SD[m[1]]}, ${col}`, anchor: ["schedule d", m[1], word], ...(m[2] === "h" ? { phrase: "" } : {}) };
+  }
   if (formId === "f8916a") {
     const m = key.match(/^(part[123]\.line\d)\.([abcd])$/);
     const x = m && F8916A[m[1]];
@@ -418,7 +436,8 @@ function describe(formId: string, label: string, line: string | null, sibling?: 
   if (total) { s = `Total ${total[3].replace(/^./, (c) => c.toLowerCase())}`; letter = total[2]; }
   s = s.replace(/^(Part [IVX ]+\. [^.]*\. )+/, "").replace(/^Row: [^.]*\. /, "");
   let item = (s.split(/\. (?=[A-Z])/)[0] ?? s).replace(/[.:]$/, "").trim().slice(0, 90)
-    .replace(/\s*\((attach|see|if)\b[^)]*\)?$/i, "")   // "(attach Form 8582 if required)", cut off or not
+    // "(attach Form 8582 if required)" or "(attach Schedule D (Form 1120-S))", cut off or not
+    .replace(/\s*\((attach|see|if)\b(?:[^()]|\([^()]*\)?)*\)?$/i, "")
     .replace(/\s+See (the )?(Note|instructions)\b.*$/i, "");
   // A label cut off inside parentheses ("(enter the amount from Part V, column (c"): cut at the first one left open.
   const opens: number[] = [];
@@ -571,6 +590,8 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
         // Schedule M-3's line numbers repeat Form 1065 page 1's, so it anchors on the schedule, as Schedules K to M-2 do.
         // (Parts II and III repeat each other's line numbers too, so their cells anchor on the part and column instead.)
         else if (fo.schedule === "M-3") { if (!/^part[23]\./.test(String(f.key ?? ""))) anchors.push(["schedule m 3", norm(line)]); }
+        // An entity's Schedule D repeats page 1's line numbers too, and anchors on "schedule d" (its own anchor).
+        else if (fo.schedule === "D") { /* none */ }
         else if (!ent?.schedule) anchors.push([norm(fo.form), norm(line)]);
       }
       if (row && rowName) anchors.push([norm(String(rowName)), `${norm(line ?? "")}`].filter(Boolean));
