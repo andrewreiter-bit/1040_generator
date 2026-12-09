@@ -29,7 +29,39 @@ export interface RentalProperty {
   yearsHeld: number;
   /** When a property bought during the year was placed in service; it has its own Form 4562. */
   bought?: Purchase;
+  /** Line 17, other deductions, and their Schedule A (Form 8825) lines (by line number); absent when none. */
+  other?: number;
+  scheduleA?: ScheduleA;
 }
+
+/** Schedule A (Form 8825) lines used here: common charges, HOA fee, landscaping, management fee, other taxes, turnover. */
+export type ScheduleALine = "4" | "9" | "11" | "13" | "14" | "20";
+export type ScheduleA = Partial<Record<ScheduleALine, number>>;
+
+/**
+ * Other rental deductions (Schedule A (Form 8825)), from their own stream so an entity without them is
+ * unchanged. Every slot is drawn whatever the property type, so the stream doesn't depend on it.
+ */
+export function drawOtherDeductions(t: FakeTaxpayer, k1Index: number) {
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 239 + 13 * k1Index);
+  const fl = (min: number, max: number) => g.number.float({ min, max, fractionDigits: 4 });
+  const go = g.datatype.boolean({ probability: 0.6 });
+  const properties = Array.from({ length: 4 }, () => ({
+    /** Line 13: a property manager's fee, as a share of the property's rents. */
+    managementGo: g.datatype.boolean({ probability: 0.7 }), management: fl(0.05, 0.1),
+    /** Line 11: landscaping. */
+    landscapingGo: g.datatype.boolean({ probability: 0.4 }), landscaping: money(g, 1200, 7000),
+    /** Line 9: a single-family home's homeowner association fee. */
+    hoaGo: g.datatype.boolean({ probability: 0.4 }), hoa: money(g, 900, 4800),
+    /** Line 20: turnover between residential tenants. */
+    turnoverGo: g.datatype.boolean({ probability: 0.35 }), turnover: money(g, 600, 4500),
+    /** Line 4: a commercial property's common charges, per dollar of value. */
+    commonGo: g.datatype.boolean({ probability: 0.5 }), common: fl(0.002, 0.006),
+  }));
+  return go ? properties : undefined;
+}
+export type OtherDeductionsDraw = NonNullable<ReturnType<typeof drawOtherDeductions>>;
 
 /** Form 8825 for a rental corporation. */
 export interface Form8825 {
@@ -90,7 +122,10 @@ export function drawBooks(t: FakeTaxpayer, k1Index: number) {
  * `debt`, when given, is the mortgage principal in total (a partnership's, from its partners' item K): it is
  * spread over the properties by value, at no more than 75% of their value, instead of each property's own draw.
  */
-export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase): Form8825 {
+export function buildRentals(
+  b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
+  extra?: { other?: OtherDeductionsDraw; payrollTax?: number },
+): Form8825 {
   const draws = b.rental.slice(0, b.properties);
   // The last property, when bought during the year: held from the middle of its month (the mid-month
   // convention), so its costs are that part of a year's; bought for cash, so no mortgage or interest.
@@ -107,8 +142,27 @@ export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages
   const givenInterest = draws.map((d, i) => (given ? round2(debtSplit[i] * d.rate) : 0));
   const advertising = draws.map((d, i) => (d.advertisingGo ? (i === last ? round2(d.advertising * held(i)) : d.advertising) : 0));
   const legal = draws.map((d, i) => (i === last ? round2(d.legal * held(i)) : d.legal));
-  const fixed = draws.reduce((a, d, i) => a + advertising[i] + legal[i] + givenInterest[i], 0) + wages;
-  const variable = draws.reduce((a, d, i) => a + d.value * perDollar(d, i), 0);
+  // Schedule A (Form 8825): drawn items by property type (fixed amounts, and rates per dollar of value),
+  // for a bought property the part of the year it was owned, and the employer's payroll taxes on the wages.
+  const od = (i: number) => extra?.other?.[i];
+  const residential = (d: (typeof draws)[number]) => d.type !== 4;
+  const fixedA = draws.map((d, i) => {
+    const o = od(i), h = held(i);
+    if (!o) return {};
+    const v: ScheduleA = {};
+    if (o.landscapingGo) v["11"] = round2(o.landscaping * h);
+    if (o.hoaGo && d.type === 1) v["9"] = round2(o.hoa * h);
+    if (o.turnoverGo && residential(d)) v["20"] = round2(o.turnover * h);
+    return v;
+  });
+  const rateA = draws.map((d, i) => {
+    const o = od(i);
+    return o?.commonGo && !residential(d) ? o.common : 0;
+  });
+  const payrollSplit = extra?.payrollTax ? split(extra.payrollTax, 0, draws.map((d) => d.weight)) : [];
+  const fixedSum = (i: number) => Object.values(fixedA[i]).reduce((a, x) => a + (x ?? 0), 0) + (payrollSplit[i] ?? 0);
+  const fixed = draws.reduce((a, d, i) => a + advertising[i] + legal[i] + givenInterest[i] + fixedSum(i), 0) + wages;
+  const variable = draws.reduce((a, d, i) => a + d.value * (perDollar(d, i) + rateA[i] * held(i)), 0);
   // Expenses E must satisfy E + net >= 0.5 E (a loss), and rents at most 2.5 times expenses (a profit): more
   // property means more expenses.
   const need = net < 0 ? -2.2 * net : net / 1.5;
@@ -116,7 +170,7 @@ export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages
   const scale = given ? Math.max(scale0, debt / (0.75 * draws.reduce((a, d, i) => a + (i === last ? 0 : d.value), 0))) : scale0;
   const wageSplit = split(wages, 0, draws.map((d) => d.weight));
   // A loss is shared by expenses, so every property's rents cover half its costs; a profit half by expenses, half by weight.
-  const expense = draws.map((d, i) => d.value * scale * perDollar(d, i) + advertising[i] + legal[i] + wageSplit[i] + givenInterest[i]);
+  const expense = draws.map((d, i) => d.value * scale * (perDollar(d, i) + rateA[i] * held(i)) + advertising[i] + legal[i] + wageSplit[i] + givenInterest[i] + fixedSum(i));
   const eSum = expense.reduce((a, x) => a + x, 0), wSum = draws.reduce((a, d) => a + d.weight, 0);
   const netSplit = split(net, 0, draws.map((d, i) => (net < 0 ? expense[i] / eSum : 0.5 * expense[i] / eSum + 0.5 * d.weight / wSum)));
   const properties = draws.map((d, i): RentalProperty => {
@@ -134,19 +188,35 @@ export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages
       interest: given ? givenInterest[i] : round2(mortgage * d.rate), legal: legal[i], taxes: round2(value * d.taxes * h), repairs: round2(value * d.repairs * h),
       utilities: round2(value * d.utilities * h), wages: wageSplit[i], depreciation,
     };
-    const expenses = round2(Object.values(e).reduce((a, v) => a + v, 0));
+    const o = od(i);
+    const scheduleA: ScheduleA = { ...fixedA[i] };
+    if (o?.commonGo && !residential(d)) scheduleA["4"] = round2(value * o.common * h);
+    if (payrollSplit[i]) scheduleA["14"] = payrollSplit[i];
+    // The management fee is a share of rents, which are the expenses (the fee among them) plus the net:
+    // rents = (other expenses + net) / (1 − share). It adds the same to rents and expenses, so rents still
+    // cover at least half of expenses.
+    if (o?.managementGo) {
+      const before = Object.values(e).reduce((a, v) => a + v, 0) + Object.values(scheduleA).reduce((a, x) => a + (x ?? 0), 0);
+      scheduleA["13"] = round2(((before + netSplit[i]) * o.management) / (1 - o.management));
+    }
+    const other = round2(Object.values(scheduleA).reduce((a, x) => a + (x ?? 0), 0));
+    const expenses = round2(Object.values(e).reduce((a, v) => a + v, 0) + other);
     const rents = round2(expenses + netSplit[i]);
     // Days owned: from the middle of the month bought to December 31.
     const owned = isNew ? Math.round((Date.UTC(bought!.year, 11, 31) - Date.UTC(bought!.year, bought!.month - 1, 15)) / 86_400_000) + 1 : 365;
     return {
       address: `${d.street}, ${d.city}, ${state} ${zipInState(state, d.zipDraw)}`, type: d.type, fairRentalDays: Math.min(365 - d.vacancy, owned),
       rents, ...e, expenses, net: netSplit[i], building, land, mortgage, yearsHeld, ...(isNew ? { bought } : {}),
+      ...(other ? { other, scheduleA: sortLines(scheduleA) } : {}),
     };
   });
   const income = round2(properties.reduce((a, x) => a + x.rents, 0));
   const expenses = round2(properties.reduce((a, x) => a + x.expenses, 0));
   return { properties, income, expenses, net: round2(income - expenses) };
 }
+
+/** Schedule A's lines in line order. */
+const sortLines = (a: ScheduleA): ScheduleA => Object.fromEntries(Object.entries(a).sort(([x], [y]) => Number(x) - Number(y)));
 
 /** A rental property bought during the year: the month it was placed in service. */
 export interface Purchase { month: number; year: number }

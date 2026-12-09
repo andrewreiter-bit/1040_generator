@@ -1,0 +1,955 @@
+{
+  "formId": "f8825sa",
+  "displayName": "Schedule A (Form 8825)",
+  "taxYear": 2025,
+  "sourceUrl": "https://www.irs.gov/pub/irs-pdf/f8825sa.pdf",
+  "generatedAt": "2026-12-09T00:25:14.592Z",
+  "fields": [
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_1[0]",
+      "fieldType": "full_name",
+      "labelHint": "Page 1. Name of partnership or S corporation.",
+      "required": false
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].f1_2[0]",
+      "fieldType": "employer_ein",
+      "labelHint": "Employer identification number.",
+      "required": false,
+      "maxLength": 10
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Header_Row[0].Col_1[0].f1_3[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Column: 1. Properties.",
+      "required": false,
+      "maxLength": 2,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Header_Row[0].Col_2[0].f1_4[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Column: 2.",
+      "required": false,
+      "maxLength": 2
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Header_Row[0].Col_3[0].f1_5[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Column: 3.",
+      "required": false,
+      "maxLength": 2
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Header_Row[0].Col_4[0].f1_6[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Column: 4.",
+      "required": false,
+      "maxLength": 2
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row1[0].f1_7[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Asset management fee. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row1[0].f1_8[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Asset management fee. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row1[0].f1_9[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Asset management fee. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row1[0].f1_10[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 1. Asset management fee. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "1"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row2[0].f1_11[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Bad debt expense. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row2[0].f1_12[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Bad debt expense. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row2[0].f1_13[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Bad debt expense. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row2[0].f1_14[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 2. Bad debt expense. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "2"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row3[0].f1_15[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Building maintenance. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row3[0].f1_16[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Building maintenance. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row3[0].f1_17[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Building maintenance. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row3[0].f1_18[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 3. Building maintenance. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "3"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row4[0].f1_19[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Common charges. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row4[0].f1_20[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Common charges. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row4[0].f1_21[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Common charges. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row4[0].f1_22[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 4. Common charges. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "4"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row5[0].f1_23[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Contract services. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row5[0].f1_24[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Contract services. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row5[0].f1_25[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Contract services. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row5[0].f1_26[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 5. Contract services. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "5"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row6[0].f1_27[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 6. Debt extinguishment costs. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row6[0].f1_28[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 6. Debt extinguishment costs. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row6[0].f1_29[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 6. Debt extinguishment costs. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row6[0].f1_30[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 6. Debt extinguishment costs. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "6"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row7[0].f1_31[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Ground rent. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row7[0].f1_32[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Ground rent. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row7[0].f1_33[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Ground rent. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row7[0].f1_34[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 7. Ground rent. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "7"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row8[0].f1_35[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 8. Grounds maintenance. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row8[0].f1_36[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 8. Grounds maintenance. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row8[0].f1_37[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 8. Grounds maintenance. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row8[0].f1_38[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 8. Grounds maintenance. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "8"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row9[0].f1_39[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Homeowner association fee. Column: 1.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row9[0].f1_40[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Homeowner association fee. Column: 2.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row9[0].f1_41[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Homeowner association fee. Column: 3.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row9[0].f1_42[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Row: 9. Homeowner association fee. Column: 4.",
+      "required": false,
+      "maxLength": 15,
+      "lineNumber": "9"
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row10[0].f1_43[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row10[0].f1_44[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row10[0].f1_45[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row10[0].f1_46[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row11[0].f1_47[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row11[0].f1_48[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row11[0].f1_49[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row11[0].f1_50[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row12[0].f1_51[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row12[0].f1_52[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row12[0].f1_53[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row12[0].f1_54[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row13[0].f1_55[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row13[0].f1_56[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row13[0].f1_57[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row13[0].f1_58[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row14[0].f1_59[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row14[0].f1_60[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row14[0].f1_61[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row14[0].f1_62[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row15[0].f1_63[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row15[0].f1_64[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row15[0].f1_65[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row15[0].f1_66[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row16[0].f1_67[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row16[0].f1_68[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row16[0].f1_69[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row16[0].f1_70[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row17[0].f1_71[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row17[0].f1_72[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row17[0].f1_73[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row17[0].f1_74[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row18[0].f1_75[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row18[0].f1_76[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row18[0].f1_77[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row18[0].f1_78[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row19[0].f1_79[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row19[0].f1_80[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row19[0].f1_81[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row19[0].f1_82[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row20[0].f1_83[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row20[0].f1_84[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row20[0].f1_85[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row20[0].f1_86[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row21[0].f1_87[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row21[0].f1_88[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row21[0].f1_89[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row21[0].f1_90[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row22[0].f1_91[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row22[0].f1_92[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row22[0].f1_93[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row22[0].f1_94[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row23[0].f1_95[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row23[0].f1_96[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row23[0].f1_97[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row23[0].f1_98[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row24[0].f1_99[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row24[0].f1_100[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row24[0].f1_101[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row24[0].f1_102[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row25[0].f1_103[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row25[0].f1_104[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row25[0].f1_105[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row25[0].f1_106[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row26[0].f1_107[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row26[0].f1_108[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row26[0].f1_109[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row26[0].f1_110[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row27[0].f1_111[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row27[0].f1_112[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row27[0].f1_113[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row27[0].f1_114[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row28[0].f1_115[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row28[0].f1_116[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row28[0].f1_117[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row28[0].f1_118[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row29[0].f1_119[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row29[0].f1_120[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row29[0].f1_121[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row29[0].f1_122[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row30[0].f1_123[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row30[0].f1_124[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row30[0].f1_125[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row30[0].f1_126[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row31[0].f1_127[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row31[0].f1_128[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row31[0].f1_129[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    },
+    {
+      "pdfFieldName": "topmostSubform[0].Page1[0].Table[0].Row31[0].f1_130[0]",
+      "fieldType": "dollar_amount",
+      "labelHint": "Dollar Amount",
+      "required": false,
+      "maxLength": 15
+    }
+  ]
+}

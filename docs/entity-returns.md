@@ -40,7 +40,7 @@ About 40% of the S corporation K-1s report rental real estate income (box 2) ins
 - **Page 1** is blank down to line 22, which is zero, and so is Schedule K line 1.
 - **Form 8825** lists one to four properties (single-family, multi-family or commercial) in the corporation's state, with no personal use. All are rented the whole year, except a property bought during the year (see [Rental property bought during the year](#rental-property-bought-during-the-year)). Line 23 is Schedule K line 2, the household's box 2 divided by its share.
 - **Each property's expenses** come from its value: insurance, real estate taxes, repairs, cleaning, utilities, mortgage interest, legal fees, some advertising, and straight-line depreciation on the building (27.5 years, or 39 for commercial). Its rents are its expenses plus its share of the net income. A large loss or profit means more property, so rents always cover at least half of each property's expenses, and at most 2.5 times the corporation's.
-- **The working owner** (a household owner with a W-2 from the corporation) is paid from the rental activity: Form 8825 line 13, and Form 1125-E line 3. Employer payroll taxes would go on line 17 with Schedule A (Form 8825), which isn't built, so there are none. The made-up shareholders are passive investors.
+- **The working owner** (a household owner with a W-2 from the corporation) is paid from the rental activity: Form 8825 line 13, and Form 1125-E line 3. The employer's social security and Medicare tax on those wages goes on line 17, through Schedule A (Form 8825) line 14 (see [Schedule A (Form 8825)](#schedule-a-form-8825)). The made-up shareholders are passive investors.
 - **The books** carry the buildings (line 10a) and land (line 12) on Schedule L, and the mortgages on lines 17 and 20, paid down slowly. Book and tax depreciation are both straight-line, so Schedule M-1 has no difference.
 - **Form 8825's page 2** (properties 5 to 8) isn't attached.
 
@@ -137,17 +137,17 @@ The key is the 1120-S's, with `returnType: "1065"` and `entity.partnership` hold
 
 ### What's skipped
 
-Over the first 200 `k1_investor` households, 1,629 of the 2,075 partnership K-1s get a 1065 (517 of them rental). The rest are skipped, and the command says why:
+Over the first 200 `k1_investor` households, 1,630 of the 2,075 partnership K-1s get a 1065 (518 of them rental). The rest are skipped, and the command says why:
 
-- **Schedule M-3** (394): total assets of $10 million or more, or total receipts of $35 million or more. A household's share is 0.5% to 15%, so a large K-1 or a large item K debt implies a large partnership.
-- **Guaranteed payments from a rental partnership** (51): they'd go on Form 8825 line 17 with Schedule A (Form 8825), which isn't built.
+- **Schedule M-3** (393): total assets of $10 million or more, or total receipts of $35 million or more. A household's share is 0.5% to 15%, so a large K-1 or a large item K debt implies a large partnership.
+- **Guaranteed payments from a rental partnership** (51): they'd go on Form 8825 line 17 through Schedule A (Form 8825), but they'd also bring Schedule K line 4, the partners' self-employment earnings and a Schedule M-1 item, which aren't built for a rental partnership.
 - **Form 8990** (1): gross receipts over $31 million with business interest.
 
-One simplification is not skipped: **loss-year syndicates**. About a quarter of the partnerships (393 of the 1,629) have a loss, mostly allocated to limited or nonparticipating partners, plus interest expense. Strictly, such a partnership is a tax shelter (§§ 448(d)(3) and 1256(e)(3)(B)): it can't use the cash method, and it must file Form 8990 (Schedule B question 24c). For now they're built as ordinary partnerships: about 60% use the cash method and all answer No to question 24.
+One simplification is not skipped: **loss-year syndicates**. About a quarter of the partnerships (404 of the 1,630) have an ordinary or rental loss, mostly allocated to limited or nonparticipating partners, plus interest expense. Strictly, such a partnership is a tax shelter (§§ 448(d)(3) and 1256(e)(3)(B)): it can't use the cash method, and it must file Form 8990 (Schedule B question 24c). For now they're built as ordinary partnerships: about 60% use the cash method and all answer No to question 24.
 
 ## Form 4562
 
-About half the business corporations and partnerships placed property in service during 2025, so they attach Form 4562 (an S corporation or partnership files one only then, or for § 179, listed property or new amortization). Over the first 200 `k1_investor` households that's 330 of the 1,046 S corporations built and 531 of the 1,629 partnerships. Rental entities that bought a property during the year attach one for it; see below.
+About half the business corporations and partnerships placed property in service during 2025, so they attach Form 4562 (an S corporation or partnership files one only then, or for § 179, listed property or new amortization). Over the first 200 `k1_investor` households that's 330 of the 1,046 S corporations built and 531 of the 1,630 partnerships. Rental entities that bought a property during the year attach one for it; see below.
 
 - **The additions** are one to three assets: computer and office equipment (5-year property), furniture and machinery (7-year), and qualified improvement property (15-year, straight line). Their cost is 5% to 40% of the K-1's § 199A UBIA, which already includes them (property placed in service during the year is qualified property), so the K-1 doesn't change. Older property's MACRS is line 17, on the rest of the UBIA.
 - **Special allowance (line 14).** Property acquired after January 19, 2025 takes the 100% allowance. About a fifth of the assets were acquired before then and placed in service by April; they take 40%, and MACRS on the rest goes on line 19 with the half-year convention (200% declining balance, or straight line for the 15-year property). No more than 40% of the cost is placed in service in October to December, so the mid-quarter convention never applies.
@@ -161,7 +161,7 @@ The additions come from their own seeded stream, so an entity without a Form 456
 
 ### Rental property bought during the year
 
-About three in ten rental corporations and partnerships with two or more properties bought the last of them during 2025. Over the first 200 `k1_investor` households that's 87 of the 388 rental S corporations and 108 of the 517 rental partnerships.
+About three in ten rental corporations and partnerships with two or more properties bought the last of them during 2025. Over the first 200 `k1_investor` households that's 87 of the 388 rental S corporations and 108 of the 518 rental partnerships.
 
 - **One Form 4562 per property.** A separate Form 4562 goes with each activity, and each Form 8825 property is its own. The others were placed in service in earlier years, so they need none. The header names the activity "Rental real estate, Form 8825 property C" (or whichever column it is).
 - **The building** goes on line 19i (residential rental property, 27.5 years) or 19j (nonresidential real property, 39 years), straight line with the mid-month convention. Column (b) is the month and year placed in service, January to November, and the first year's rate is from Pub. 946 Tables A-6 and A-7a.
@@ -175,9 +175,28 @@ About three in ten rental corporations and partnerships with two or more propert
 
 These draws come from their own seeded stream too. Over the first 200 `k1_investor` households, every rental entity that didn't buy a property is identical to the earlier output, and the entities built and skipped are the same: one that would be skipped is built as though it owned every property at January 1. A second property bought in the same year would need a second Form 4562, and isn't built.
 
+## Schedule A (Form 8825)
+
+Form 8825 line 17 (other deductions) is each property's total from Schedule A (Form 8825), line 31, which is attached after Form 8825 when any property has one. Its columns are Form 8825's: property C's amounts are in column C. Over the first 200 `k1_investor` households, 304 of the 388 rental S corporations and 289 of the 518 rental partnerships attach one.
+
+- **Other taxes (line 14).** A rental corporation's working owner is paid from the rental activity (Form 8825 line 13), so the corporation's share of social security and Medicare tax on those wages is here: 6.2% of W-2 box 3 and 1.45% of box 5, split among the properties as the wages are. Every rental corporation with a working owner has it. Unemployment taxes aren't included.
+- **Drawn items.** More than half of rental entities have other deductions, drawn for each property:
+  - a property manager's fee (line 13), 5% to 10% of the property's rents;
+  - landscaping (line 11);
+  - a homeowner association fee (line 9) for a single-family home;
+  - turnover between tenants (line 20) for a residential property;
+  - common charges (line 4) for a commercial one.
+  
+  A property bought during the year has the part of a year's.
+- **Nothing reaches the K-1.** Every item is an ordinary rental expense, so the property's rents are still its expenses plus its share of Schedule K line 2, and still cover at least half its expenses. Book and tax are the same, so Schedule M-1 doesn't change.
+- **The other lines** (bad debts, § 481(a) adjustments, debt extinguishment costs, prepayment penalties and the rest) stay blank.
+- **The answer key** names each line by property ("Management fee, property B"), Form 8825 line 17 ("Other deductions, property B"), and line 31 ("Total other deductions, property B"). `--short` keeps line 31 for each property.
+
+The drawn items come from their own seeded stream. Every rental corporation with a working owner now differs from the earlier output, because of the payroll taxes, as does every entity with drawn items. Every other entity is identical. One partnership that was skipped for Schedule M-3 is now built: its properties' large losses needed less property to cover them once there were more expenses. No entity that was built before is skipped now: one that would be is built without the drawn items. Total receipts rise with rents, so eight corporations now reach the $500,000 that brings Form 1125-E.
+
 ## Form 1125-A
 
-About a third of the business corporations and partnerships that aren't specified service trades sell products, so they have cost of goods sold on page 1 line 2 and attach Form 1125-A. Over the first 200 `k1_investor` households that's 192 of the 1,046 S corporations built and 304 of the 1,629 partnerships. Rental entities and specified service trades never do.
+About a third of the business corporations and partnerships that aren't specified service trades sell products, so they have cost of goods sold on page 1 line 2 and attach Form 1125-A. Over the first 200 `k1_investor` households that's 192 of the 1,046 S corporations built and 304 of the 1,630 partnerships. Rental entities and specified service trades never do.
 
 - **The business** is a manufacturer, a wholesaler or a retailer (business codes 311800, 332700, 337000, 423700, 424400, 441300 and 444100), and the header, Form 4562 and the business code all name it.
 - **Cost of goods sold** (line 8) is 35% to 70% of net sales, so gross receipts are page 1's other deductions plus ordinary income plus cost of goods sold. Ending inventory (line 7) is 8% to 25% of cost of goods sold, and beginning inventory (line 1) within 15% of it. Purchases (line 2) are what's left.
@@ -202,4 +221,4 @@ Still to come:
 - **Schedule D (Form 1120-S)** behind Schedule K lines 7 and 8a, and **Schedule D (Form 1065)** behind lines 8 and 9a. Their PDFs aren't in `forms_2025/` yet.
 - **Schedules K-2 and K-3 (Form 1065)** for a partnership whose K-1s report foreign taxes (line 21).
 - **Schedule M-3 (Form 1065)** for the largest partnerships, which are skipped for now.
-- **More than four rental properties** (Form 8825 page 2), Schedule A (Form 8825) for other deductions, and Form 4797 sales of rental property (line 21).
+- **More than four rental properties** (Form 8825 page 2), and Form 4797 sales of rental property (line 21).

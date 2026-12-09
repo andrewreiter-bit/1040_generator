@@ -17,7 +17,7 @@
  * attach Form 4562 (as with the S corporations; see drawAdditions in src/entity/common.ts). A rental
  * partnership (box 2) has no trade or business: page 1 is blank and its properties are on Form 8825, as an
  * S corporation's are, with Form 4562 for a property bought during the year (bought for cash, so the debt
- * is spread over the others).
+ * is spread over the others) and Schedule A (Form 8825) for other deductions (drawOtherDeductions).
  *
  * The books are on the tax basis, as item L of every K-1 is: book and tax depreciation are the same, so
  * Schedule M-1's only reconciling item is guaranteed payments (line 3), and Schedule M-2 is the sum of
@@ -31,7 +31,8 @@
  * Not built here yet (a partnership that needs one is skipped, with the reason):
  *   - total assets of $10 million or more, or total receipts of $35 million or more: Schedule M-3
  *   - gross receipts over $31 million with business interest: Form 8990
- *   - a rental partnership paying guaranteed payments (Form 8825 line 17, with Schedule A (Form 8825))
+ *   - a rental partnership paying guaranteed payments (they'd go on Form 8825 line 17 through Schedule A
+ *     (Form 8825), with Schedule K line 4, self-employment earnings and a Schedule M-1 item to match)
  * And not attached yet: Schedule D (Form 1065) behind Schedule K lines 8 and 9a; Schedules K-2 and K-3
  * behind foreign taxes (line 21). A product business has cost of goods sold on Form 1125-A, as an S
  * corporation does; page 1 avoids other deductions, which need a statement.
@@ -41,7 +42,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawPurchase, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
 
 export interface Partner {
   firstName: string;
@@ -194,7 +195,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const b = drawBooks(t, k1Index);
 
   const rental = k.rentalRealEstate !== 0;
-  if (rental && k.guaranteedPayments) return skip("guaranteed payments from a rental partnership (they go on Form 8825 line 17 with Schedule A (Form 8825), which isn't built)");
+  if (rental && k.guaranteedPayments) return skip("guaranteed payments from a rental partnership, which would also need Schedule K line 4 and the partners' self-employment earnings for a rental activity");
   if (!rental && !k.qbi) return skip("no § 199A statement to take the partnership's W-2 wages from");
   const entityType: "LP" | "LLC" = / LP$/.test(k.entityName) ? "LP" : "LLC";
 
@@ -289,17 +290,23 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     const built = build(cogsDraw);
     if ("partnership" in built && built.partnership.page1.grossReceipts <= 31_000_000) return built;
   }
+  if (!rental) return build(undefined);
   // A rental partnership that bought one of its properties during the year attaches Form 4562 for it; if
-  // that one would be skipped, it's built as though it owned them all at January 1 instead.
-  const purchase = rental ? drawPurchase(t, k1Index) : undefined;
-  if (purchase && b.properties >= 2) {
-    const built = build(undefined, purchase);
-    if ("partnership" in built) return built;
+  // that one would be skipped, it's built as though it owned them all at January 1 instead. Other
+  // deductions (Schedule A (Form 8825)) are dropped first, the same way.
+  const purchase = drawPurchase(t, k1Index);
+  const other = drawOtherDeductions(t, k1Index);
+  let built: PartnershipResult | undefined;
+  for (const p of purchase && b.properties >= 2 ? [purchase, undefined] : [undefined]) {
+    for (const o of other ? [other, undefined] : [undefined]) {
+      built = build(undefined, p, o);
+      if ("partnership" in built) return built;
+    }
   }
-  return build(undefined);
+  return built!;
 
   /** Page 1 (or Form 8825), Schedule K and the books. Works on copies of the made-up partners, whose capital it may raise. */
-  function build(cogs: CogsDraw | undefined, bought?: Purchase): PartnershipResult {
+  function build(cogs: CogsDraw | undefined, bought?: Purchase, other?: OtherDeductionsDraw): PartnershipResult {
   const made = made0.map((x) => ({ ...x, k1: { ...x.k1, capitalAccount: { ...x.k1.capitalAccount! } } }));
   const partners = [household, ...made];
   const accrual = accrual0 || !!cogs;
@@ -317,7 +324,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   let act: readonly [string, string, string];
   if (rental) {
     // A property bought during the year was bought for cash: the debt (item K) is the same at both dates.
-    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought);
+    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought, { other });
     page1 = {
       grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, salaries: 0, guaranteedPayments: 0, repairs: 0, badDebts: 0, rents: 0,
       taxes: 0, interest: 0, depreciation: 0, retirement: 0, benefits: 0, totalDeductions: 0, ordinary: 0,

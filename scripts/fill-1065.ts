@@ -51,6 +51,7 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   await fill("f1065", { ...t, document: { source: t, partnership: c } }, `Form 1065 (${c.name})`, `p${n}`, 1, 1);
   const f1125a = c.form1125A ? await fill("f1125a", { ...t, document: { source: t, partnership: c } }, `Form 1125-A (${c.name})`, `p${n}_a`, 1, 1) : undefined;
   const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, partnership: c } }, `Form 8825 (${c.name})`, `p${n}_r`, 1, 1) : undefined;
+  if (c.form8825?.properties.some((x) => x.other)) await fill("f8825sa", { ...t, document: { source: t, partnership: c } }, `Schedule A (Form 8825) (${c.name})`, `p${n}_ra`, 1, 1);
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, partnership: c } }, `Form 4562 (${c.name})`, `p${n}_d`, 1, 1);
   for (const [j, s] of c.partners.entries()) {
     // The household's K-1 is filled from the household (as in its 1040 packet); the others from a record holding only theirs.

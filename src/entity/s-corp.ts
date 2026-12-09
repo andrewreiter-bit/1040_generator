@@ -33,8 +33,9 @@
  * its one to four properties are on Form 8825, whose line 23 is Schedule K line 2. Each property's rents
  * are what it takes to reach its share of that net income after its expenses (drawn from the property's
  * value). An owner who works in it is paid from the rental activity: Form 8825 line 13, with Form 1125-E
- * line 3 saying so. The made-up shareholders are passive investors. Employer payroll taxes on those
- * wages would go on Form 8825 line 17 with its Schedule A, which isn't built, so there are none. About
+ * line 3 saying so. The made-up shareholders are passive investors. The employer's social security and
+ * Medicare tax on those wages is Schedule A (Form 8825) line 14, which with any drawn other deductions
+ * (drawOtherDeductions) is Form 8825 line 17. About
  * three in ten with two or more properties bought the last during the year: it has a part year's costs, no
  * mortgage, and its own Form 4562 (buildRentalForm4562), and Schedule L has it only at year end.
  *
@@ -48,7 +49,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawPurchase, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
 
 export type { Form1125A, Form4562, Form8825, RentalProperty } from "./common";
 
@@ -281,17 +282,25 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     // A rental corporation that bought one of its properties during the year attaches Form 4562 for it. If
     // that one would be skipped, it's built as though it owned them all at January 1 instead, so the
     // corporations built and skipped don't change.
+    // Other deductions (Schedule A (Form 8825)) are dropped first, the same way.
     const purchase = drawPurchase(t, k1Index);
-    if (purchase && b.properties >= 2) {
-      const built = rentalCorp(purchase);
-      if ("corp" in built) return built;
+    const other = drawOtherDeductions(t, k1Index);
+    let built: SCorpResult | undefined;
+    for (const p of purchase && b.properties >= 2 ? [purchase, undefined] : [undefined]) {
+      for (const o of other ? [other, undefined] : [undefined]) {
+        built = rentalCorp(p, o);
+        if ("corp" in built) return built;
+      }
     }
-    return rentalCorp(undefined);
+    return built!;
   }
 
-  /** A rental corporation: Form 8825 (and Form 4562 for a property bought during the year), Schedule K and the books. */
-  function rentalCorp(bought: Purchase | undefined): SCorpResult {
-    const form8825 = buildRentals(b, totals.rentalRealEstate, officerPay, cState, undefined, bought);
+  /** A rental corporation: Form 8825 (Schedule A, and Form 4562 for a property bought during the year), Schedule K and the books. */
+  function rentalCorp(bought: Purchase | undefined, other: OtherDeductionsDraw | undefined): SCorpResult {
+    // The employer's share of social security and Medicare tax on the working owner's wages (W-2 boxes 3 and 5).
+    const w2s = (t.w2Records ?? []).filter((x) => x.employerEin === k.ein);
+    const payrollTax = round2(w2s.reduce((a, x) => a + 0.062 * x.socialSecurityWages + 0.0145 * x.medicareWages, 0));
+    const form8825 = buildRentals(b, totals.rentalRealEstate, officerPay, cState, undefined, bought, { other, payrollTax });
     const page1: Page1 = {
       grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, officers: 0, salaries: 0, repairs: 0, badDebts: 0, rents: 0, taxes: 0,
       interest: 0, depreciation: 0, advertising: 0, pension: 0, benefits: 0, totalDeductions: 0, ordinary: 0,

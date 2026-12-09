@@ -242,7 +242,7 @@ function f8825(): FieldMap {
     ["Line7", 51, "7", (x) => x.insurance], ["Line8", 55, "8", (x) => x.interest], ["Line9", 59, "9", (x) => x.legal],
     ["Line10", 63, "10", (x) => x.taxes], ["Line11", 67, "11", (x) => x.repairs], ["Line12", 71, "12", (x) => x.utilities],
     ["Line13", 75, "13", (x) => x.wages], ["Line14", 79, "14", (x) => x.depreciation], ["Line15", 83, "15", null], ["Line16", 87, "16", null],
-    ["Line17", 91, "17", null], ["Line18", 95, "18", (x) => x.expenses], ["Line19", 99, "19", (x) => x.net],
+    ["Line17", 91, "17", (x) => x.other ?? 0], ["Line18", 95, "18", (x) => x.expenses], ["Line19", 99, "19", (x) => x.net],
   ];
   for (const [row, first, line, v] of lines) COL.forEach((col, i) => {
     const n = line === "14" && i === 0 ? 99 : first + i;
