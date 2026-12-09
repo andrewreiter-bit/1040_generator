@@ -27,6 +27,8 @@ export interface RentalProperty {
   mortgage: number;
   /** Years the building has been in service (accumulated depreciation at January 1). */
   yearsHeld: number;
+  /** When a property bought during the year was placed in service; it has its own Form 4562. */
+  bought?: Purchase;
 }
 
 /** Form 8825 for a rental corporation. */
@@ -88,26 +90,33 @@ export function drawBooks(t: FakeTaxpayer, k1Index: number) {
  * `debt`, when given, is the mortgage principal in total (a partnership's, from its partners' item K): it is
  * spread over the properties by value, at no more than 75% of their value, instead of each property's own draw.
  */
-export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number): Form8825 {
+export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase): Form8825 {
   const draws = b.rental.slice(0, b.properties);
+  // The last property, when bought during the year: held from the middle of its month (the mid-month
+  // convention), so its costs are that part of a year's; bought for cash, so no mortgage or interest.
+  const last = bought && draws.length >= 2 ? draws.length - 1 : -1;
+  const held = (i: number) => (i === last ? (12.5 - bought!.month) / 12 : 1);
   const given = debt !== undefined;
-  const debtSplit = given ? split(debt, 0, draws.map((d) => d.value)) : [];
+  const debtSplit = given ? (last >= 0 ? [...split(debt, 0, draws.slice(0, last).map((d) => d.value)), 0] : split(debt, 0, draws.map((d) => d.value))) : [];
   // Annual expense per dollar of value, before rents: the drawn rates, depreciation and interest.
-  const perDollar = (d: (typeof draws)[number]) => {
+  const perDollar = (d: (typeof draws)[number], i: number) => {
     const life = d.type === 4 ? 39 : 27.5;
+    if (i === last) return held(i) * (d.insurance + d.taxes + d.repairs + d.cleaning + d.utilities) + (1 - d.landShare) * firstYearReal(life, bought!.month);
     return d.insurance + d.taxes + d.repairs + d.cleaning + d.utilities + (1 - d.landShare) / life + (!given && d.mortgageGo ? d.ltv * d.rate : 0);
   };
   const givenInterest = draws.map((d, i) => (given ? round2(debtSplit[i] * d.rate) : 0));
-  const fixed = draws.reduce((a, d, i) => a + (d.advertisingGo ? d.advertising : 0) + d.legal + givenInterest[i], 0) + wages;
-  const variable = draws.reduce((a, d) => a + d.value * perDollar(d), 0);
+  const advertising = draws.map((d, i) => (d.advertisingGo ? (i === last ? round2(d.advertising * held(i)) : d.advertising) : 0));
+  const legal = draws.map((d, i) => (i === last ? round2(d.legal * held(i)) : d.legal));
+  const fixed = draws.reduce((a, d, i) => a + advertising[i] + legal[i] + givenInterest[i], 0) + wages;
+  const variable = draws.reduce((a, d, i) => a + d.value * perDollar(d, i), 0);
   // Expenses E must satisfy E + net >= 0.5 E (a loss), and rents at most 2.5 times expenses (a profit): more
   // property means more expenses.
   const need = net < 0 ? -2.2 * net : net / 1.5;
   const scale0 = fixed + variable < need ? (need - fixed) / variable : 1;
-  const scale = given ? Math.max(scale0, debt / (0.75 * draws.reduce((a, d) => a + d.value, 0))) : scale0;
+  const scale = given ? Math.max(scale0, debt / (0.75 * draws.reduce((a, d, i) => a + (i === last ? 0 : d.value), 0))) : scale0;
   const wageSplit = split(wages, 0, draws.map((d) => d.weight));
   // A loss is shared by expenses, so every property's rents cover half its costs; a profit half by expenses, half by weight.
-  const expense = draws.map((d, i) => d.value * scale * perDollar(d) + (d.advertisingGo ? d.advertising : 0) + d.legal + wageSplit[i] + givenInterest[i]);
+  const expense = draws.map((d, i) => d.value * scale * perDollar(d, i) + advertising[i] + legal[i] + wageSplit[i] + givenInterest[i]);
   const eSum = expense.reduce((a, x) => a + x, 0), wSum = draws.reduce((a, d) => a + d.weight, 0);
   const netSplit = split(net, 0, draws.map((d, i) => (net < 0 ? expense[i] / eSum : 0.5 * expense[i] / eSum + 0.5 * d.weight / wSum)));
   const properties = draws.map((d, i): RentalProperty => {
@@ -115,24 +124,71 @@ export function buildRentals(b: ReturnType<typeof drawBooks>, net: number, wages
     const land = round2(value * d.landShare);
     const building = round2(value - land);
     const life = d.type === 4 ? 39 : 27.5;
-    const depreciation = round2(building / life);
-    const yearsHeld = Math.min(d.yearsHeld, Math.floor(life) - 1);
-    const mortgage = given ? debtSplit[i] : d.mortgageGo ? round2(value * d.ltv) : 0;
+    const isNew = i === last;
+    const depreciation = round2(building * (isNew ? firstYearReal(life, bought!.month) : 1 / life));
+    const yearsHeld = isNew ? 0 : Math.min(d.yearsHeld, Math.floor(life) - 1);
+    const mortgage = isNew ? 0 : given ? debtSplit[i] : d.mortgageGo ? round2(value * d.ltv) : 0;
+    const h = held(i);
     const e = {
-      advertising: d.advertisingGo ? d.advertising : 0, cleaning: round2(value * d.cleaning), insurance: round2(value * d.insurance),
-      interest: given ? givenInterest[i] : round2(mortgage * d.rate), legal: d.legal, taxes: round2(value * d.taxes), repairs: round2(value * d.repairs),
-      utilities: round2(value * d.utilities), wages: wageSplit[i], depreciation,
+      advertising: advertising[i], cleaning: round2(value * d.cleaning * h), insurance: round2(value * d.insurance * h),
+      interest: given ? givenInterest[i] : round2(mortgage * d.rate), legal: legal[i], taxes: round2(value * d.taxes * h), repairs: round2(value * d.repairs * h),
+      utilities: round2(value * d.utilities * h), wages: wageSplit[i], depreciation,
     };
     const expenses = round2(Object.values(e).reduce((a, v) => a + v, 0));
     const rents = round2(expenses + netSplit[i]);
+    // Days owned: from the middle of the month bought to December 31.
+    const owned = isNew ? Math.round((Date.UTC(bought!.year, 11, 31) - Date.UTC(bought!.year, bought!.month - 1, 15)) / 86_400_000) + 1 : 365;
     return {
-      address: `${d.street}, ${d.city}, ${state} ${zipInState(state, d.zipDraw)}`, type: d.type, fairRentalDays: 365 - d.vacancy,
-      rents, ...e, expenses, net: netSplit[i], building, land, mortgage, yearsHeld,
+      address: `${d.street}, ${d.city}, ${state} ${zipInState(state, d.zipDraw)}`, type: d.type, fairRentalDays: Math.min(365 - d.vacancy, owned),
+      rents, ...e, expenses, net: netSplit[i], building, land, mortgage, yearsHeld, ...(isNew ? { bought } : {}),
     };
   });
   const income = round2(properties.reduce((a, x) => a + x.rents, 0));
   const expenses = round2(properties.reduce((a, x) => a + x.expenses, 0));
   return { properties, income, expenses, net: round2(income - expenses) };
+}
+
+/** A rental property bought during the year: the month it was placed in service. */
+export interface Purchase { month: number; year: number }
+
+/**
+ * Whether a rental entity bought one of its properties during the year (its last, when it has two or
+ * more, so it owned property at January 1), from its own stream so an entity without one is unchanged.
+ * January to November: a December purchase would have barely a fortnight of rent.
+ */
+export function drawPurchase(t: FakeTaxpayer, k1Index: number): Purchase | undefined {
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 233 + 13 * k1Index);
+  const go = g.datatype.boolean({ probability: 0.3 });
+  const month = g.number.int({ min: 1, max: 11 });
+  return go ? { month, year: t.taxYear } : undefined;
+}
+
+/**
+ * First-year MACRS for residential rental (27.5-year) and nonresidential real (39-year) property, straight
+ * line with the mid-month convention, by month placed in service (Pub. 946, Tables A-6 and A-7a). Buildings
+ * don't take the special allowance (§ 168(k)(2)(A)), and real property placed in service after 1998 has no
+ * AMT depreciation adjustment, so the K-1s' AMT items stay blank.
+ */
+const REAL_FIRST_YEAR: Record<27.5 | 39, number[]> = {
+  27.5: [3.485, 3.182, 2.879, 2.576, 2.273, 1.97, 1.667, 1.364, 1.061, 0.758, 0.455, 0.152],
+  39: [2.461, 2.247, 2.033, 1.819, 1.605, 1.391, 1.177, 0.963, 0.749, 0.535, 0.321, 0.107],
+};
+export const firstYearReal = (life: 27.5 | 39, month: number) => REAL_FIRST_YEAR[life][month - 1] / 100;
+
+/**
+ * Form 4562 for a rental property bought during the year: its building on line 19i (residential, 27.5
+ * years) or 19j (nonresidential, 39 years). A separate Form 4562 goes with each activity, and each Form
+ * 8825 property is its own; the others were placed in service earlier, so need none. Line 17 is blank
+ * (this property had no earlier assets) and line 22 is the property's Form 8825 line 14.
+ */
+export function buildRentalForm4562(p: RentalProperty, letter: string): Form4562 {
+  const commercial = p.type === 4;
+  const row: Form4562Row = {
+    line: commercial ? "19j" : "19i", placed: `${String(p.bought!.month).padStart(2, "0")}/${p.bought!.year}`,
+    basis: p.building, recovery: commercial ? "39 yrs." : "27.5 yrs.", convention: "MM", method: "S/L", deduction: p.depreciation,
+  };
+  return { activity: `Rental real estate, Form 8825 property ${letter}`, assets: [], line14: 0, line17: 0, rows: [row], line22: p.depreciation };
 }
 
 /** Non-specified service trades (no cost of goods sold), and specified ones for an SSTB K-1. */
@@ -171,8 +227,10 @@ export interface Asset {
 
 /** A line 19 row of Form 4562 (Part III, Section B): one recovery class, added up. */
 export interface Form4562Row {
-  line: "19b" | "19c" | "19e";
-  basis: number; recovery: string; convention: "HY"; method: "200DB" | "S/L"; deduction: number;
+  line: "19b" | "19c" | "19e" | "19i" | "19j";
+  /** Column (b), month and year placed in service: real property's rows only. */
+  placed?: string;
+  basis: number; recovery: string; convention: "HY" | "MM"; method: "200DB" | "S/L"; deduction: number;
 }
 
 /**

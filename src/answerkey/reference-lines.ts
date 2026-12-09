@@ -207,7 +207,10 @@ const F8825: Record<string, string> = {
 const F4562: Record<string, string> = {
   "14": "Special depreciation allowance", "17": "MACRS deductions for assets placed in service in prior tax years", "22": "Total depreciation",
 };
-const F4562_CLASS: Record<string, string> = { "19b": "5-year property", "19c": "7-year property", "19e": "15-year property" };
+const F4562_CLASS: Record<string, string> = {
+  "19b": "5-year property", "19c": "7-year property", "19e": "15-year property", "19i": "Residential rental property", "19j": "Nonresidential real property",
+};
+const F4562_COLUMN: Record<string, [string, string]> = { c: ["basis for depreciation", "basis"], g: ["depreciation deduction", "depreciation deduction"] };
 const F1120S_PAGE1: Record<string, string> = { "1a": "Gross receipts or sales", "2": "Cost of goods sold", "3": "Gross profit", "14": "Depreciation" };
 const F1125A: Record<string, string> = {
   "1": "Inventory at beginning of year", "2": "Purchases", "3": "Cost of labor", "4": "Additional section 263A costs", "5": "Other costs",
@@ -294,10 +297,10 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
   if (formId === "f4562") {
     let m = key.match(/^line(\d+)$/);
     if (m && F4562[m[1]]) return { schedule: null, line: m[1], item: F4562[m[1]] };
-    if ((m = key.match(/^line(19[a-j])\.([cdefg])$/))) {
-      if (!"cg".includes(m[2])) return null;   // recovery period, convention and method
-      return { schedule: null, line: m[1], item: `${F4562_CLASS[m[1]] ?? `Line ${m[1]}`}, ${m[2] === "c" ? "basis for depreciation" : "depreciation deduction"}`,
-        anchor: [norm(F4562_CLASS[m[1]] ?? m[1]), m[2] === "c" ? "basis" : "depreciation deduction"] };
+    if ((m = key.match(/^line(19[a-j])\.([bcdefg])$/))) {
+      const col = F4562_COLUMN[m[2]];
+      if (!col) return null;   // month and year placed in service, recovery period, convention and method
+      return { schedule: null, line: m[1], item: `${F4562_CLASS[m[1]] ?? `Line ${m[1]}`}, ${col[0]}`, anchor: [norm(F4562_CLASS[m[1]] ?? m[1]), col[1]] };
     }
     return undefined;
   }

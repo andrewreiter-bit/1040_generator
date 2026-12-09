@@ -34,7 +34,9 @@
  * are what it takes to reach its share of that net income after its expenses (drawn from the property's
  * value). An owner who works in it is paid from the rental activity: Form 8825 line 13, with Form 1125-E
  * line 3 saying so. The made-up shareholders are passive investors. Employer payroll taxes on those
- * wages would go on Form 8825 line 17 with its Schedule A, which isn't built, so there are none.
+ * wages would go on Form 8825 line 17 with its Schedule A, which isn't built, so there are none. About
+ * three in ten with two or more properties bought the last during the year: it has a part year's costs, no
+ * mortgage, and its own Form 4562 (buildRentalForm4562), and Schedule L has it only at year end.
  *
  * Not built here yet (a corporation that needs one is skipped, with the reason):
  *   - total assets of $10 million or more: Schedule M-3
@@ -46,7 +48,7 @@ import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
-import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, RentalProperty, bookOnAdditions, buildForm1125A, buildForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, dateIn, drawAdditions, drawBooks, drawCogs, drawPurchase, money, productOf, round2, split } from "./common";
 
 export type { Form1125A, Form4562, Form8825, RentalProperty } from "./common";
 
@@ -276,7 +278,20 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
   // Drawn here, before either path, so trying a corporation two ways doesn't move it.
   const electionDate = electLater ? dateIn(f, Number(incorporated.slice(-4)) + 1, Math.max(Number(incorporated.slice(-4)) + 1, 2022)) : incorporated;
   if (rental) {
-    const form8825 = buildRentals(b, totals.rentalRealEstate, officerPay, cState);
+    // A rental corporation that bought one of its properties during the year attaches Form 4562 for it. If
+    // that one would be skipped, it's built as though it owned them all at January 1 instead, so the
+    // corporations built and skipped don't change.
+    const purchase = drawPurchase(t, k1Index);
+    if (purchase && b.properties >= 2) {
+      const built = rentalCorp(purchase);
+      if ("corp" in built) return built;
+    }
+    return rentalCorp(undefined);
+  }
+
+  /** A rental corporation: Form 8825 (and Form 4562 for a property bought during the year), Schedule K and the books. */
+  function rentalCorp(bought: Purchase | undefined): SCorpResult {
+    const form8825 = buildRentals(b, totals.rentalRealEstate, officerPay, cState, undefined, bought);
     const page1: Page1 = {
       grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, officers: 0, salaries: 0, repairs: 0, badDebts: 0, rents: 0, taxes: 0,
       interest: 0, depreciation: 0, advertising: 0, pension: 0, benefits: 0, totalDeductions: 0, ordinary: 0,
@@ -285,8 +300,11 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     const sum = (fn: (x: RentalProperty) => number) => round2(props.reduce((a, x) => a + fn(x), 0));
     const depreciable = sum((x) => x.building);
     const accEnd = round2(props.reduce((a, x) => a + Math.min(x.building, round2(x.depreciation * (x.yearsHeld + 1))), 0));
+    const i = props.findIndex((x) => x.bought);
+    const fresh = props[i];
     return finish({
       page1, form8825, officersElsewhere: officerPay, ubia: 0, depreciable, accEnd, land: sum((x) => x.land),
+      ...(fresh ? { form4562: buildRentalForm4562(fresh, String.fromCharCode(65 + i)), additions: fresh.building, landBegin: round2(sum((x) => x.land) - fresh.land) } : {}),
       taxDepreciation: form8825.properties.reduce((a, x) => round2(a + x.depreciation), 0), bookDepreciation: sum((x) => x.depreciation),
       mortgage: sum((x) => x.mortgage), receiptsBase: form8825.income,
       // Lessors of residential buildings (531110) or of nonresidential ones (531120), by most of the properties.
@@ -368,6 +386,8 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
   /** Schedule K, the books and the return, for a business or a rental corporation. */
   function finish(x: {
     page1: Page1; form8825?: Form8825; form4562?: Form4562; form1125A?: Form1125A; accrual?: boolean; officersElsewhere: number; ubia: number; depreciable: number; accEnd: number | undefined; land: number;
+    /** Land at January 1, when a property was bought during the year. */
+    landBegin?: number;
     taxDepreciation: number; bookDepreciation: number; mortgage: number; receiptsBase: number; assetsTarget?: number;
     /** The year's additions (Form 4562), and the older property's tax and book depreciation. */
     additions?: number; oldTax?: number; oldBook?: number;
@@ -384,7 +404,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     // Total receipts (Form 1125-E and Schedule B question 11): line 1a, Form 8825's rents, Schedule K income and net gains.
     const totalReceipts = round2(x.receiptsBase + kk.line4 + kk.line5a + Math.max(0, kk.line7) + Math.max(0, kk.line8a));
     const onAccrual = x.accrual ?? accrual;
-    const books = buildBooks({ b, page1: x.page1, k: kk, accrual: onAccrual, inventory: x.form1125A && [x.form1125A.line1, x.form1125A.line7], depreciable: x.depreciable, ubia: x.ubia, accEnd: x.accEnd, land: x.land,
+    const books = buildBooks({ b, page1: x.page1, k: kk, accrual: onAccrual, inventory: x.form1125A && [x.form1125A.line1, x.form1125A.line7], depreciable: x.depreciable, ubia: x.ubia, accEnd: x.accEnd, land: x.land, landBegin: x.landBegin,
       taxDepreciation: x.taxDepreciation, bookDepreciation: x.bookDepreciation, mortgage: x.mortgage, receipts: x.receiptsBase,
       additions: x.additions ?? 0, oldTax: x.oldTax ?? x.taxDepreciation, oldBook: x.oldBook ?? x.bookDepreciation,
       assetsTarget: x.assetsTarget, mortgages: !!x.form8825 });
@@ -422,6 +442,8 @@ function buildBooks(a: {
   inventory?: [number, number];
   /** Depreciable property (line 10a), and its accumulated depreciation at year end if already known (rentals). */
   depreciable: number; ubia: number; accEnd: number | undefined; land: number;
+  /** Land at January 1 if it differs (a rental property bought during the year). */
+  landBegin?: number;
   taxDepreciation: number; bookDepreciation: number;
   /** Cost of property placed in service this year (line 10a's increase), and the older property's tax and book depreciation. */
   additions: number; oldTax: number; oldBook: number;
@@ -501,12 +523,13 @@ function buildBooks(a: {
   const ncB = round2(notesCurrent * paidDown), nlB = round2(notesLongTerm * paidDown);
   let loansB = round2(loans * b.beginLoans);
   const depreciableB = round2(depreciable - a.additions);
-  const nonCashB = round2(arB - allowanceB + invB + depreciableB - accB + land);
+  const landB = a.landBegin ?? land;
+  const nonCashB = round2(arB - allowanceB + invB + depreciableB - accB + landB);
   const equityB = round2(capitalStock + paidInCapital + reBegin);
   let cashB = round2(apB + ncB + nlB + loansB + equityB - nonCashB);
   if (cashB < b.minCash) { loansB = round2(loansB + b.minCash - cashB); cashB = b.minCash; }
   const begin = sheet({
-    cash: cashB, receivables: arB, allowance: allowanceB, ...(a.inventory ? { inventory: invB } : {}), depreciable: depreciableB, accumulatedDepreciation: accB, land, payables: apB,
+    cash: cashB, receivables: arB, allowance: allowanceB, ...(a.inventory ? { inventory: invB } : {}), depreciable: depreciableB, accumulatedDepreciation: accB, land: landB, payables: apB,
     notesCurrent: ncB, shareholderLoans: loansB, notesLongTerm: nlB, capitalStock, paidInCapital, retainedEarnings: reBegin,
   });
   return { begin, end, bookDepreciation, m1, m2 };
