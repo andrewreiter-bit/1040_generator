@@ -244,7 +244,8 @@ const ratio = (n: number) => n.toFixed(4);
  * real estate with active participation) and Part V one per line-2 activity (other passive
  * activities), up to 5 each; nonpassive Schedule E columns aren't listed. Part VI (line-1
  * losses) only when Part II line 9 has an amount; Parts VII/VIII (every passive loss) only
- * when some loss is unallowed. Part IX stays blank.
+ * when some loss is unallowed. Part IX for a K-1 rental activity whose § 1231 gain or loss is on Form 4797
+ * (one activity; a second is reported unsupported by computeReturn), which Parts VII and VIII then point to.
  */
 function form8582_2025(): FieldMap {
   const P1 = "topmostSubform[0].Page1[0].";
@@ -276,6 +277,8 @@ function form8582_2025(): FieldMap {
   // Schedule E line 22 isn't completed for royalty properties (their result stays on line 21).
   const formLine = (r: ReturnLines, i: number) => {
     const k1 = k1Activity(r, i);
+    if (r.form8582?.partIX?.some((x) => x.activity === i)) return "See Part IX";
+    if (k1 && k1.a.kind === "rental" && k1.a.net >= 0 && (k1.k.section1231Gain ?? 0) < 0) return "Form 4797, line 2";
     if (k1) return k1.k.type === "trust" ? "Sch E, line 33" : "Sch E, line 28";
     return r.scheduleE?.columns[i]?.property.propertyType === 6 ? "Sch E, line 21" : "Sch E, line 22";
   };
@@ -385,8 +388,30 @@ function form8582_2025(): FieldMap {
   add(n2(95), "partVII.total.a", (x) => (partVII(x) ? money(afterTotal(x)) : BLANK));
   add(n2(96), "partVII.total.ratio", () => BLANK, true);
   add(n2(97), "partVII.total.c", (x) => (partVII(x) ? money(s(x, "unallowed")) : BLANK));
-  // Part IX (activities reported on two or more forms): not used.
-  for (const n of ["f3_01[0]", "Form1_NotATable[0].Form1_ReadOrder[0].f3_02[0]", "Form1_NotATable[0].f3_03[0]", "Form1_NotATable[0].f3_04[0]", "Form1_NotATable[0].f3_05[0]", "Form1_NotATable[0].f3_06[0]", "Form1_NotATable[0].f3_07[0]", "Form1_NotATable[0].f3_08[0]", "Form2_NotATable[0].Form2_ReadOrder[0].f3_09[0]", "Form2_NotATable[0].f3_10[0]", "Form2_NotATable[0].f3_11[0]", "Form2_NotATable[0].f3_12[0]", "Form2_NotATable[0].f3_13[0]", "Form2_NotATable[0].f3_14[0]", "Form2_NotATable[0].f3_15[0]", "Form3_NotATable[0].Form3_ReadOrder[0].f3_16[0]", "Form3_NotATable[0].f3_17[0]", "Form3_NotATable[0].f3_18[0]", "Form3_NotATable[0].f3_19[0]", "Form3_NotATable[0].f3_20[0]", "Form3_NotATable[0].f3_21[0]", "Form3_NotATable[0].f3_22[0]", "f3_23[0]", "f3_24[0]", "f3_25[0]", "f3_26[0]"]) add(`topmostSubform[0].Page3[0].${n}`, `partIX.${n.replace(/^.*\./, "")}`, () => BLANK, true);
+  // Part IX: one activity reported on two or more forms (a K-1 rental and its § 1231 gain or loss), a block
+  // per form: lines 1a (loss), 1b (income) and 1c in column (a) and (b), then (c) ratio, (d) unallowed and
+  // (e) allowed; totals below. On the first copy only.
+  const P3 = "topmostSubform[0].Page3[0].";
+  const ix = (x: ReturnLines) => (live(x) ? f(x)!.partIX?.[0] : undefined);
+  add(`${P3}f3_01[0]`, "partIX.name", (x) => (ix(x) ? name(x, ix(x)!.activity) : BLANK), true);
+  for (let b = 0; b < 3; b++) {
+    const box = `${P3}Form${b + 1}_NotATable[0].`;
+    const n = (k: number) => `f3_${String(2 + 7 * b + k).padStart(2, "0")}[0]`;
+    const row = (x: ReturnLines) => ix(x)?.rows[b];
+    const val = (pick: (r: NonNullable<ReturnType<typeof row>>) => string) => (x: ReturnLines) => (row(x) ? pick(row(x)!) : BLANK);
+    add(`${box}Form${b + 1}_ReadOrder[0].${n(0)}`, `partIX.${b + 1}.form`, val((r) => r.form), true);
+    add(`${box}${n(1)}`, `partIX.${b + 1}.1a`, val((r) => (r.loss ? money(r.loss) : BLANK)));
+    add(`${box}${n(2)}`, `partIX.${b + 1}.1b`, val((r) => (r.income ? money(r.income) : BLANK)));
+    add(`${box}${n(3)}`, `partIX.${b + 1}.1c`, val((r) => money(r.net)));
+    add(`${box}${n(4)}`, `partIX.${b + 1}.ratio`, val((r) => ratio(r.ratio)), true);
+    add(`${box}${n(5)}`, `partIX.${b + 1}.unallowed`, val((r) => money(r.unallowed)));
+    add(`${box}${n(6)}`, `partIX.${b + 1}.allowed`, val((r) => money(r.allowed)));
+  }
+  const ixSum = (x: ReturnLines, k: "net" | "unallowed" | "allowed") => (ix(x) ? money(ix(x)!.rows.reduce((a, r) => a + r[k], 0)) : BLANK);
+  add(`${P3}f3_23[0]`, "partIX.total.1c", (x) => ixSum(x, "net"));
+  add(`${P3}f3_24[0]`, "partIX.total.ratio", () => BLANK, true);
+  add(`${P3}f3_25[0]`, "partIX.total.unallowed", (x) => ixSum(x, "unallowed"));
+  add(`${P3}f3_26[0]`, "partIX.total.allowed", (x) => ixSum(x, "allowed"));
   add(n2(123), "partVIII.total.a", (x) => (partVII(x) ? money(s(x, "loss")) : BLANK));
   add(n2(124), "partVIII.total.b", (x) => (partVII(x) ? money(s(x, "unallowed")) : BLANK));
   add(n2(125), "partVIII.total.c", (x) => (partVII(x) ? money(s(x, "allowed")) : BLANK));

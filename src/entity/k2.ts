@@ -37,7 +37,7 @@ export type Col = "a" | "c" | "f" | "g";
 export type Cells = Partial<Record<Col, number>>;
 export interface CountryRow { country: string; cells: Cells }
 export type IncomeLine = "1" | "2" | "3" | "6" | "7" | "8" | "11" | "12" | "15";
-export type DeductionLine = "25" | "26" | "27" | "28" | "33" | "34" | "37" | "38" | "41" | "42" | "43";
+export type DeductionLine = "25" | "26" | "27" | "28" | "30" | "33" | "34" | "37" | "38" | "41" | "42" | "43";
 export type AssetLine = "1" | "6a" | "6b" | "6c" | "6d";
 export interface TaxRow {
   country: string; type: "WHTD" | "WHTI"; amount: number;
@@ -123,6 +123,7 @@ function build(b: Base, countries: { div: string; int: string }, rows: Omit<TaxR
   ded(b.sales ? "25" : "26", { a: b.expenses });
   ded("27", { a: Math.max(0, -b.st) });
   ded("28", { a: Math.max(0, -b.lt) });
+  ded("30", { a: Math.max(0, -b.s1231) });   // net § 1231 loss (a building sold at a loss), U.S. source
   ded("33", { a: b.rentDep });
   ded("34", { a: b.rentOther });
   ded("37", { a: b.dep });

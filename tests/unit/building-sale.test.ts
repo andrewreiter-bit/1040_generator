@@ -2,12 +2,14 @@
  * A rental building an entity sold during the year (Form 4797): the entity's Form 4797 (the building in Part III,
  * its land on Part I line 2), Schedule K's net § 1231 gain and unrecaptured § 1250 gain, the household's K-1,
  * and the 1040 side: Form 4797 Part I, Schedule D lines 11 and 19, the Unrecaptured Section 1250 Gain Worksheet,
- * the Schedule D Tax Worksheet and Form 6251 Part III's 25% lines.
+ * the Schedule D Tax Worksheet and Form 6251 Part III's 25% lines. A building sold at a loss: both rows on Part I
+ * line 2, an ordinary loss on the 1040 (Form 4797 lines 11, 17 and 18b, Schedule 1 line 4), and Form 8582's
+ * Part IX split of a passive rental's unallowed loss between Schedule E and Form 4797.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
-import { computeReturn, scheduleDTaxWorksheet } from "../../src/tax/compute";
+import { computeReturn, scheduleDTaxWorksheet, splitAcrossForms } from "../../src/tax/compute";
 import { form6251 } from "../../src/tax/amt";
 import { cents } from "../../src/tax/rounding";
 import { partnerships } from "../../src/entity/partnership";
@@ -20,7 +22,7 @@ const make = loadProfile("k1_investor");
 const HOUSEHOLDS = Array.from({ length: 40 }, (_, i) => make(100 + i, 2025));
 
 test("a household K-1's gains match its entity's Form 4797 and Schedule K, in both packets", () => {
-  let entities = 0;
+  let entities = 0, losses = 0;
   for (const t of HOUSEHOLDS) {
     const all = [
       ...partnerships(t).flatMap((r) => ("partnership" in r ? [{ c: r.partnership as any, owners: r.partnership.partners as any[], gain: r.partnership.k.line10 ?? 0, u: r.partnership.k.line9c ?? 0 }] : [])),
@@ -39,8 +41,15 @@ test("a household K-1's gains match its entity's Form 4797 and Schedule K, in bo
       assert.equal(bs.buildingGain, r2(bs.buildingPrice - (bs.building - bs.depreciation)), `${at}: line 24`);
       assert.equal(bs.landGain, r2(bs.landPrice - bs.land), `${at}: land, line 2 (g)`);
       assert.equal(bs.gain, r2(bs.buildingGain + bs.landGain), `${at}: line 7`);
-      assert.ok(bs.buildingGain > 0 && bs.landGain > 0, `${at}: sold at a gain`);
-      assert.equal(bs.unrecaptured, Math.min(bs.depreciation, bs.buildingGain), `${at}: unrecaptured § 1250 gain`);
+      if (bs.gain < 0) {
+        losses++;
+        assert.ok(bs.buildingGain < 0 && bs.landGain < 0, `${at}: building and land both sold at a loss`);
+        assert.equal(bs.unrecaptured, 0, `${at}: no unrecaptured § 1250 gain`);
+        assert.equal(k.unrecaptured1250Gain, undefined, at);
+      } else {
+        assert.ok(bs.buildingGain > 0 && bs.landGain > 0, `${at}: sold at a gain`);
+        assert.equal(bs.unrecaptured, Math.min(bs.depreciation, bs.buildingGain), `${at}: unrecaptured § 1250 gain`);
+      }
       assert.ok(bs.currentDepreciation > 0 && bs.currentDepreciation < bs.depreciation, at);
       const p = c.form8825.properties[bs.property];
       assert.ok(p.sold && !p.bought && p.mortgage === 0 && p.interest === 0, `${at}: the sold property`);
@@ -51,25 +60,37 @@ test("a household K-1's gains match its entity's Form 4797 and Schedule K, in bo
       assert.ok(Math.abs(sum(owners.map((o) => o.k1.section1231Gain ?? 0)) - gain) <= 0.01 * owners.length, `${at}: K-1s add up`);
       const mine = owners.find((o) => o.household)!.k1;
       assert.equal(mine.section1231Gain, k.section1231Gain, `${at}: the 1040 packet's K-1 is the entity's`);
-      assert.equal(mine.unrecaptured1250Gain, k.unrecaptured1250Gain, at);
+      assert.equal(mine.unrecaptured1250Gain ?? 0, k.unrecaptured1250Gain ?? 0, at);
+      // Every owner's capital account (or the household's stock basis) absorbs a loss.
+      if (bs.gain < 0) for (const o of owners) if (o.k1.capitalAccount) assert.ok(o.k1.capitalAccount.ending >= 0, `${at}: capital account`);
       assert.ok(Math.abs(k.section1231Gain! - r2(gain * k.ownershipPct / 100)) <= 0.01, `${at}: household share`);
     }
   }
-  assert.ok(entities >= 5, `${entities} entities with a building sale`);
+  assert.ok(entities >= 5 && losses >= 1, `${entities} entities with a building sale, ${losses} at a loss`);
 });
 
 test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 and 19, and the tax worksheet", () => {
-  let n = 0;
+  let n = 0, l = 0;
   for (const t of HOUSEHOLDS) {
     const gains = (t.k1s ?? []).filter((k) => k.section1231Gain);
     const r = computeReturn(t);
     const f = r.capital.form4797, d = r.capital.scheduleD;
     if (!gains.length) { assert.equal(f, undefined); continue; }
-    n++;
     const at = `seed ${t.seed}`;
-    assert.ok(f && d, at);
+    assert.ok(f, at);
     assert.equal(f.rows.length, gains.length, `${at}: one line 2 row per K-1`);
-    assert.equal(f.line7, sum(gains.map((k) => k.section1231Gain!)), `${at}: line 7`);
+    // These households' passive losses are all allowed (no Form 8582 carryforward), so line 2 is the K-1s.
+    if (!r.form8582?.unallowedCarryforward) assert.equal(f.line7, sum(gains.map((k) => k.section1231Gain!)), `${at}: line 7`);
+    if (f.line7 < 0) {
+      l++;
+      assert.deepEqual([f.line11, f.line17, f.line18b], [-f.line7, f.line7, f.line7], `${at}: lines 11, 17 and 18b`);
+      assert.equal(r.schedule1.otherGains, f.line7, `${at}: Schedule 1 line 4`);
+      assert.equal(d?.line11 ?? 0, 0, `${at}: nothing on Schedule D line 11`);
+      continue;
+    }
+    assert.equal(r.schedule1.otherGains, 0, at);
+    n++;
+    assert.ok(d, at);
     assert.equal(d.line11, f.line7, `${at}: Schedule D line 11`);
     assert.equal(d.line15, r2(d.line8a.gain + d.line8b.gain + d.line9.gain + d.line10.gain + d.line11 + d.line12 + d.line13 + d.line14), `${at}: line 15`);
     const w = d.unrecaptured1250;
@@ -90,7 +111,7 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
       if (p3) assert.equal(p3.l14, d.line19, `${at}: Form 6251 line 14`);
     }
   }
-  assert.ok(n >= 10, `${n} households with a K-1 § 1231 gain`);
+  assert.ok(n >= 10 && l >= 1, `${n} households with a net K-1 § 1231 gain, ${l} with a net loss`);
 });
 
 test("passive K-1 rental losses are freed by the same activity's § 1231 gain (Form 8582)", () => {
@@ -106,6 +127,7 @@ test("passive K-1 rental losses are freed by the same activity's § 1231 gain (F
       n++;
       assert.equal(act.net, r2(a.net + g), `seed ${t.seed} activity ${j}`);
       if (a.net < 0 && g >= -a.net) assert.equal(act.unallowed, 0, `seed ${t.seed}: a gain at least the loss frees it`);
+      if (g < 0 && !act.unallowed) assert.equal(r.capital.form4797!.rows.find((x) => x.k1 === a.k1)!.gain, g, `seed ${t.seed}: all of the loss on Form 4797`);
     });
   }
   assert.ok(n >= 3, `${n} passive rental activities with a gain`);
@@ -143,4 +165,50 @@ test("Form 6251 Part III: Schedule D line 19 taxed at 25% (lines 35-37)", () => 
   assert.deepEqual([p.l35, p.l36, p.l37], [347_650, 80_000, 20_000]);
   assert.equal(p.l18, 59_189);   // 26% of $227,650
   assert.equal(p.l38, 97_189);
+});
+
+test("Form 8582 Part IX: an activity's unallowed loss shared between Schedule E and Form 4797", () => {
+  // Rental loss $30,000 on Schedule E and a $10,000 § 1231 loss on Form 4797; $24,000 of the $40,000 is
+  // unallowed. Ratios 0.75 and 0.25: $18,000 and $6,000 unallowed, $12,000 and $4,000 allowed.
+  const rows = splitAcrossForms([{ form: "Sch E, line 28", net: -30_000 }, { form: "Form 4797, line 2", net: -10_000 }], 24_000, cents);
+  assert.deepEqual(rows.map((r) => [r.loss, r.income, r.net, r.ratio, r.unallowed, r.allowed]), [
+    [30_000, 0, 30_000, 0.75, 18_000, 12_000],
+    [10_000, 0, 10_000, 0.25, 6_000, 4_000],
+  ]);
+  // A gain on one form: all of the unallowed loss stays with the other (the § 1231 gain freed part of it).
+  const gain = splitAcrossForms([{ form: "Sch E, line 28", net: -30_000 }, { form: "Form 4797, line 2", net: 12_000 }], 10_000, cents);
+  assert.deepEqual(gain.map((r) => [r.net, r.unallowed, r.allowed]), [[30_000, 10_000, 20_000], [0, 0, 0]]);
+  // Thirds: the last form takes the rounding, and the unallowed amounts add up.
+  const thirds = splitAcrossForms([{ form: "A", net: -100 }, { form: "B", net: -200 }], 100, cents);
+  assert.deepEqual(thirds.map((r) => r.unallowed), [33.33, 66.67]);
+});
+
+test("a passive rental's § 1231 loss over its limit: Part IX on Form 8582, the allowed part on Form 4797", () => {
+  // Take a household whose K-1 rental (passive) sold a building at a loss, with no special allowance, and give it
+  // one other passive K-1 with income of half that activity's loss: half the loss is allowed, split by Part IX.
+  let checked = 0;
+  for (const base of HOUSEHOLDS.concat(Array.from({ length: 160 }, (_, i) => make(1 + i, 2025)))) {
+    const i = (base.k1s ?? []).findIndex((k) => (k.section1231Gain ?? 0) < 0 && k.rentalRealEstate < 0);
+    if (i < 0) continue;
+    const k = { ...base.k1s![i], materialParticipation: false, activeParticipation: false };
+    const half = r2(-(k.rentalRealEstate + k.section1231Gain!) / 2);
+    const other = { ...k, entityName: "Other Rental LP", rentalRealEstate: half, section1231Gain: undefined, unrecaptured1250Gain: undefined };
+    const t = { ...base, k1s: [k, other], rentals: [], seed: base.seed } as FakeTaxpayer;
+    const r = computeReturn(t);
+    const f = r.form8582;
+    if (!f?.partIX?.length) continue;
+    checked++;
+    const ix = f.partIX[0].rows;
+    const s = r2(-k.section1231Gain!), loss = r2(-k.rentalRealEstate);
+    assert.deepEqual(ix.map((x) => x.net), [loss, s], `seed ${base.seed}: lines 1c`);
+    const act = f.activities[f.partIX[0].activity];
+    assert.equal(r2(ix[0].unallowed + ix[1].unallowed), act.unallowed, "column (d) total is Part VII's");
+    // Only the allowed part reaches Form 4797 (none of it, when the whole activity loss is unallowed).
+    assert.equal(r.capital.form4797?.rows[0].gain ?? 0, r2(-ix[1].allowed) + 0, "Form 4797 line 2 is the allowed part");
+    assert.equal(r.schedule1.otherGains, r2(-ix[1].allowed) + 0, "Schedule 1 line 4");
+    assert.equal(r2(ix[0].allowed + ix[1].allowed), act.allowed, "column (e) total is Part VIII's");
+    assert.ok(Math.abs(act.allowed - half) <= 0.01 && ix[1].allowed > 0, "half allowed, some of it on Form 4797");
+    break;
+  }
+  assert.equal(checked, 1, "a household to try it on");
 });

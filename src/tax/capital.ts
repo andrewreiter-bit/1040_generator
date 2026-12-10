@@ -11,10 +11,11 @@
  *   line 1a / 8a instead of Form 8949.
  * - Net capital gain (§ 1(h)(11)/(3)) for the QDCG worksheet and Form 8995: the
  *   smaller of Schedule D lines 15 and 16 when both are gains, otherwise zero.
- * - Net § 1231 gain from Schedules K-1 (1065 box 10, 1120-S box 9): Form 4797 Part I line 2, one row a
- *   K-1, and line 7. A gain is a long-term capital gain on Schedule D line 11; no nonrecaptured § 1231
- *   losses from the five prior years are modelled (line 8 is zero). A net loss would be ordinary (line 11,
- *   Schedule 1 line 4) and isn't modelled: the K-1 draws give gains only.
+ * - Net § 1231 gain or loss from Schedules K-1 (1065 box 10, 1120-S box 9): Form 4797 Part I line 2, one row
+ *   a K-1 (a passive loss at the amount Form 8582 allows, src/tax/compute.ts), and line 7. A net gain is a
+ *   long-term capital gain on Schedule D line 11; no nonrecaptured § 1231 losses from the five prior years are
+ *   modelled (line 8 is zero). A net loss is ordinary: line 11, then Part II line 17 and line 18b, to
+ *   Schedule 1 line 4.
  * - Unrecaptured § 1250 gain (1065 box 9c, 1120-S box 8c): the Unrecaptured Section 1250 Gain Worksheet
  *   (Schedule D instructions) when Schedule D line 17 is "Yes", to Schedule D line 19, which sends the tax to
  *   the Schedule D Tax Worksheet instead of the QDCG worksheet.
@@ -63,10 +64,15 @@ export interface ScheduleDLines {
   toForm1040: number;        // line 16 gain, or line 21 loss → Form 1040 line 7
 }
 
-/** Form 4797 Part I, as an individual files it: K-1 § 1231 gains on line 2, line 7 to Schedule D line 11. */
+/**
+ * Form 4797, as an individual files it: K-1 § 1231 gains and losses on line 2, and line 7 to Schedule D line 11
+ * (a gain) or to line 11, then lines 17 and 18b and Schedule 1 line 4 (a loss, as a negative amount).
+ */
 export interface Form4797Individual {
   rows: Array<{ k1: number; description: string; gain: number }>;
   line7: number;
+  /** A net loss: line 11 (positive, printed in parentheses), and lines 17 and 18b (negative). */
+  line11?: number; line17?: number; line18b?: number;
 }
 
 /** Unrecaptured Section 1250 Gain Worksheet (Schedule D instructions, line 19): lines 5–18 (no own sales). */
@@ -149,19 +155,23 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const marketDiscountInterest = sum(rows.map((r) => r.marketDiscount));
   const unsupported: string[] = [];
   const f4797Rows = (k1Gains.section1231 ?? []).filter((x) => x.gain !== 0);
-  const form4797 = f4797Rows.length ? { rows: f4797Rows, line7: sum(f4797Rows.map((x) => x.gain)) } : undefined;
-  if (form4797 && form4797.line7 < 0) unsupported.push("net section 1231 loss from Schedules K-1 (Form 4797 line 11, ordinary)");
+  const line7of4797 = sum(f4797Rows.map((x) => x.gain));
+  const form4797: Form4797Individual | undefined = !f4797Rows.length ? undefined
+    : line7of4797 < 0 ? { rows: f4797Rows, line7: line7of4797, line11: -line7of4797, line17: line7of4797, line18b: line7of4797 }
+    : { rows: f4797Rows, line7: line7of4797 };
+  const withForm = form4797 ? { form4797 } : {};
 
-  // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D).
-  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm && !form4797) {
+  // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D). A net § 1231
+  // loss is ordinary (Schedule 1 line 4), so only a net gain needs Schedule D.
+  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm && !(line7of4797 > 0)) {
     if (t.capitalGains != null) {
       // Legacy bare net figure: line 7 only, no detail (reported unsupported by computeReturn).
       const net = R(t.capitalGains + capitalGainDistributions);
       const capitalGain = net >= 0 ? net : Math.max(net, -lossLimit);
-      return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: false, unsupported };
+      return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: false, ...withForm, unsupported };
     }
     const capitalGain = R(capitalGainDistributions);
-    return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: capitalGain !== 0, unsupported };
+    return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: capitalGain !== 0, ...withForm, unsupported };
   }
 
   const totals = (pick: (r: Form8949Row) => boolean): LineTotals => {

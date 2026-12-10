@@ -295,7 +295,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     const other = drawOtherDeductions(t, k1Index);
     const sale = drawSale(t, k1Index);
     // A building sold (the K-1's boxes 9 and 8c): the same draw as the household's K-1, in the corporation's figures.
-    const buildingDraw = k.section1231Gain ? drawBuildingSale(t, k1Index) : undefined;
+    const buildingDraw = k.section1231Gain ? drawBuildingSale(t, k1Index, k.section1231Gain > 0) : undefined;
     if (k.section1231Gain && !buildingDraw) return skip("a section 1231 gain on the K-1 that isn't a building sale drawn for it");
     const building = buildingDraw && { draw: buildingDraw, gain: totals.section1231Gain, unrecaptured: totals.unrecaptured1250Gain };
     let built: SCorpResult | undefined;
@@ -506,7 +506,7 @@ function buildBooks(a: {
 
   // M-2 column (a): line 8 = line 1 + Schedule K line 18 − distributions.
   const add = round2(Math.max(0, k.line2) + k.line4 + k.line5a + Math.max(0, k.line7) + Math.max(0, k.line8a) + Math.max(0, k.line9 ?? 0));
-  const reduce = round2(Math.max(0, -k.line2) + k.line12a + k.line12c + Math.max(0, -k.line7) + Math.max(0, -k.line8a));
+  const reduce = round2(Math.max(0, -k.line2) + k.line12a + k.line12c + Math.max(0, -k.line7) + Math.max(0, -k.line8a) + Math.max(0, -(k.line9 ?? 0)));
   const flow = { line2: Math.max(0, page1.ordinary), line3: add, line4: Math.max(0, -page1.ordinary), line5: reduce, line7: k.line16d };
 
   // Year-end accounts other than cash and equity.

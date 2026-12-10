@@ -353,8 +353,9 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const purchase = drawPurchase(t, k1Index);
   const other = drawOtherDeductions(t, k1Index);
   const sale = drawSale(t, k1Index);
-  // A building sold (the K-1's boxes 10 and 9c): the same draw as the household's K-1, in the partnership's figures.
-  const buildingDraw = k.section1231Gain ? drawBuildingSale(t, k1Index) : undefined;
+  // A building sold (the K-1's boxes 10 and 9c): the same draw as the household's K-1, in the partnership's figures (a
+  // gain on the K-1 means the draw's gain, even where a loss was drawn and didn't fit the household's basis).
+  const buildingDraw = k.section1231Gain ? drawBuildingSale(t, k1Index, k.section1231Gain > 0) : undefined;
   if (k.section1231Gain && !buildingDraw) return skip("a section 1231 gain on the K-1 that isn't a building sale drawn for it");
   const building = buildingDraw && { draw: buildingDraw, gain: totals.section1231Gain, unrecaptured: totals.unrecaptured1250Gain };
   let built: PartnershipResult | undefined;

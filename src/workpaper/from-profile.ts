@@ -125,7 +125,7 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
   // A note's lines. With Social Security in the household, any change to income can move the taxable
   // part (line 6b), and with it lines 9 and 11.
   const hasSs = (p.ssa1099 ?? []).length > 0;
-  const ORDER = ["Sch1.5", "1040.6b", "1040.8", "1040.9", "1040.10", "1040.11"];
+  const ORDER = ["Sch1.4", "Sch1.5", "Sch1.10", "1040.6b", "1040.8", "1040.9", "1040.10", "1040.11"];
   const on = (...keys: string[]) => {
     const all = new Set(keys);
     if (hasSs && keys.some((k) => /^1040\.(6b|8|9|1[01])$/.test(k))) ["1040.6b", "1040.9", "1040.11"].forEach((k) => all.add(k));
@@ -354,10 +354,14 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
       materialParticipation: !k.passive, activeParticipation: !k.passive,
       ...(sec ? { qbi: { qbi: r2(sec.ordinary ?? 0) + r2(sec.rental ?? 0), w2Wages: r2(sec.w2_wages), ubia: r2(sec.ubia), sstb: !!sec.sstb } } : {}),
     };
-    // A building the entity sold: Form 4797 Part I and Schedule D lines 11 and 19, which the skill doesn't fill.
+    // A building the entity sold: Form 4797 Part I, then Schedule D lines 11 and 19 (a gain) or Schedule 1 line 4
+    // (a loss, after Form 8582 for a passive rental), which the skill doesn't fill.
     const s1231 = form === "1065" ? n("10") : form === "1120S" ? n("9") : 0;
-    const gains = s1231 ? { section1231Gain: s1231, unrecaptured1250Gain: form === "1065" ? n("9c") : n("8c") } : {};
-    if (s1231) expectedDifferences.push(`${on("1040.7", "1040.9", "1040.11")}: K-1 net section 1231 gain (${form === "1065" ? "1065 box 10" : "1120-S box 9"}) goes through Form 4797 to Schedule D line 11; the skill leaves it out`);
+    const u1250 = form === "1065" ? n("9c") : n("8c");
+    const gains = s1231 ? { section1231Gain: s1231, ...(u1250 ? { unrecaptured1250Gain: u1250 } : {}) } : {};
+    const box = form === "1065" ? "1065 box 10" : "1120-S box 9";
+    if (s1231 > 0) expectedDifferences.push(`${on("1040.7", "1040.9", "1040.11")}: K-1 net section 1231 gain (${box}) goes through Form 4797 to Schedule D line 11; the skill leaves it out`);
+    if (s1231 < 0) expectedDifferences.push(`${on("Sch1.4", "Sch1.10", "1040.8", "1040.9", "1040.11")}: K-1 net section 1231 loss (${box}) goes through Form 4797 (line 18b) to Schedule 1 line 4, limited by Form 8582 when passive; the skill leaves it out`);
     if (form === "1065") {
       if (n("4c") || n("4a")) expectedDifferences.push(`${on("Sch1.5", "1040.8", "1040.9", "1040.10", "1040.11")}: K-1 guaranteed payments (1065 box 4) are on Schedule E, and self-employment tax on them is deducted on Schedule 1 line 15; the skill leaves them out`);
       else if (coded(k, "14", "A")) expectedDifferences.push(`${on("1040.10", "1040.11")}: half the self-employment tax on K-1 self-employment earnings (1065 box 14, code A) is deducted on Schedule 1 line 15; the skill doesn't compute it`);
