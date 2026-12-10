@@ -61,7 +61,7 @@ function buildScheduleD(taxYear: number): FieldMap {
   row(`${T2}Row8b[0].`, 27, "line8b", (s) => s.line8b, false);
   row(`${T2}Row9[0].`, 31, "line9", (s) => s.line9, false);
   row(`${T2}Row10[0].`, 35, "line10", (s) => s.line10, false);
-  add(`${P1}f1_39[0]`, "line11", () => BLANK);
+  add(`${P1}f1_39[0]`, "line11", (s) => moneyOrBlank(s.line11));   // Form 4797 Part I gain (K-1 § 1231 gain)
   add(`${P1}f1_40[0]`, "line12", (s) => (s.line12 ? money(s.line12) : BLANK));   // K-1 long-term gain (loss)
   add(`${P1}f1_41[0]`, "line13", (s) => moneyOrBlank(s.line13));
   add(`${P1}f1_42[0]`, "line14", (s) => moneyOrBlank(s.line14 ? -s.line14 : 0));
@@ -75,12 +75,13 @@ function buildScheduleD(taxYear: number): FieldMap {
   add(`${P2}c2_1[0]`, "line17.yes", (s) => checkIf(gainPath(s) && s.bothGains));
   add(`${P2}c2_1[1]`, "line17.no", (s) => checkIf(gainPath(s) && !s.bothGains));
   add(`${P2}${g(2)}`, "line18", (s) => (gainPath(s) && s.bothGains ? money(0) : BLANK));
-  add(`${P2}${g(3)}`, "line19", (s) => (gainPath(s) && s.bothGains ? money(0) : BLANK));
+  add(`${P2}${g(3)}`, "line19", (s) => (gainPath(s) && s.bothGains ? money(s.line19) : BLANK));
   // Line 20: "Are lines 18 and 19 both zero or blank and you are not filing Form 4952?" Yes → the
   // Qualified Dividends and Capital Gain Tax Worksheet; filing Form 4952 → No (Schedule D Tax Worksheet).
   const files4952 = (t: FakeTaxpayer) => !!computeReturn(t).form4952?.required;
-  add(`${P2}c2_2[0]`, "line20.yes", (s, t) => checkIf(gainPath(s) && s.bothGains && !files4952(t)));
-  add(`${P2}c2_2[1]`, "line20.no", (s, t) => checkIf(gainPath(s) && s.bothGains && files4952(t)));
+  // Line 20: "No" (the Schedule D Tax Worksheet) with unrecaptured § 1250 gain on line 19, or a Form 4952.
+  add(`${P2}c2_2[0]`, "line20.yes", (s, t) => checkIf(gainPath(s) && s.bothGains && !files4952(t) && !s.line19));
+  add(`${P2}c2_2[1]`, "line20.no", (s, t) => checkIf(gainPath(s) && s.bothGains && (files4952(t) || !!s.line19)));
   add(y25 ? `${P2}${g(4)}` : `${P2}TagCorrectingSubform[0].${g(4)}`, "line21", (s) => (s.line16 < 0 ? money(-s.line21) : BLANK));
   add(`${P2}c2_3[0]`, "line22.yes", (s, t) => checkIf(askLine22(s) && hasQualDiv(t)));
   add(`${P2}c2_3[1]`, "line22.no", (s, t) => checkIf(askLine22(s) && !hasQualDiv(t)));

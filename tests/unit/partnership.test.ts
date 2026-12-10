@@ -119,7 +119,8 @@ test("partnerships: Schedule L balances and its liabilities and capital are the 
 test("partnerships: M-1 reconciles to the Analysis of Net Income, and M-2 rolls the capital accounts", () => {
   for (const { c, seed } of ALL) {
     const k = c.k, { m1, m2 } = c.books;
-    const line1 = round2(k.line1 + k.line2 + k.line4c + k.line5 + k.line6a + k.line8 + k.line9a - k.line13a - k.line13c - k.line21);
+    // Lines 1 through 11 (9c is within line 10), less 12 through 13e and 21.
+    const line1 = round2(k.line1 + k.line2 + k.line4c + k.line5 + k.line6a + k.line8 + k.line9a + (k.line10 ?? 0) - k.line13a - k.line13c - k.line21);
     assert.equal(c.analysis.line1, line1, where(seed, c));
     assert.equal(round2(c.analysis.general.active + c.analysis.general.passive + c.analysis.limited.active + c.analysis.limited.passive), line1);
     assert.equal(m1.line9, line1);
@@ -134,7 +135,7 @@ test("partnerships: M-1 reconciles to the Analysis of Net Income, and M-2 rolls 
       assert.equal(round2(ca.beginning + ca.contributed + ca.currentYear - ca.withdrawals), ca.ending, `${where(seed, c)} ${x.lastName} item L`);
       const k1 = x.k1;
       assert.equal(ca.currentYear, round2(k1.ordinaryIncome + k1.rentalRealEstate + k1.interest + k1.ordinaryDividends + k1.shortTermGain + k1.longTermGain
-        - k1.charitableCash - k1.investmentInterest - k1.foreignTaxPaid), `${where(seed, c)} ${x.lastName}: item L follows the boxes`);
+        + (k1.section1231Gain ?? 0) - k1.charitableCash - k1.investmentInterest - k1.foreignTaxPaid), `${where(seed, c)} ${x.lastName}: item L follows the boxes`);
     }
   }
 });

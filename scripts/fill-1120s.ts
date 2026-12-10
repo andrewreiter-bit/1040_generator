@@ -55,7 +55,7 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   const saPages = [0, 1].filter((k) => c.form8825?.properties.slice(4 * k, 4 * k + 4).some((x) => x.other));
   for (const [j, k] of saPages.entries()) await fill("f8825sa", { ...t, document: { source: t, sCorp: c, propertyPage: k } },
     `Schedule A (Form 8825) (${c.name})${k ? " (properties 5–8)" : ""}`, `c${n}_ra${k ? "2" : ""}`, j + 1, saPages.length);
-  if (c.form8825?.sale) await fill("f4797", { ...t, document: { source: t, sCorp: c } }, `Form 4797 (${c.name})`, `c${n}_s`, 1, 1);
+  if (c.form8825?.sale || c.form8825?.buildingSale) await fill("f4797", { ...t, document: { source: t, sCorp: c } }, `Form 4797 (${c.name})`, `c${n}_s`, 1, 1);
   const sd = c.scheduleD ? await fill("f1120ssd", { ...t, document: { source: t, sCorp: c } }, `Schedule D (Form 1120-S) (${c.name})`, `c${n}_sd`, 1, 1) : undefined;
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, sCorp: c } }, `Form 4562 (${c.name})`, `c${n}_d`, 1, 1);
   for (const [j, s] of c.shareholders.entries()) {

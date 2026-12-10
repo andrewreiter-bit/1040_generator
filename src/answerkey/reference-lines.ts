@@ -84,7 +84,7 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // of Net Income, and the totals of Schedules L, M-1 and M-2.
   f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|2|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
   f8825: (_, k) => /^line(19\.[A-D5-8]|20a|20b|21|23)$/.test(k),
-  f4797: (_, k) => k === "line17",
+  f4797: (_, k) => k === "line17" || k === "line7",
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
   f1125a: (_, k) => /^line[178]$/.test(k),
   f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
@@ -226,11 +226,19 @@ const F8825: Record<string, string> = {
  * names avoid "line N", since each line's anchor is its own line number and many lines hold the same amount.
  */
 const F4797: Record<string, string> = {
-  "20.A": "Gross sales price, property A", "21.A": "Cost or other basis, property A", "22.A": "Depreciation allowed or allowable, property A",
-  "23.A": "Adjusted basis, property A", "24.A": "Total gain, property A", "25a.A": "Section 1245 depreciation, property A",
-  "25b.A": "Section 1245 gain (recapture), property A", "30": "Total gains for all properties", "31": "Total ordinary income from recapture",
+  "1a": "Gross proceeds reported on Form 1099-B or 1099-S", "6": "Gain from line 32", "7": "Net section 1231 gain or (loss)",
+  "30": "Total gains for all properties", "31": "Total ordinary income from recapture",
   "32": "Section 1231 gain from Part III", "13": "Gain from Part III", "17": "Ordinary gains and losses, combined",
 };
+/** Form 4797 Part III, by property column (furnishings in A; a building in A or B). */
+const F4797_III: Record<string, string> = {
+  "20": "Gross sales price", "21": "Cost or other basis", "22": "Depreciation allowed or allowable", "23": "Adjusted basis", "24": "Total gain",
+  "25a": "Section 1245 depreciation", "25b": "Section 1245 gain (recapture)", "26a": "Additional depreciation after 1975",
+  "26b": "Section 1250 recapture (applicable percentage)", "26c": "Line 24 less additional depreciation", "26d": "Additional depreciation after 1969 and before 1976",
+  "26e": "Smaller of line 26c or 26d", "26g": "Section 1250 gain (recapture)",
+};
+/** Form 4797 Part I line 2, by column. */
+const F4797_LINE2: Record<string, string> = { d: "Gross sales price", f: "Cost or other basis", g: "Gain or (loss)" };
 /** Schedule A (Form 8825): the lines used here (line 30 holds only guaranteed payments), and line 31 (each property's Form 8825 line 17). */
 const F8825SA: Record<string, string> = {
   "4": "Common charges", "9": "Homeowner association fee", "11": "Landscaping", "13": "Management fee", "14": "Other taxes",
@@ -247,7 +255,8 @@ const F1065SM3: Record<string, [string, string]> = {
 /** Schedule M-3 (Form 1065) Parts II and III: the lines filled here, and the four columns. */
 const F1065SM3_PART2: Record<string, string> = {
   "6": "U.S. dividends", "11": "Interest income", "15": "Cost of goods sold", "21a": "Book gain or loss on dispositions of assets",
-  "21b": "Gross capital gains from Schedule D", "21c": "Gross capital losses from Schedule D", "21d": "Net gain (loss) from Form 4797", "23": "Total income (loss) items",
+  "21b": "Gross capital gains from Schedule D", "21c": "Gross capital losses from Schedule D", "21d": "Net gain (loss) from Form 4797",
+  "21g": "Other gain (loss) on disposition of assets", "23": "Total income (loss) items",
   "24": "Total expense/deduction items", "25": "Other items with no differences", "26": "Reconciliation totals",
 };
 const F1065SM3_PART3: Record<string, string> = {
@@ -269,7 +278,7 @@ const F8916A: Record<string, [string, string]> = {
 const K2_PART2: Record<string, string> = {
   "1": "Sales", "2": "Gross income from performance of services", "3": "Gross rental real estate income", "5": "Guaranteed payments",
   "6": "Interest income", "7": "Ordinary dividends", "8": "Qualified dividends", "11": "Net short-term capital gain",
-  "12": "Net long-term capital gain", "24": "Total gross income", "25": "Expenses allocable to sales income",
+  "12": "Net long-term capital gain", "15": "Net section 1231 gain", "24": "Total gross income", "25": "Expenses allocable to sales income",
   "26": "Expenses allocable to gross income from performance of services", "27": "Net short-term capital loss",
   "28": "Net long-term capital loss", "33": "Allocable rental expenses—depreciation, depletion, and amortization",
   "34": "Allocable rental expenses—other than depreciation, depletion, and amortization", "37": "Depreciation not included on line 33 or line 35",
@@ -311,7 +320,7 @@ const F1065_PAGE1: Record<string, string> = {
   "1a": "Gross receipts or sales", "2": "Cost of goods sold", "3": "Gross profit", "9": "Salaries and wages (other than to partners)", "16a": "Depreciation", "16c": "Depreciation, net",
   "23": "Ordinary business income (loss)",
 };
-const F1065_K: Record<string, string> = { "9a": "Net long-term capital gain (loss)" };
+const F1065_K: Record<string, string> = { "9a": "Net long-term capital gain (loss)", "9c": "Unrecaptured section 1250 gain", "10": "Net section 1231 gain (loss)" };
 const SCH_M1_1065: Record<string, string> = {
   "1": "Net income (loss) per books", "3": "Guaranteed payments (other than health insurance)", "5": "Add lines 1 through 4",
   "9": "Income (loss) (Analysis of Net Income (Loss) per Return, line 1)",
@@ -322,7 +331,7 @@ const SCH_M2_1065: Record<string, string> = {
 };
 /** The Analysis of Net Income (Loss) per Return is a part of Form 1065 without a schedule letter. */
 const ANALYSIS = "Analysis of Net Income (Loss)";
-const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)" };
+const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (loss)", "8c": "Unrecaptured section 1250 gain", "9": "Net section 1231 gain (loss)" };
 
 /**
  * Form 1120-S and Form 1125-E fields, named from their map keys: the schedule (K, L, M-1, M-2) matters
@@ -444,10 +453,19 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     return null;   // the method checkboxes
   }
   if (formId === "f4797") {
-    const m = key.match(/^line(\w+(?:\.A)?)$/);
-    if (!m || !F4797[m[1]]) return null;   // the description and dates
-    const line = m[1].replace(/\.A$/, "");
-    return { schedule: null, line, item: F4797[m[1]], anchor: ["form 4797", `line ${norm(line)}`], only: true };
+    // Every amount names its line, and Part III's and line 2's their column or row: the same amount is often on
+    // several lines (a gain on lines 24, 26c, 30 and 32, a sale's price on 20 and 24).
+    let m = key.match(/^line(\d+[a-g]?)\.([A-D])$/);
+    if (m) {
+      if (!F4797_III[m[1]]) return null;
+      return { schedule: null, line: m[1], item: `${F4797_III[m[1]]}, property ${m[2]}`, anchor: ["form 4797", `line ${norm(m[1])}`, `property ${m[2].toLowerCase()}`], only: true };
+    }
+    if ((m = key.match(/^line2\.(\d)\.([dfg])$/))) {
+      return { schedule: null, line: "2", item: `${F4797_LINE2[m[2]]}, line 2 row ${m[1]}`, anchor: ["form 4797", "line 2", `row ${m[1]}`, norm(F4797_LINE2[m[2]])], phrase: "", only: true };
+    }
+    m = key.match(/^line(\w+)$/);
+    if (!m || !F4797[m[1]]) return null;   // the descriptions and dates
+    return { schedule: null, line: m[1], item: F4797[m[1]], anchor: ["form 4797", `line ${norm(m[1])}`], only: true };
   }
   if (formId === "f4562") {
     let m = key.match(/^line(\d+)$/);
@@ -481,6 +499,15 @@ const ITEM_L: Record<string, string> = {
 const phraseOf = (item: string) => {
   const words = norm(item.replace(/\([^)]*\)/g, " ")).split(" ").filter(Boolean);
   return words.length >= 2 && !VERBS.test(words[0]) ? words.slice(0, 2).join(" ") : null;
+};
+
+/**
+ * A worksheet's title phrase. One named for a schedule ("Schedule D Tax Worksheet") takes a third word, since
+ * "schedule d" with a line number would also name that schedule's own line.
+ */
+const titlePhrase = (title: string) => {
+  const p = phraseOf(title);
+  return p && /^schedule [a-z0-9]+$/.test(p) ? norm(title).split(" ").slice(0, 3).join(" ") : p;
 };
 
 /** A readable item name from an IRS field label, and a two-word phrase from it to anchor on (if any). */
@@ -715,7 +742,7 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
         table: ws.title, item: String(l.label).slice(0, 90), reference: `${money(abs, negative)}. ${ws.title}, line ${l.line}`,
         file, kind: "amount", amounts: [abs],
         // A reader names the worksheet by its title ("Qualified Dividends and Capital Gain Tax Worksheet, line 10").
-        anchors: [["worksheet", norm(String(l.line))], ...(phraseOf(ws.title) ? [[phraseOf(ws.title)!, norm(String(l.line))]] : []), ...(phrase ? [[phrase]] : [])],
+        anchors: [["worksheet", norm(String(l.line))], ...(titlePhrase(ws.title) ? [[titlePhrase(ws.title)!, norm(String(l.line))]] : []), ...(phrase ? [[phrase]] : [])],
         locators: [{ form: fo.form, schedule: `Worksheet ${ws.id}`, line: l.line ?? null }], pages: [ws.page],
         value: String(l.amount), ...(negative ? { negative: true as const } : {}), source: `${doc.formId}:worksheet ${ws.id}`,
       });

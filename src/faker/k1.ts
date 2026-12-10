@@ -138,11 +138,67 @@ function oneK1(f: Faker, t: FakeTaxpayer): ScheduleK1 {
   return k;
 }
 
+/**
+ * A rental building (and its land) sold by a rental partnership or S corporation during the year, from the
+ * K-1's own stream (drawn in full either way), in the entity's figures: the household's K-1 carries its share
+ * (box 10 / 9, box 9c / 8c), and the entity return (src/entity) draws the same sale to build Form 4797 and the
+ * sold property's part year on Form 8825.
+ *
+ * Bought 3 to 20 years before and depreciated straight line with the mid-month convention (27.5 years
+ * residential, 39 commercial), so there is no additional depreciation (§ 1250(b)) and nothing recaptured as
+ * ordinary income; sold for 5% to 45% more than it cost, so the building's gain covers its depreciation and
+ * all of that depreciation is unrecaptured § 1250 gain (taxed at up to 25%). The rest of the gain, and the
+ * land's, is plain § 1231 gain.
+ */
+export function drawBuildingSale(t: FakeTaxpayer, k1Index: number) {
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 307 + 13 * k1Index);
+  const go = g.datatype.boolean({ probability: 0.12 });
+  const building = money(g, 250000, 1500000);
+  const landShare = g.number.float({ min: 0.15, max: 0.3, fractionDigits: 3 });
+  const type = g.helpers.arrayElement([1, 2, 2, 4] as const);
+  const yearsAgo = g.number.int({ min: 3, max: 20 });
+  const acquiredMonth = g.number.int({ min: 1, max: 12 });
+  const acquiredDay = g.number.int({ min: 1, max: 28 });
+  const soldMonth = g.number.int({ min: 2, max: 11 });
+  const soldDay = g.number.int({ min: 1, max: 28 });
+  const appreciation = g.number.float({ min: 1.05, max: 1.45, fractionDigits: 3 });
+  const which = g.number.float({ min: 0, max: 0.9999, fractionDigits: 4 });
+  if (!go) return undefined;
+  const life = type === 4 ? 39 : 27.5;
+  const land = round2((building * landShare) / (1 - landShare));
+  const date = (y: number, m: number, d: number) => `${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}/${y}`;
+  // Mid-month: half of the month bought, every month between, and half of the month sold.
+  const months = 12 * yearsAgo - acquiredMonth + soldMonth;
+  const depreciation = round2((building * months) / (12 * life));
+  const currentDepreciation = round2((building * (soldMonth - 0.5)) / (12 * life));
+  const buildingPrice = round2(building * appreciation), landPrice = round2(land * appreciation);
+  const buildingGain = round2(buildingPrice - (building - depreciation)), landGain = round2(landPrice - land);
+  return {
+    type, life, building, land, which, soldMonth,
+    acquired: date(t.taxYear - yearsAgo, acquiredMonth, acquiredDay), sold: date(t.taxYear, soldMonth, soldDay),
+    buildingPrice, landPrice, depreciation, currentDepreciation, buildingGain, landGain,
+    gain: round2(buildingGain + landGain), unrecaptured: depreciation,
+  };
+}
+export type BuildingSaleDraw = NonNullable<ReturnType<typeof drawBuildingSale>>;
+
 /** Exactly `n` K-1s for this household, from its own seeded stream. */
 export function drawK1s(t: FakeTaxpayer, n: number): ScheduleK1[] {
   const f = new Faker({ locale: [en] });
   f.seed(t.seed * 7919 + 29);
   const k1s = Array.from({ length: n }, () => oneK1(f, t));
+  // A rental partnership or S corporation may have sold a building: the household's share of the gain
+  // (boxes 10 and 9c, or 9 and 8c), also in item L's current-year increase.
+  k1s.forEach((k, i) => {
+    const s = k.type !== "trust" && k.rentalRealEstate !== 0 ? drawBuildingSale(t, i) : undefined;
+    if (!s) return;
+    const p = k.ownershipPct / 100;
+    k.section1231Gain = round2(s.gain * p);
+    k.unrecaptured1250Gain = round2(s.unrecaptured * p);
+    const ca = k.capitalAccount;
+    if (ca) { ca.currentYear = round2(ca.currentYear + k.section1231Gain); ca.ending = round2(ca.ending + k.section1231Gain); }
+  });
   // Keep foreign taxes within the § 904(j) election ($300, $600 joint).
   const limit = t.filingStatus === "MFJ" ? 600 : 300;
   const foreign = k1s.reduce((a, k) => a + k.foreignTaxPaid, 0);

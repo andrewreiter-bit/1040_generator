@@ -74,6 +74,8 @@ export function neededSchedules(t: FakeTaxpayer): string[] {
   if (r.retirement.form8606.primary || r.retirement.form8606.spouse) out.push("f8606");
   if (r.form8839 && (r.form8839.line13 > 0 || r.form8839.line18 > 0)) out.push("f8839");
   if (t.itemized?.casualtyEvents?.length) out.push("f4684");
+  // Form 4797 Part I: a K-1's net § 1231 gain (a building the entity sold), on to Schedule D line 11.
+  if (r.capital.form4797) out.push("f4797");
   if (r.itemizes && t.itemized?.noncashGifts?.length) out.push("f8283");
   // Form 6251 is attached when line 7 is more than line 10 (i.e. AMT is owed; no AMT foreign tax credit).
   if (r.form6251.line7 > r.form6251.line10) out.push("f6251");
@@ -154,6 +156,7 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
     case "f8962":   return single(formId, t, "Form 8962");
     case "f6251":   return single(formId, t, "Form 6251");
     case "f4952":   return single(formId, t, "Form 4952");
+    case "f4797":   return single(formId, t, "Form 4797");
     case "f1040sr": return single(formId, t, "Schedule R");
     case "f8839": return single(formId, t, "Form 8839");
     case "f8606": {

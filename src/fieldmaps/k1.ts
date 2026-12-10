@@ -91,6 +91,8 @@ function k1_1065(): FieldMap {
   box("6b", "f1_42", (k) => k.qualifiedDividends);
   box("8", "f1_45", (k) => k.shortTermGain);
   box("9a", "f1_46", (k) => k.longTermGain);
+  box("9c", "f1_48", (k) => k.unrecaptured1250Gain ?? 0);
+  box("10", "f1_49", (k) => k.section1231Gain ?? 0);
   const addC = (name: string, key: string, v: (k: ScheduleK1) => string, text = false) => add(name, key, (k) => v(k), text);
   codeRows(addC, "13", [[`${R1}Line13[0]`, `${R1}f1_55[0]`], [`${R1}f1_56[0]`, `${R1}f1_57[0]`], [`${R1}f1_58[0]`, `${R1}f1_59[0]`]],
     (k) => nonzero([{ code: "A", amount: k.charitableCash }, { code: "H", amount: k.investmentInterest }]));
@@ -160,6 +162,8 @@ function k1_1120s(): FieldMap {
   box("5b", "f1_26", (k) => k.qualifiedDividends);
   box("7", "f1_28", (k) => k.shortTermGain);
   box("8a", "f1_29", (k) => k.longTermGain);
+  box("8c", "f1_31", (k) => k.unrecaptured1250Gain ?? 0);
+  box("9", "f1_32", (k) => k.section1231Gain ?? 0);
   const pair = (base: string, a: number) => [`${base}f1_${a}[0]`, `${base}f1_${a + 1}[0]`] as [string, string];
   const addC = (name: string, key: string, v: (k: ScheduleK1) => string, text = false) => add(name, key, (k) => v(k), text);
   codeRows(addC, "12", [pair(R1, 44), pair(R1, 46), pair(R1, 48)],
@@ -262,6 +266,7 @@ function f7203(): FieldMap {
   line("3d", "f1_12", (f) => f.line3d);
   line("3e", "f1_13", (f) => f.line3e);
   line("3g", "f1_15", (f) => f.line3g);
+  line("3h", "f1_16", (f) => f.line3h);
   line("4", "f1_22", (f) => f.line4, true);
   line("5", "f1_23", (f) => f.line5, true);
   line("6", "f1_24", (f) => f.line6);

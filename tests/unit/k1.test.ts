@@ -83,9 +83,12 @@ test("passive K-1 losses follow Form 8582", () => {
     if (!r.k1 || !r.form8582) continue;
     const f = r.form8582;
     const offset = r.scheduleE?.columns.length ?? 0;
+    const k1s = includedK1s(withK1);
     r.k1.activities.forEach((a, j) => {
       const act = f.activities[offset + j];
-      assert.equal(act.net, a.net, `${at} activity ${j}`);
+      // A passive rental's § 1231 gain (a building the entity sold) is that activity's income on Form 8582.
+      const gain = a.kind === "rental" && a.cls !== "nonpassive" ? (k1s[a.k1].section1231Gain ?? 0) : 0;
+      near(act.net, a.net + gain, `${at} activity ${j}`);
       if (a.cls === "nonpassive") assert.equal(act.allowed, a.net < 0 ? -a.net : 0, `${at} nonpassive loss allowed in full`);
       assert.ok(act.allowed <= act.loss + 0.01, `${at} allowed over loss`);
     });
@@ -97,7 +100,7 @@ test("Form 7203 and the capital account reconcile", () => {
   for (const { at, withK1 } of CASES) {
     const r = computeReturn(withK1);
     for (const f of r.k1?.forms7203 ?? []) {
-      near(f.line4, f.line3a + f.line3b + f.line3d + f.line3e + f.line3g, `${at} 7203 line 4`);
+      near(f.line4, f.line3a + f.line3b + f.line3d + f.line3e + f.line3g + f.line3h, `${at} 7203 line 4`);
       near(f.line5, f.line1 + f.line2 + f.line4, `${at} 7203 line 5`);
       near(f.line7, Math.max(0, f.line5 - f.line6), `${at} 7203 line 7`);
       near(f.line15, Math.max(0, f.line10 - f.line14), `${at} 7203 line 15`);

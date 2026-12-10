@@ -182,7 +182,7 @@ test("the skill's arithmetic on the profile reproduces our lines through AGI and
     near(s.interest, r.taxableInterest, `${at} interest`);
     near(s.ordinary, r.ordinaryDividends, `${at} ordinary dividends`);
     near(s.qualified, r.qualifiedDividends, `${at} qualified dividends`);
-    if (!notCarried.some((x) => /market discount/.test(x))) near(s.capital, r.capitalGain, `${at} capital gain`);
+    if (!notCarried.some((x) => /market discount|section 1231/.test(x))) near(s.capital, r.capitalGain, `${at} capital gain`);
     s.scheduleC.forEach((v: number, i: number) => near(v, r.scheduleC[i].netProfit, `${at} Schedule C ${i + 1}`));
     s.rentalNet.forEach((v: number, i: number) => near(v, r.scheduleE.columns[i].net, `${at} rental ${i + 1}`));
     if (!t.form8606) { near(s.ira, r.retirement.line4b, `${at} line 4b`); near(s.pension, p.return_targets["1040.5b"], `${at} line 5b`); }

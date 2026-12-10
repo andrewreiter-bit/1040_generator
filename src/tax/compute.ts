@@ -20,6 +20,7 @@ import {
   STUDENT_LOAN_INTEREST,
   additionalStandardDeduction,
   capitalGainsThresholds,
+  top24,
   standardDeduction,
   taxOnIncome,
   yearConstants,
@@ -221,6 +222,8 @@ export interface ReturnLines {
   /** Computation worksheets the return used (printed by `fill --worksheets`). */
   worksheets: {
     qdcg?: QdcgWorksheetLines;
+    /** Instead of qdcg when Schedule D line 19 (unrecaptured § 1250 gain) is more than zero. */
+    scheduleDTax?: ScheduleDTaxWorksheetLines;
     studentLoan?: StudentLoanWorksheetLines;
     creditLimitA?: CreditLimitWorksheetALines;
   };
@@ -242,6 +245,9 @@ export interface QdcgWorksheetLines {
   line9: number; line10: number; line11: number; line12: number; line13: number; line14: number; line15: number; line16: number;
   line17: number; line18: number; line19: number; line20: number; line21: number; line22: number; line23: number; line24: number; line25: number;
 }
+
+/** Schedule D Tax Worksheet (Schedule D instructions), lines 1–47; 41–43 (28% gain) are never used. */
+export type ScheduleDTaxWorksheetLines = Record<`line${number}`, number>;
 
 /** Student Loan Interest Deduction Worksheet (Schedule 1 line 21), lines 1–9. */
 export interface StudentLoanWorksheetLines {
@@ -277,6 +283,70 @@ function qdcgWorksheet(taxable: number, qualDiv: number, netCapGain: number, t: 
     line10: l10, line11: l9, line12: l12, line13: fifteenMax, line14: l14, line15: l15, line16: l16, line17: l17, line18: l18,
     line19: R(l9 + l17), line20: l20, line21: l21, line22: l22, line23: l23, line24: l24, line25: Math.min(l23, l24),
   };
+}
+
+/**
+ * Schedule D Tax Worksheet (Form 1040 line 16 when Schedule D line 19 is more than zero), 2025 layout. Lines
+ * 3 and 4 are Form 4952 lines 4g and 4e; there is no 28% rate gain (Schedule D line 18), so lines 41–43
+ * are skipped. A line the worksheet says to skip is left out.
+ */
+export function scheduleDTaxWorksheet(taxable: number, qualDiv: number, f4952: Form4952Lines | undefined,
+  schD: { line15: number; line16: number; line19: number }, t: FakeTaxpayer, R: Rounder): ScheduleDTaxWorksheetLines {
+  const { zeroMax, fifteenMax } = capitalGainsThresholds(t.taxYear, t.filingStatus);
+  const tax = (x: number) => R(taxOnIncome(x, t.taxYear, t.filingStatus));
+  const w: ScheduleDTaxWorksheetLines = {};
+  const l1 = w.line1 = taxable;
+  const l2 = w.line2 = qualDiv;
+  const l3 = w.line3 = f4952?.line4g ?? 0;
+  const l4 = w.line4 = f4952?.line4e ?? 0;
+  const l5 = w.line5 = Math.max(0, R(l3 - l4));
+  const l6 = w.line6 = Math.max(0, R(l2 - l5));
+  const l7 = w.line7 = Math.min(schD.line15, schD.line16);
+  const l8 = w.line8 = Math.min(l3, l4);
+  const l9 = w.line9 = Math.max(0, R(l7 - l8));
+  const l10 = w.line10 = R(l6 + l9);
+  const l11 = w.line11 = schD.line19;   // + line 18 (none)
+  const l12 = w.line12 = Math.min(l9, l11);
+  const l13 = w.line13 = R(l10 - l12);
+  const l14 = w.line14 = Math.max(0, R(l1 - l13));
+  const l15 = w.line15 = zeroMax;
+  const l16 = w.line16 = Math.min(l1, l15);
+  const l17 = w.line17 = Math.min(l14, l16);
+  const l18 = w.line18 = Math.max(0, R(l1 - l10));
+  const l19 = w.line19 = Math.min(l1, top24(t.taxYear, t.filingStatus));
+  const l20 = w.line20 = Math.min(l14, l19);
+  const l21 = w.line21 = Math.max(l18, l20);
+  const l22 = w.line22 = R(l16 - l17);                 // taxed at 0%
+  let l31 = 0, l34 = 0, l40 = 0;
+  if (l1 !== l16) {
+    const l23 = w.line23 = Math.min(l1, l13);
+    const l24 = w.line24 = l22;
+    const l25 = w.line25 = Math.max(0, R(l23 - l24));
+    w.line26 = fifteenMax;
+    const l27 = w.line27 = Math.min(l1, fifteenMax);
+    const l28 = w.line28 = R(l21 + l22);
+    const l29 = w.line29 = Math.max(0, R(l27 - l28));
+    const l30 = w.line30 = Math.min(l25, l29);
+    l31 = w.line31 = R(l30 * 0.15);
+    const l32 = w.line32 = R(l24 + l30);
+    if (l1 !== l32) {
+      const l33 = w.line33 = R(l23 - l32);
+      l34 = w.line34 = R(l33 * 0.2);
+      if (schD.line19 > 0) {
+        const l35 = w.line35 = Math.min(l9, schD.line19);
+        const l36 = w.line36 = R(l10 + l21);
+        const l37 = w.line37 = l1;
+        const l38 = w.line38 = Math.max(0, R(l36 - l37));
+        const l39 = w.line39 = Math.max(0, R(l35 - l38));
+        l40 = w.line40 = R(l39 * 0.25);
+      }
+    }
+  }
+  const l44 = w.line44 = tax(l21);
+  const l45 = w.line45 = R(l31 + l34 + l40 + l44);
+  const l46 = w.line46 = tax(l1);
+  w.line47 = Math.min(l45, l46);
+  return w;
 }
 
 const memo = new WeakMap<FakeTaxpayer, ReturnLines>();
@@ -316,7 +386,14 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const wages = sum(w2s.map((w) => w.wages));
   const capitalGainDistributions = sum(t.dividend1099s.map((d) => d.totalCapitalGain));
   // K-1 capital gains: Schedule D line 5 (short-term) and line 12 (long-term).
-  const capital = computeCapital(t, capitalGainDistributions, R, { shortTerm: k1Sum((k) => k.shortTermGain), longTerm: k1Sum((k) => k.longTermGain) });
+  // K-1 § 1231 gain (a building the entity sold): Form 4797 Part I line 2, then Schedule D line 11; its
+  // unrecaptured § 1250 gain, Schedule D line 19.
+  const capital = computeCapital(t, capitalGainDistributions, R, {
+    shortTerm: k1Sum((k) => k.shortTermGain), longTerm: k1Sum((k) => k.longTermGain),
+    section1231: k1s.flatMap((k, i) => (k.section1231Gain ? [{ k1: i, description: `${k.entityName} K-1`, gain: R(k.section1231Gain) }] : [])),
+    unrecaptured1250: k1Sum((k) => k.unrecaptured1250Gain ?? 0),
+  });
+  unsupported.push(...capital.unsupported);
   // Recognized accrued market discount on sales is interest income (§ 1276). K-1 interest and
   // dividends go on Schedule B with the entity's name.
   const taxableInterest = round2(t.totalInterest + capital.marketDiscountInterest + k1Interest);
@@ -414,11 +491,15 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       line1z + taxableInterest + ordinaryDividends + retirementIncome + capitalGain + businessIncome + unemployment + otherIncome + Math.max(0, passiveNet) + nonpassiveNet
       - (educatorExpenses + hsaDeduction + healthInsurance + earlyWithdrawalPenalty),
     );
+    // A K-1's § 1231 gain from selling a building of its rental activity is that activity's income on
+    // Form 8582 (Worksheet 1 counts Form 4797 gains), though it's reported on Form 4797 and Schedule D: so
+    // the activity's loss on Schedule E is allowed up to the gain, and the 8582 figures the rest.
+    const gainOf = (a: (typeof k1Acts)[number]) => (a.kind === "rental" && a.cls !== "nonpassive" ? R(k1s[a.k1].section1231Gain ?? 0) : 0);
     f8582 = form8582(t, [
       ...columns.map((c, i) => ({ net: c.net, cls: rentalClasses[i] })),
-      ...k1Acts.map((a) => ({ net: a.net, cls: a.cls })),
+      ...k1Acts.map((a) => ({ net: R(a.net + gainOf(a)), cls: a.cls })),
     ], modifiedAgi, R);
-    k1Allowed = f8582.activities.slice(columns.length).map((a) => a.allowed);
+    k1Allowed = f8582.activities.slice(columns.length).map((a, j) => (k1Acts[j].net < 0 ? R(a.allowed + Math.min(gainOf(k1Acts[j]), -k1Acts[j].net)) : a.allowed));
     if (schEBase) {
       schE = scheduleE(t.rentals!, R, f8582.activities.slice(0, columns.length).map((a) => a.allowed));
       if (t.realEstateProfessional) schE = { ...schE, line43: sum(schE.columns.filter((c) => reProMp(c.property)).map((c) => c.net)) };
@@ -501,8 +582,14 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const investmentInterest = t.investmentInterest || k1InvestmentInterest
     ? { ...(t.investmentInterest ?? { paid: 0 }), paid: round2((t.investmentInterest?.paid ?? 0) + k1InvestmentInterest) }
     : undefined;
+  // Lines 4d and 4e take gains from property held for investment only, so a K-1's net § 1231 gain (a rental
+  // building, Schedule D line 11) is left out of both.
+  const s1231 = capital.scheduleD?.line11 ?? 0;
+  const investmentGain = capital.scheduleD ? R(capital.scheduleD.line16 - s1231) : capitalGain;
+  const investmentNetGain = capital.scheduleD && s1231
+    ? Math.max(0, Math.min(R(capital.scheduleD.line15 - s1231), investmentGain)) : netCapitalGain;
   const f4952All = investmentInterest
-    ? form4952(investmentInterest, { taxableInterest, ordinaryDividends, qualifiedDividends, scheduleDLine16: capital.scheduleD?.line16 ?? capitalGain, netCapitalGain }, R)
+    ? form4952(investmentInterest, { taxableInterest, ordinaryDividends, qualifiedDividends, scheduleDLine16: investmentGain, netCapitalGain: investmentNetGain }, R)
     : undefined;
   // K-1 cash contributions (1065 box 13 code A, 1120-S box 12 code A) join the filer's 60% cash gifts.
   const tForA = k1Charity && t.itemized
@@ -634,8 +721,11 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   // ── Tax ───────────────────────────────────────────────────────────────────
   // Form 8995/8995-A net capital gain isn't reduced by Form 4952 line 4g: Reg. 1.199A-1(b)(3) takes
   // § 1222(11) net capital gain plus qualified dividends; § 1(h)(2)'s reduction is for § 1(h) only.
-  const qdcg = prefDividends > 0 || prefGain > 0 ? qdcgWorksheet(taxableIncome, prefDividends, prefGain, t, R) : undefined;
-  const tax = qdcg ? qdcg.line25 : R(taxOnIncome(taxableIncome, t.taxYear, t.filingStatus));
+  // Schedule D line 19 (unrecaptured § 1250 gain) calls for the Schedule D Tax Worksheet instead.
+  const schD = capital.scheduleD;
+  const sdtw = schD && schD.line19 > 0 && taxableIncome > 0 ? scheduleDTaxWorksheet(taxableIncome, qualifiedDividends, f4952, schD, t, R) : undefined;
+  const qdcg = !sdtw && (prefDividends > 0 || prefGain > 0) ? qdcgWorksheet(taxableIncome, prefDividends, prefGain, t, R) : undefined;
+  const tax = sdtw ? sdtw.line47 : qdcg ? qdcg.line25 : R(taxOnIncome(taxableIncome, t.taxYear, t.filingStatus));
   // Schedule 2 Part I: the excess advance PTC repayment (Form 8962 line 29); AMT isn't modelled.
   const f8962 = form8962(t, agi, socialSecurity, R);
   if (f8962) unsupported.push(...f8962.unsupported);
@@ -650,6 +740,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const f6251 = form6251(t, {
     agi, totalDeductions, isoAdjustment, seniorDeduction: schedule1A?.line37 ?? 0, itemizes, scheduleALine7: schA?.line7 ?? 0,
     standardDeduction: standardDeductionAmount, taxableIncome, qualifiedDividends: prefDividends, netCapitalGain: prefGain,
+    ...(sdtw ? { scheduleD: { line19: schD!.line19, line10: sdtw.line10, line13: sdtw.line13, line14: sdtw.line14, line21: sdtw.line21 } } : {}),
     regularTax: tax, excessAptc: excessAdvancePtc, R,
   });
   unsupported.push(...f6251.unsupported);
@@ -802,7 +893,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     schedule1, schedule2, schedule3, form8959: f8959, form8960: f8960, form8995: qbi, form8995A: f8995a,
     schedule8812, eic,
     worksheets: {
-      qdcg, studentLoan: studentLoanWs,
+      qdcg, ...(sdtw ? { scheduleDTax: sdtw } : {}), studentLoan: studentLoanWs,
       // Line 2: Schedule 3 lines 1–4, 6d (the credits the model takes before the child tax credit).
       creditLimitA: maxCredit > 0 ? { line1: taxBeforeCredits, line2: round2(foreignTaxCredit + dependentCareCredit + educationCredit + saversCredit + elderlyCredit), line3: ctcTaxLimit } : undefined,
     },

@@ -11,6 +11,13 @@
  *   line 1a / 8a instead of Form 8949.
  * - Net capital gain (§ 1(h)(11)/(3)) for the QDCG worksheet and Form 8995: the
  *   smaller of Schedule D lines 15 and 16 when both are gains, otherwise zero.
+ * - Net § 1231 gain from Schedules K-1 (1065 box 10, 1120-S box 9): Form 4797 Part I line 2, one row a
+ *   K-1, and line 7. A gain is a long-term capital gain on Schedule D line 11; no nonrecaptured § 1231
+ *   losses from the five prior years are modelled (line 8 is zero). A net loss would be ordinary (line 11,
+ *   Schedule 1 line 4) and isn't modelled: the K-1 draws give gains only.
+ * - Unrecaptured § 1250 gain (1065 box 9c, 1120-S box 8c): the Unrecaptured Section 1250 Gain Worksheet
+ *   (Schedule D instructions) when Schedule D line 17 is "Yes", to Schedule D line 19, which sends the tax to
+ *   the Schedule D Tax Worksheet instead of the QDCG worksheet.
  */
 import { CapitalAssetSale, FakeTaxpayer } from "../faker/taxpayer";
 import { CAPITAL_LOSS_LIMIT } from "../config/tax-year";
@@ -41,15 +48,38 @@ export interface ScheduleDLines {
   line6: number;             // short-term carryover (≤ 0)
   line7: number;             // net short-term
   line8a: LineTotals; line8b: LineTotals; line9: LineTotals; line10: LineTotals;
+  line11: number;            // gain from Form 4797 Part I (K-1 § 1231 gain)
   line12: number;            // net long-term gain (loss) from Schedules K-1
   line13: number;            // capital gain distributions
   line14: number;            // long-term carryover (≤ 0)
   line15: number;            // net long-term
   line16: number;
   line21: number;            // allowed loss (≤ 0) when line 16 is a loss
+  /** Line 19: unrecaptured § 1250 gain (the worksheet's line 18), when line 17 is "Yes". */
+  line19: number;
+  unrecaptured1250?: Unrecaptured1250Worksheet;
   /** Line 20 "Yes" path: both line 15 and 16 are gains. */
   bothGains: boolean;
   toForm1040: number;        // line 16 gain, or line 21 loss → Form 1040 line 7
+}
+
+/** Form 4797 Part I, as an individual files it: K-1 § 1231 gains on line 2, line 7 to Schedule D line 11. */
+export interface Form4797Individual {
+  rows: Array<{ k1: number; description: string; gain: number }>;
+  line7: number;
+}
+
+/** Unrecaptured Section 1250 Gain Worksheet (Schedule D instructions, line 19): lines 5–18 (no own sales). */
+export interface Unrecaptured1250Worksheet {
+  line5: number; line6: number; line7: number; line8: number; line9: number; line13: number;
+  line15: number; line16: number; line17: number; line18: number;
+}
+
+/** K-1 items behind Schedule D: lines 5 and 12, Form 4797's line 2 rows, and box 9c / 8c. */
+export interface K1Gains {
+  shortTerm: number; longTerm: number;
+  section1231?: Array<{ k1: number; description: string; gain: number }>;
+  unrecaptured1250?: number;
 }
 
 export interface CapitalResult {
@@ -64,6 +94,9 @@ export interface CapitalResult {
   federalWithheld: number;
   /** Line 7 box: only capital gain distributions, no Schedule D. */
   distributionsOnly: boolean;
+  /** Form 4797, when a K-1 has a § 1231 gain. */
+  form4797?: Form4797Individual;
+  unsupported: string[];
 }
 
 const parse = (d: string) => {
@@ -106,7 +139,7 @@ export function form8949Row(sale: CapitalAssetSale, R: Rounder): Form8949Row {
   return { sale, term, box, proceeds, basis, codes, adjustment, gain, marketDiscount, directToScheduleD };
 }
 
-export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number, R: Rounder, k1Gains = { shortTerm: 0, longTerm: 0 }): CapitalResult {
+export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number, R: Rounder, k1Gains: K1Gains = { shortTerm: 0, longTerm: 0 }): CapitalResult {
   const sum = (xs: number[]) => sumWith(R, xs);
   const sales = includedSales(t);
   const rows = sales.map((s) => form8949Row(s, R));
@@ -114,17 +147,21 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const lossLimit = t.filingStatus === "MFS" ? CAPITAL_LOSS_LIMIT.mfs : CAPITAL_LOSS_LIMIT.other;
   const federalWithheld = sum(sales.map((s) => s.federalWithheld ?? 0));
   const marketDiscountInterest = sum(rows.map((r) => r.marketDiscount));
+  const unsupported: string[] = [];
+  const f4797Rows = (k1Gains.section1231 ?? []).filter((x) => x.gain !== 0);
+  const form4797 = f4797Rows.length ? { rows: f4797Rows, line7: sum(f4797Rows.map((x) => x.gain)) } : undefined;
+  if (form4797 && form4797.line7 < 0) unsupported.push("net section 1231 loss from Schedules K-1 (Form 4797 line 11, ordinary)");
 
   // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D).
-  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm) {
+  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm && !form4797) {
     if (t.capitalGains != null) {
       // Legacy bare net figure: line 7 only, no detail (reported unsupported by computeReturn).
       const net = R(t.capitalGains + capitalGainDistributions);
       const capitalGain = net >= 0 ? net : Math.max(net, -lossLimit);
-      return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: false };
+      return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: false, unsupported };
     }
     const capitalGain = R(capitalGainDistributions);
-    return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: capitalGain !== 0 };
+    return { rows, capitalGain, netCapitalGain: Math.max(0, capitalGain), marketDiscountInterest: 0, federalWithheld: 0, distributionsOnly: capitalGain !== 0, unsupported };
   }
 
   const totals = (pick: (r: Form8949Row) => boolean): LineTotals => {
@@ -145,21 +182,35 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const line8b = totals((r) => r.box === "D" && !r.directToScheduleD);
   const line9 = totals((r) => r.box === "E");
   const line10 = totals((r) => r.box === "F");
+  const line11 = Math.max(0, form4797?.line7 ?? 0);
   const line12 = R(k1Gains.longTerm);
   const line13 = R(capitalGainDistributions);
   const line14 = -R(carry?.longTerm ?? 0);
-  const line15 = sum([line8a.gain, line8b.gain, line9.gain, line10.gain, line12, line13, line14]);
+  const line15 = sum([line8a.gain, line8b.gain, line9.gain, line10.gain, line11, line12, line13, line14]);
   const line16 = R(line7 + line15);
   const line21 = line16 < 0 ? Math.max(line16, -lossLimit) : 0;
   const bothGains = line15 > 0 && line16 > 0;
   const toForm1040 = line16 > 0 ? line16 : line21;
+  // Line 17 "Yes": the Unrecaptured Section 1250 Gain Worksheet (lines 1–4 and 10–12 are for one's own sales,
+  // installment sales and partnership interests, none modelled; line 14 for 28% gain, none).
+  let unrecaptured1250: Unrecaptured1250Worksheet | undefined;
+  if (bothGains && (k1Gains.unrecaptured1250 ?? 0) > 0) {
+    const l5 = R(k1Gains.unrecaptured1250!), l6 = l5;
+    const l7 = Math.min(l6, Math.max(0, form4797?.line7 ?? 0)), l8 = 0, l9 = Math.max(0, R(l7 - l8)), l13 = l9;
+    const l15 = Math.min(0, line7), l16 = line14;   // (losses, ≤ 0)
+    const l17 = Math.max(0, -R(l15 + l16)), l18 = Math.max(0, R(l13 - l17));
+    unrecaptured1250 = { line5: l5, line6: l6, line7: l7, line8: l8, line9: l9, line13: l13, line15: l15, line16: l16, line17: l17, line18: l18 };
+  }
+  const line19 = unrecaptured1250?.line18 ?? 0;
   return {
     rows,
-    scheduleD: { line1a, line1b, line2, line3, line5, line6, line7, line8a, line8b, line9, line10, line12, line13, line14, line15, line16, line21, bothGains, toForm1040 },
+    scheduleD: { line1a, line1b, line2, line3, line5, line6, line7, line8a, line8b, line9, line10, line11, line12, line13, line14, line15, line16, line21, line19, ...(unrecaptured1250 ? { unrecaptured1250 } : {}), bothGains, toForm1040 },
     capitalGain: toForm1040,
     netCapitalGain: bothGains ? Math.min(line15, line16) : 0,
     marketDiscountInterest,
     federalWithheld,
     distributionsOnly: false,
+    ...(form4797 ? { form4797 } : {}),
+    unsupported,
   };
 }

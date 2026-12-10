@@ -58,7 +58,7 @@ test("S corporations: Schedule K is the sum of the K-1s, to the cent, and alloca
     assert.equal(of("investmentInterest"), c.k.line12c, `${at}: line 12c`);
     assert.equal(of("distributions"), c.k.line16d, `${at}: line 16d`);
     if (c.k.qbi) assert.equal(sum(k1s.map((k) => k.qbi!.w2Wages)), c.k.qbi.w2Wages, `${at}: § 199A W-2 wages`);
-    assert.equal(round2(c.k.line18), round2(c.k.line1 + c.k.line2 + c.k.line4 + c.k.line5a + c.k.line7 + c.k.line8a - c.k.line12a - c.k.line12c), `${at}: line 18`);
+    assert.equal(round2(c.k.line18), round2(c.k.line1 + c.k.line2 + c.k.line4 + c.k.line5a + c.k.line7 + c.k.line8a + (c.k.line9 ?? 0) - c.k.line12a - c.k.line12c), `${at}: line 18`);
     // Percentages make 100%, shares make 1,000, and each K-1's share of a sizable total is near its percentage.
     assert.equal(Math.round(sum(c.shareholders.map((s) => s.pct)) * 1000) / 1000, 100, at);
     assert.equal(c.shareholders.reduce((a, s) => a + s.shares, 0), SHARES_OUTSTANDING, at);
@@ -116,8 +116,9 @@ test("S corporations: Schedule L balances, ties to item F and rolls forward with
       if (c.accounting === "cash") assert.equal(x.receivables + x.payables, 0, `${at}: cash method carries no receivables or payables`);
     }
     assert.equal(b.end.totalAssets, c.totalAssets, `${at}: line 15 (d) = item F`);
-    // Less fully depreciated furnishings sold during the year (Form 4797).
-    assert.equal(round2(b.end.accumulatedDepreciation - b.begin.accumulatedDepreciation + (c.form8825?.sale?.cost ?? 0)), b.bookDepreciation, `${at}: line 10b moves by book depreciation`);
+    // Less fully depreciated furnishings and any building sold during the year (Form 4797).
+    const soldDepreciation = (c.form8825?.sale?.cost ?? 0) + (c.form8825?.buildingSale?.depreciation ?? 0);
+    assert.equal(round2(b.end.accumulatedDepreciation - b.begin.accumulatedDepreciation + soldDepreciation), b.bookDepreciation, `${at}: line 10b moves by book depreciation`);
     // M-1: book income less distributions is the change in retained earnings; line 8 is Schedule K line 18.
     assert.equal(round2(b.end.retainedEarnings - b.begin.retainedEarnings), round2(b.m1.line1 - c.k.line16d), `${at}: line 24 roll-forward`);
     assert.equal(b.m1.line8, c.k.line18, `${at}: M-1 line 8 = K line 18`);
@@ -148,8 +149,8 @@ test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2
       assert.equal(p.expenses, sum([p.advertising, p.cleaning, p.insurance, p.interest, p.legal, p.taxes, p.repairs, p.utilities, p.wages, p.depreciation, p.other ?? 0]), `${at}: line 18`);
       assert.equal(round2(p.rents - p.expenses), p.net, `${at}: line 19`);
       assert.ok(p.rents >= 0.5 * p.expenses, `${at}: rents cover half the costs`);
-      // A property bought during the year is rented only part of it (tests/unit/form4562.test.ts).
-      assert.ok((p.bought || p.fairRentalDays > 300) && p.fairRentalDays <= 365, at);
+      // A property bought or sold during the year is rented only part of it (tests/unit/form4562.test.ts).
+      assert.ok((p.bought || p.sold || p.fairRentalDays > 300) && p.fairRentalDays <= 365, at);
     }
     assert.equal(F.income, sum(F.properties.map((p) => p.rents)), `${at}: line 20a`);
     assert.equal(F.expenses, sum(F.properties.map((p) => p.expenses)), `${at}: line 20b`);
@@ -157,12 +158,13 @@ test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2
     assert.equal(sum(F.properties.map((p) => p.wages)), c.officersElsewhere, at);
     assert.equal(c.officersElsewhere, c.shareholders.find((s) => s.household)!.wages, at);
     for (const s of c.shareholders.filter((x) => !x.household)) assert.ok(!s.officer && !s.k1.qbi && s.k1.activeParticipation === false, at);
-    // Schedule L: the buildings and land, depreciated straight-line (book = tax).
-    assert.equal(c.books.end.depreciable, sum(F.properties.map((p) => p.building)), at);
-    assert.equal(c.books.end.land, sum(F.properties.map((p) => p.land)), at);
+    // Schedule L: the buildings and land, depreciated straight-line (book = tax). A building sold is gone by year end.
+    const kept = F.properties.filter((p) => !p.sold);
+    assert.equal(c.books.end.depreciable, sum(kept.map((p) => p.building)), at);
+    assert.equal(c.books.end.land, sum(kept.map((p) => p.land)), at);
     assert.equal(c.books.bookDepreciation, sum(F.properties.map((p) => p.depreciation)), at);
     assert.equal(c.books.m1.line3a + c.books.m1.line6a, 0, at);
-    assert.equal(c.totalReceipts, round2(F.income + c.k.line4 + c.k.line5a + Math.max(0, c.k.line7) + Math.max(0, c.k.line8a)), `${at}: total receipts`);
+    assert.equal(c.totalReceipts, round2(F.income + c.k.line4 + c.k.line5a + Math.max(0, c.k.line7) + Math.max(0, c.k.line8a) + Math.max(0, c.k.line9 ?? 0)), `${at}: total receipts`);
     if (!c.form1125E) continue;
     const e = getFieldMap("f1125e", 2025)!;
     const view = { ...t, document: { source: t, sCorp: c } };

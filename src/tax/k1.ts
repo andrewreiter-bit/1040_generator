@@ -14,8 +14,8 @@
  *     are totalled here and added by computeReturn to the lines they belong on.
  *
  * Not modelled: basis- or at-risk-suspended losses carried to later years (draws keep losses inside
- * basis; a limited loss is reported as unsupported), debt basis (Form 7203 Part II), § 179, § 1231,
- * sales of an interest, and 1041 final-year deductions.
+ * basis; a limited loss is reported as unsupported), debt basis (Form 7203 Part II), § 179, § 1231 losses
+ * (§ 1231 gains go to Form 4797 and Schedule D, src/tax/capital.ts), sales of an interest, and 1041 final-year deductions.
  */
 import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { PassiveClass } from "./passive";
@@ -82,7 +82,7 @@ export interface Form7203Lines {
   k1: number;
   entityName: string; ein: string; acquired: string;
   line1: number; line2: number;
-  line3a: number; line3b: number; line3d: number; line3e: number; line3g: number;
+  line3a: number; line3b: number; line3d: number; line3e: number; line3g: number; line3h: number;
   line4: number; line5: number; line6: number; line7: number; line9: number; line10: number;
   /** Part III, columns (a) current-year amount and (c) allowed from stock basis. */
   partIII: Array<{ line: number; label: string; current: number; allowed: number }>;
@@ -124,7 +124,8 @@ export function form7203(k: ScheduleK1, index: number, R: Rounder): Form7203Line
   const line3d = R(k.interest);
   const line3e = R(k.ordinaryDividends);
   const line3g = sum([Math.max(0, k.shortTermGain), Math.max(0, k.longTermGain)]);
-  const line4 = sum([line3a, line3b, line3d, line3e, line3g]);
+  const line3h = Math.max(0, R(k.section1231Gain ?? 0));
+  const line4 = sum([line3a, line3b, line3d, line3e, line3g, line3h]);
   const line5 = sum([line1, line2, line4]);
   const line6 = R(k.distributions);
   const distributionsOverBasis = Math.max(0, R(line6 - line5));
@@ -153,7 +154,7 @@ export function form7203(k: ScheduleK1, index: number, R: Rounder): Form7203Line
   const line15 = Math.max(0, R(line10 - line14));
   return {
     k1: index, entityName: k.entityName, ein: k.ein, acquired: sb.acquired,
-    line1, line2, line3a, line3b, line3d, line3e, line3g, line4, line5, line6, line7, line9, line10,
+    line1, line2, line3a, line3b, line3d, line3e, line3g, line3h, line4, line5, line6, line7, line9, line10,
     partIII, line47: { current: total, allowed: allowedTotal }, line11, line14, line15, distributionsOverBasis, lossLimited,
   };
 }

@@ -72,7 +72,7 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   const saPages = [0, 1].filter((k) => c.form8825?.properties.slice(4 * k, 4 * k + 4).some((x) => x.other));
   for (const [j, k] of saPages.entries()) await fill("f8825sa", { ...t, document: { source: t, partnership: c, propertyPage: k } },
     `Schedule A (Form 8825) (${c.name})${k ? " (properties 5–8)" : ""}`, `p${n}_ra${k ? "2" : ""}`, j + 1, saPages.length);
-  if (c.form8825?.sale) await fill("f4797", { ...t, document: { source: t, partnership: c } }, `Form 4797 (${c.name})`, `p${n}_s`, 1, 1);
+  if (c.form8825?.sale || c.form8825?.buildingSale) await fill("f4797", { ...t, document: { source: t, partnership: c } }, `Form 4797 (${c.name})`, `p${n}_s`, 1, 1);
   if (c.scheduleD) await fill("f1065sd", { ...t, document: { source: t, partnership: c } }, `Schedule D (Form 1065) (${c.name})`, `p${n}_sd`, 1, 1);
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, partnership: c } }, `Form 4562 (${c.name})`, `p${n}_d`, 1, 1);
   // Schedule K-2, then each partner's K-3 behind its K-1 (src/entity/k2.ts).

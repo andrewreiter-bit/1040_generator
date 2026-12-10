@@ -287,11 +287,21 @@ The countries, rates and dates come from their own seeded stream, so every partn
 - **The books.** The furnishings' cost is on Schedule L line 10a (9a) and in its accumulated depreciation at January 1 and is gone at year end, so the net book value doesn't move.
 - **Schedule M-3** (a rental partnership with $50 million of assets): the gain is in line 21a's book gain, reversed in column (b), and on line 21d in columns (b) and (d).
 - **Schedule K-2** counts it in gross rental real estate income (Part II line 3), as Form 8825 does.
-- Form 4797's field map is only for an entity's return; the individual size tiers that include Form 4797 fill it as before.
+- An individual's Form 4797 uses the same field map for a K-1's net § 1231 gain (see [Rental building sold](#rental-building-sold)); the individual size tiers that include Form 4797 otherwise fill it as before.
 
 **Line 1, column (c).** The December 2025 revision added codes for "other information" about acquisitions and dispositions, required only of an entity that files Schedule M-3. Such an entity enters C (taxable acquisition, § 1012) for the property bought during the year and G (taxable disposition, § 1001) for the one furnishings were sold out of, and a statement after Form 8825 describes each (dates, cost and where the amounts are reported; text only, so the answer key gets no new amounts). Others leave the column blank, as the instructions allow. Across seeds 1–200, 85 of the 180 rental partnerships with Schedule M-3 carry a code (57 C, 39 G); S corporations that would need Schedule M-3 are skipped, so none does.
 
 Rescaling the properties moves total assets a little. Across seeds 1–200, four partnerships drop just under $10 million (no Schedule M-3) and one eight-property partnership under $50 million (Schedule M-1 instead of M-3 Parts II and III); none is skipped that wasn't before. A household's K-1 doesn't change, though its K-3 can, since it follows the partnership's gross income.
+
+### Rental building sold
+
+About 12% of the household's rental K-1s (partnerships and S corporations; not trusts) are from an entity that sold one of its rental buildings, with its land, during the year. The draw is in `drawBuildingSale` (`src/faker/k1.ts`, its own seeded stream), so the household K-1 and the entity return read the same sale: the K-1 gets the household's share of the net § 1231 gain (1065 box 10, 1120-S box 9) and of the unrecaptured § 1250 gain (box 9c, 8c), and item L's current-year increase includes the gain. In the `k1_investor` households (seeds 1–200) that is 134 of 1,139 eligible K-1s, in 99 households.
+
+- **The sale.** A building of $250,000 to $1.5 million (single-family, multi-family or commercial), land 15% to 30% of the total, bought 3 to 20 years before and sold in February to November for 105% to 145% of what it cost. Depreciation is straight line, mid-month (27.5 or 39 years), so there is no § 1250 recapture (line 26g is zero) and the whole depreciation is unrecaptured § 1250 gain.
+- **Form 8825.** The sold property is one of the properties (never the one bought during the year; an entity with a sale has at least two). It is rented only until the sale, with no mortgage, and line 14 has its depreciation to the month of sale.
+- **Form 4797.** The building is in Part III (the column after any furnishings: lines 19 to 24, 26a to 26g), and its gain goes through line 32 to Part I line 6. The land is a Part I line 2 row. Line 1a is the price of both (Form 1099-S), and line 7 is Schedule K's net § 1231 gain (1065 line 10, 1120-S line 9), with the unrecaptured gain on line 9c (8c).
+- **The books.** The building and land are on Schedule L at January 1 (with depreciation to then) and gone at year end. The gain is in book income (Schedule M-2; an S corporation's AAA). Schedule M-3 (Form 1065) puts it on Part II line 21g. Schedule K-2 Part II line 15 holds it as U.S. source.
+- **The 1040.** See [docs/tax-model.md](tax-model.md) (Schedules K-1).
 
 ## Not built yet
 
@@ -304,4 +314,4 @@ A corporation that needs one of these is skipped, and the command says why:
 Still to come:
 
 - **Foreign business income** behind the larger foreign taxes on 119 partnerships, which get neither Schedule K-2 nor an exception (see [Schedules K-2 and K-3](#schedules-k-2-and-k-3)).
-- **Sales of rental buildings** (§ 1250 property, Form 4797 Part III line 26) and losses on Form 4797.
+- Losses on Form 4797 (a building sold at a loss, and § 1231 losses carried from earlier years).

@@ -354,12 +354,16 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
       materialParticipation: !k.passive, activeParticipation: !k.passive,
       ...(sec ? { qbi: { qbi: r2(sec.ordinary ?? 0) + r2(sec.rental ?? 0), w2Wages: r2(sec.w2_wages), ubia: r2(sec.ubia), sstb: !!sec.sstb } } : {}),
     };
+    // A building the entity sold: Form 4797 Part I and Schedule D lines 11 and 19, which the skill doesn't fill.
+    const s1231 = form === "1065" ? n("10") : form === "1120S" ? n("9") : 0;
+    const gains = s1231 ? { section1231Gain: s1231, unrecaptured1250Gain: form === "1065" ? n("9c") : n("8c") } : {};
+    if (s1231) expectedDifferences.push(`${on("1040.7", "1040.9", "1040.11")}: K-1 net section 1231 gain (${form === "1065" ? "1065 box 10" : "1120-S box 9"}) goes through Form 4797 to Schedule D line 11; the skill leaves it out`);
     if (form === "1065") {
       if (n("4c") || n("4a")) expectedDifferences.push(`${on("Sch1.5", "1040.8", "1040.9", "1040.10", "1040.11")}: K-1 guaranteed payments (1065 box 4) are on Schedule E, and self-employment tax on them is deducted on Schedule 1 line 15; the skill leaves them out`);
       else if (coded(k, "14", "A")) expectedDifferences.push(`${on("1040.10", "1040.11")}: half the self-employment tax on K-1 self-employment earnings (1065 box 14, code A) is deducted on Schedule 1 line 15; the skill doesn't compute it`);
       return { ...base, type: "partnership", ownershipPct: Number(k.profit_pct) || 0, generalPartner: k.partner_type === "general",
         ordinaryIncome: n("1"), rentalRealEstate: n("2"), guaranteedPayments: n("4c") || n("4a"), interest: n("5"),
-        ordinaryDividends: n("6a"), qualifiedDividends: n("6b"), shortTermGain: n("8"), longTermGain: n("9a"),
+        ordinaryDividends: n("6a"), qualifiedDividends: n("6b"), shortTermGain: n("8"), longTermGain: n("9a"), ...gains,
         charitableCash: coded(k, "13", "A"), investmentInterest: coded(k, "13", "H"), selfEmploymentEarnings: coded(k, "14", "A"),
         distributions: coded(k, "19", "A"), foreignTaxPaid: n("21"),
         ...(k.capital ? { capitalAccount: { beginning: r2(k.capital.beginning), contributed: r2(k.capital.contributed),
@@ -371,7 +375,7 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     if (form === "1120S") {
       return { ...base, type: "sCorp", ownershipPct: Number(k.pct) || 0,
         ordinaryIncome: n("1"), rentalRealEstate: n("2"), guaranteedPayments: 0, interest: n("4"),
-        ordinaryDividends: n("5a"), qualifiedDividends: n("5b"), shortTermGain: n("7"), longTermGain: n("8a"),
+        ordinaryDividends: n("5a"), qualifiedDividends: n("5b"), shortTermGain: n("7"), longTermGain: n("8a"), ...gains,
         charitableCash: coded(k, "12", "A"), investmentInterest: coded(k, "12", "H"), selfEmploymentEarnings: 0,
         distributions: coded(k, "16", "D"), foreignTaxPaid: 0 };
     }
