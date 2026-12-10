@@ -8,6 +8,8 @@
  *                           Schedule D Tax Worksheet when Schedule D line 19 has an amount,
  *                           Social Security Benefits Worksheet (lines 6a / 6b)
  *   behind Schedule D       Unrecaptured Section 1250 Gain Worksheet (line 19)
+ *   behind Form 4797        Section 1231 loss recapture statement (line 8), by year, when there are
+ *                           prior-year § 1231 losses
  *   behind Schedule 1       Student Loan Interest Deduction Worksheet (line 21)
  *   behind Schedule 8812    Credit Limit Worksheet A (line 13)
  *   behind Form 1040, last  Federal Carryover Worksheet (amounts carried to next year), with the
@@ -178,6 +180,21 @@ export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
       L("18", "Unrecaptured section 1250 gain: subtract line 17 from line 13 (not less than zero)", u.line18, { flowsTo: "Schedule D line 19" }),
     ] });
   }
+  const lb = r.capital.section1231Lookback;
+  if (formId === "f4797" && lb?.rows.length) {
+    const next = t.taxYear + 1;
+    out.push({ id: "S1231", title: "Nonrecaptured Net Section 1231 Losses — Form 4797 Line 8", lines: [
+      ...lb.rows.flatMap((x) => [
+        L(String(x.year), `${x.year} net section 1231 loss not yet recaptured`, x.loss, { from: `${x.year} Form 4797` }),
+        L("", `${x.year}: recaptured this year (oldest first)`, x.recaptured),
+        L("", `${x.year}: left`, x.left),
+      ]),
+      L("8", "Recaptured this year: the smaller of the losses or the gain on line 7", lb.line8, { flowsTo: "Form 4797 line 8" }),
+      ...(lb.expired ? [L("", `Expired: left from ${t.taxYear - 5}, more than four years before ${next}`, lb.expired)] : []),
+      ...(lb.currentLoss ? [L("", `${t.taxYear} net section 1231 loss`, lb.currentLoss, { from: "Form 4797 line 7" })] : []),
+      L("", `Carried to ${next}`, lb.carryforwardTotal, { flowsTo: `${next} Form 4797 line 8` }),
+    ] });
+  }
   if (formId === "f1040") out.push(...carryoverWorksheets(t));
   if (formId === "f1040s1" && r.schedule1.iraWorksheet) out.push(iraWorksheet(t, r.schedule1.iraWorksheet));
   if (formId === "f1040s1" && r.worksheets.studentLoan) {
@@ -306,6 +323,11 @@ export function carryoverWorksheets(t: FakeTaxpayer): Statement[] {
   const qbiLoss = r.form8995A?.lossCarryforward ?? r.form8995?.lossCarryforward ?? 0;
   if (qbiLoss < 0) lines.push({ label: "Qualified business loss carryforward", amount: -qbiLoss, from: r.form8995A ? "Schedule C (Form 8995-A) line 6" : "Form 8995 line 16", flowsTo: `${next} Form 8995 line 3 (or Schedule C (Form 8995-A) line 2)`, informational: false });
   if ((r.form4952?.line7 ?? 0) > 0) lines.push({ label: "Disallowed investment interest expense", amount: r.form4952!.line7, from: "Form 4952 line 7", flowsTo: `${next} Form 4952 line 2`, informational: false });
+  for (const x of r.capital.section1231Lookback?.carryforward ?? []) lines.push({
+    label: `Nonrecaptured net section 1231 loss from ${x.year}`, amount: x.loss,
+    from: x.year === t.taxYear ? "Form 4797 line 7" : "Nonrecaptured net section 1231 losses statement (Form 4797 line 8)",
+    flowsTo: `${next} Form 4797 line 8 (through ${x.year + 5})`, informational: false,
+  });
   if ((r.form8839?.carryforward ?? 0) > 0) lines.push({ label: "Adoption credit carryforward", amount: r.form8839!.carryforward, from: "Form 8839 (line 16 less line 18)", flowsTo: `${next} Form 8839 credit carryforward line`, informational: false });
   if (!lines.length) return [];
   const out: Statement[] = [];

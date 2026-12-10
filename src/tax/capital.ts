@@ -89,8 +89,41 @@ export interface K1Gains {
   shortTerm: number; longTerm: number;
   section1231?: Array<{ k1: number; description: string; gain: number }>;
   unrecaptured1250?: number;
-  /** Nonrecaptured net § 1231 losses from the five prior years (Form 4797 line 8), positive. */
-  lookback?: number;
+  /** Nonrecaptured net § 1231 losses from prior years, by year (Form 4797 line 8; only the five years before count). */
+  lookback?: Array<{ year: number; loss: number }>;
+}
+
+/**
+ * The § 1231(c) lookback by year: each of the five prior years' nonrecaptured net § 1231 loss, the part this year's
+ * line 8 recaptures (oldest first) and what is left. Carried to next year: what is left of the four latest years,
+ * and this year's net § 1231 loss (Form 4797 line 7); the oldest year's rest expires.
+ */
+export interface Section1231Lookback {
+  rows: Array<{ year: number; loss: number; recaptured: number; left: number }>;
+  line8: number;
+  expired: number;
+  currentLoss: number;
+  carryforward: Array<{ year: number; loss: number }>;
+  carryforwardTotal: number;
+}
+
+export function section1231Lookback(taxYear: number, losses: Array<{ year: number; loss: number }>, line7: number, R: Rounder): Section1231Lookback | undefined {
+  const inWindow = losses.filter((x) => x.loss > 0 && x.year >= taxYear - 5 && x.year < taxYear).sort((a, b) => a.year - b.year);
+  const currentLoss = line7 < 0 ? R(-line7) : 0;
+  if (!inWindow.length && !currentLoss) return undefined;
+  let gain = line7 > 0 ? line7 : 0;
+  const rows = inWindow.map((x) => {
+    const recaptured = R(Math.min(x.loss, gain));
+    gain = R(gain - recaptured);
+    return { year: x.year, loss: R(x.loss), recaptured, left: R(x.loss - recaptured) };
+  });
+  const line8 = R(rows.reduce((a, x) => a + x.recaptured, 0));
+  const expired = R(rows.filter((x) => x.year < taxYear - 4).reduce((a, x) => a + x.left, 0));
+  const carryforward = [
+    ...rows.filter((x) => x.year >= taxYear - 4 && x.left > 0).map((x) => ({ year: x.year, loss: x.left })),
+    ...(currentLoss ? [{ year: taxYear, loss: currentLoss }] : []),
+  ];
+  return { rows, line8, expired, currentLoss, carryforward, carryforwardTotal: R(carryforward.reduce((a, x) => a + x.loss, 0)) };
 }
 
 export interface CapitalResult {
@@ -107,6 +140,8 @@ export interface CapitalResult {
   distributionsOnly: boolean;
   /** Form 4797, when a K-1 has a § 1231 gain. */
   form4797?: Form4797Individual;
+  /** The § 1231 lookback by year and its carryforward, when there are prior-year losses or a net loss this year. */
+  section1231Lookback?: Section1231Lookback;
   unsupported: string[];
 }
 
@@ -162,13 +197,14 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const f4797Rows = (k1Gains.section1231 ?? []).filter((x) => x.gain !== 0);
   const line7of4797 = sum(f4797Rows.map((x) => x.gain));
   // A net gain: line 8 recaptures the prior years' § 1231 losses as ordinary income (line 12, then 17 and 18b).
-  const line8of4797 = line7of4797 > 0 ? Math.min(line7of4797, R(k1Gains.lookback ?? 0)) : 0;
+  const lookback = section1231Lookback(t.taxYear, k1Gains.lookback ?? [], line7of4797, R);
+  const line8of4797 = lookback?.line8 ?? 0;
   const line9of4797 = line7of4797 > 0 ? R(line7of4797 - line8of4797) : 0;
   const form4797: Form4797Individual | undefined = !f4797Rows.length ? undefined
     : line7of4797 < 0 ? { rows: f4797Rows, line7: line7of4797, line11: -line7of4797, line17: line7of4797, line18b: line7of4797 }
     : line8of4797 > 0 ? { rows: f4797Rows, line7: line7of4797, line8: line8of4797, line9: line9of4797, line12: line8of4797, line17: line8of4797, line18b: line8of4797 }
     : { rows: f4797Rows, line7: line7of4797 };
-  const withForm = form4797 ? { form4797 } : {};
+  const withForm = { ...(form4797 ? { form4797 } : {}), ...(lookback ? { section1231Lookback: lookback } : {}) };
 
   // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D). A net § 1231
   // loss is ordinary (Schedule 1 line 4), and so is a gain the prior years' losses recapture: only line 9 needs Schedule D.
@@ -229,7 +265,7 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
     marketDiscountInterest,
     federalWithheld,
     distributionsOnly: false,
-    ...(form4797 ? { form4797 } : {}),
+    ...withForm,
     unsupported,
   };
 }

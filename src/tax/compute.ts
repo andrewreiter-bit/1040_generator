@@ -420,7 +420,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       return amount ? [{ k1: i, description: `${k.entityName} K-1`, gain: amount }] : [];
     }),
     unrecaptured1250: k1Sum((k) => k.unrecaptured1250Gain ?? 0),
-    lookback: t.nonrecaptured1231Losses ?? 0,
+    lookback: t.nonrecaptured1231Losses ?? [],
   });
   const capitalBefore8582 = capitalWith();
   // A real estate professional's rental K-1 (nonpassive): the activity is its box 2 result and its § 1231 gain or

@@ -12,7 +12,7 @@ import { loadProfile } from "../../src/faker/profiles";
 import { computeReturn, scheduleDTaxWorksheet, splitAcrossForms } from "../../src/tax/compute";
 import { form6251 } from "../../src/tax/amt";
 import { cents } from "../../src/tax/rounding";
-import { computeCapital } from "../../src/tax/capital";
+import { computeCapital, section1231Lookback } from "../../src/tax/capital";
 import { partnerships } from "../../src/entity/partnership";
 import { sCorporations } from "../../src/entity/s-corp";
 import { FakeTaxpayer } from "../../src/faker/taxpayer";
@@ -90,7 +90,7 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
       continue;
     }
     // Prior years' nonrecaptured § 1231 losses (line 8) make that much of the gain ordinary (lines 12, 17, 18b).
-    const lb = t.nonrecaptured1231Losses ?? 0;
+    const lb = sum((t.nonrecaptured1231Losses ?? []).map((x) => x.loss));
     const l8 = Math.min(lb, f.line7);
     if (lb) {
       assert.deepEqual([f.line8, f.line9, f.line12, f.line17, f.line18b], [l8, r2(f.line7 - l8), l8, l8, l8], `${at}: lines 8, 9, 12, 17 and 18b`);
@@ -229,7 +229,7 @@ test("Form 4797 line 8: prior years' § 1231 losses make part of this year's gai
   // worksheet takes line 8 out of the 25% gain first: line 7 $20,000, line 9 zero, so Schedule D line 19 is zero.
   const t = { taxYear: 2025, filingStatus: "Single", capitalSales: [] } as unknown as FakeTaxpayer;
   const gains = { shortTerm: 0, longTerm: 0, section1231: [{ k1: 0, description: "Example LP K-1", gain: 50_000 }], unrecaptured1250: 20_000 };
-  const c = computeCapital(t, 0, cents, { ...gains, lookback: 30_000 });
+  const c = computeCapital(t, 0, cents, { ...gains, lookback: [{ year: 2024, loss: 30_000 }] });
   const f = c.form4797!;
   assert.deepEqual([f.line7, f.line8, f.line9, f.line12, f.line17, f.line18b], [50_000, 30_000, 20_000, 30_000, 30_000, 30_000]);
   assert.equal(c.scheduleD!.line11, 20_000);
@@ -238,7 +238,7 @@ test("Form 4797 line 8: prior years' § 1231 losses make part of this year's gai
   assert.deepEqual([w.line7, w.line8, w.line9, w.line18], [20_000, 30_000, 0, 0]);
   assert.equal(c.scheduleD!.line19, 0);
   // Losses of more than the gain: all of it ordinary, and no Schedule D for it.
-  const all = computeCapital(t, 0, cents, { ...gains, lookback: 80_000 });
+  const all = computeCapital(t, 0, cents, { ...gains, lookback: [{ year: 2024, loss: 80_000 }] });
   assert.deepEqual([all.form4797!.line8, all.form4797!.line9, all.form4797!.line18b], [50_000, 0, 50_000]);
   assert.equal(all.scheduleD, undefined);
   assert.equal(all.capitalGain, 0);
@@ -270,7 +270,7 @@ test("Form 8582 modified AGI: a real estate professional's rental counts as one 
 test("Form 8582 modified AGI counts a § 1231 gain that prior-year losses make ordinary (Schedule 1 line 4)", () => {
   const t = HOUSEHOLDS.find((x) => (x.k1s ?? []).reduce((a, k) => a + (k.section1231Gain ?? 0), 0) > 0 && x.k1s!.some((k) => k.rentalRealEstate))!;
   const without = computeReturn({ ...t, nonrecaptured1231Losses: undefined } as FakeTaxpayer);
-  const withLb = computeReturn({ ...t, nonrecaptured1231Losses: 1_000_000 } as FakeTaxpayer);
+  const withLb = computeReturn({ ...t, nonrecaptured1231Losses: [{ year: t.taxYear - 1, loss: 1_000_000 }] } as FakeTaxpayer);
   assert.ok(withLb.schedule1.otherGains > 0, "some of the gain is ordinary");
   assert.equal(withLb.form8582!.modifiedAgi, without.form8582!.modifiedAgi, "the same income either way");
 });
@@ -284,4 +284,27 @@ test("Form 8960 line 5b: a real estate professional's rental's § 1231 gain or l
     // A passive rental keeps it in.
     assert.equal(reProWith(20_000, s, false).form8960.line5b, 0, `${s}: passive`);
   }
+});
+
+test("§ 1231 lookback by year: oldest first, the oldest year's rest expires, this year's loss carries", () => {
+  // 2025: losses from 2020 ($10,000), 2022 ($15,000) and 2024 ($5,000); a $12,000 gain recaptures 2020 and $2,000
+  // of 2022. 2020 is used up, so nothing expires; $13,000 of 2022 and $5,000 of 2024 carry to 2026. A 2019 loss
+  // is outside the window and doesn't count.
+  const losses = [{ year: 2024, loss: 5_000 }, { year: 2020, loss: 10_000 }, { year: 2022, loss: 15_000 }, { year: 2019, loss: 9_000 }];
+  const a = section1231Lookback(2025, losses, 12_000, cents)!;
+  assert.deepEqual(a.rows.map((x) => [x.year, x.recaptured, x.left]), [[2020, 10_000, 0], [2022, 2_000, 13_000], [2024, 0, 5_000]]);
+  assert.equal(a.line8, 12_000);
+  assert.equal(a.expired, 0);
+  assert.deepEqual(a.carryforward, [{ year: 2022, loss: 13_000 }, { year: 2024, loss: 5_000 }]);
+  // A $4,000 gain: $6,000 of 2020 is left, and expires (2020 is more than four years before 2026).
+  const b = section1231Lookback(2025, losses, 4_000, cents)!;
+  assert.equal(b.expired, 6_000);
+  assert.equal(b.carryforwardTotal, 20_000);
+  // A $3,000 net loss this year: nothing recaptured, 2020's $10,000 expires, and the 2025 loss joins the rest.
+  const c = section1231Lookback(2025, losses, -3_000, cents)!;
+  assert.deepEqual([c.line8, c.expired, c.currentLoss], [0, 10_000, 3_000]);
+  assert.deepEqual(c.carryforward.map((x) => x.year), [2022, 2024, 2025]);
+  assert.equal(c.carryforwardTotal, 23_000);
+  // No prior losses and a gain: nothing.
+  assert.equal(section1231Lookback(2025, [], 5_000, cents), undefined);
 });
