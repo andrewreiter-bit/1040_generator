@@ -73,7 +73,7 @@ Lines come from:
 - **Worksheets** printed in the packet (Qualified Dividends and Capital Gain, Credit Limit Worksheet A, ...).
 - **The return summary page.**
 
-$0 values on statements, worksheets and the summary are left out, because a reader sees them as blanks. A $0 printed in a form field stays in.
+$0 values on statements, worksheets and the summary are left out, because a reader sees them as blanks. A $0 printed in a form field stays in. A worksheet line without a line number (the Federal Carryover Worksheet's, a statement's detail rows) is anchored on its words and the worksheet's title, not on a line number.
 
 Extra fields beyond the original schema (readers of the original format can ignore them):
 

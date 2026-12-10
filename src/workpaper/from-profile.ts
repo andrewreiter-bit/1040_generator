@@ -501,7 +501,10 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     ...(otherIncome8z.length ? { otherIncome8z } : {}),
     ...(otherWithholding ? { otherForm1099Withholding: otherWithholding } : {}),
     ...(carry && (carry.st || carry.lt) ? { capitalLossCarryover: { shortTerm: r2(carry.st), longTerm: r2(carry.lt) } } : {}),
-    ...(py.nonrecaptured_1231_losses ? { nonrecaptured1231Losses: r2(py.nonrecaptured_1231_losses) } : {}),
+    // By year ({ "2022": 1234.56 }); a bare total is taken as last year's.
+    ...(py.nonrecaptured_1231_losses ? { nonrecaptured1231Losses: typeof py.nonrecaptured_1231_losses === "number"
+      ? [{ year: taxYear - 1, loss: r2(py.nonrecaptured_1231_losses) }]
+      : Object.entries(py.nonrecaptured_1231_losses).map(([y, v]) => ({ year: Number(y), loss: r2(v as number) })) } : {}),
   };
   const misapplied = (p.estimated_payments?.federal ?? []).length - federal.length;
   if (misapplied) notCarried.push(`${misapplied} federal estimated payment(s) applied to another year: left off line 26, as the skill does`);

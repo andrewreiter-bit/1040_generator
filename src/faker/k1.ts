@@ -261,8 +261,9 @@ export function addOwnerW2s(t: FakeTaxpayer): void {
 
 /**
  * Nonrecaptured net § 1231 losses from the five prior years (Form 4797 line 8): about 30% of households whose K-1s
- * give a net § 1231 gain had a net § 1231 loss in one of those years, of 20% to 150% of this year's gain (so some
- * of the gain, or all of it, is ordinary). Its own seeded stream, drawn after the K-1s.
+ * give a net § 1231 gain had net § 1231 losses in one to three of those years, 20% to 150% of this year's gain in
+ * all (so some of the gain, or all of it, is ordinary). Its own seeded stream, drawn after the K-1s; the years
+ * are drawn after the total, so the total is what it was before they were.
  */
 export function addSection1231Lookback(t: FakeTaxpayer): void {
   const net = round2((t.k1s ?? []).reduce((a, k) => a + (k.section1231Gain ?? 0), 0));
@@ -270,9 +271,18 @@ export function addSection1231Lookback(t: FakeTaxpayer): void {
   f.seed(t.seed * 7919 + 409);
   const go = f.datatype.boolean({ probability: 0.3 });
   const share = f.number.float({ min: 0.2, max: 1.5, fractionDigits: 3 });
+  const back = f.helpers.arrayElements([1, 2, 3, 4, 5], { min: 1, max: 3 }).sort((a, b) => b - a);
+  const weights = back.map(() => f.number.float({ min: 0.2, max: 1, fractionDigits: 3 }));
   // Drawn again whenever the K-1s are (a profile may replace the base household's).
   delete t.nonrecaptured1231Losses;
-  if (go && net > 0) t.nonrecaptured1231Losses = round2(net * share);
+  if (!go || net <= 0) return;
+  const total = round2(net * share), w = weights.reduce((a, b) => a + b, 0);
+  let left = total;
+  t.nonrecaptured1231Losses = back.map((y, i) => {
+    const loss = i === back.length - 1 ? left : round2(total * weights[i] / w);
+    left = round2(left - loss);
+    return { year: t.taxYear - y, loss };
+  });
 }
 
 /** The random profile: about 10% of households with wages over $150,000 get 1–3 K-1s. */

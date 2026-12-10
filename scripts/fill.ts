@@ -208,7 +208,7 @@ const opts = program.opts();
   }
   if (worksheetsOn) {
     for (const r of result.results) {
-      if (!["f1040", "f1040s1", "f1040s8", "f1040sd", "f8949", "f1040se", "f1040sc"].includes(r.formId)) continue;
+      if (!["f1040", "f1040s1", "f1040s8", "f1040sd", "f8949", "f1040se", "f1040sc", "f4797"].includes(r.formId)) continue;
       if (r.formId !== "f1040sc" && r.docIndex !== 1) continue;
       const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
       if (!h) continue;

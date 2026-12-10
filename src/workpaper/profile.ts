@@ -351,8 +351,8 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
   const prior_year: Record<string, any> = { itemized: false };
   if (t.capitalLossCarryover) prior_year.capital_loss_carryover = { st: t.capitalLossCarryover.shortTerm, lt: t.capitalLossCarryover.longTerm };
   // Prior years' nonrecaptured net § 1231 losses (Form 4797 line 8): carried in the profile, not used by the skill.
-  if (t.nonrecaptured1231Losses) {
-    prior_year.nonrecaptured_1231_losses = r2(t.nonrecaptured1231Losses);
+  if (t.nonrecaptured1231Losses?.length) {
+    prior_year.nonrecaptured_1231_losses = Object.fromEntries(t.nonrecaptured1231Losses.map((x) => [String(x.year), r2(x.loss)]));
     notCarried.push("Nonrecaptured net section 1231 losses from prior years (Form 4797 line 8): in the profile's prior_year, but the skill doesn't recapture any of the K-1 section 1231 gain as ordinary income");
   }
 

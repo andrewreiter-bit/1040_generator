@@ -758,12 +758,15 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
     if (!opts.short) for (const ws of doc.worksheets ?? []) for (const l of ws.lines ?? []) {
       if (typeof l.amount !== "number" || l.amount === 0) continue;
       const negative = l.amount < 0, abs = Math.abs(l.amount), phrase = phraseOf(String(l.label));
+      // A line without a number (the carryover worksheet's, a statement's detail rows) is named by its words only.
+      const ln = l.line == null || l.line === "" ? undefined : norm(String(l.line));
       lines.push({
-        table: ws.title, item: String(l.label).slice(0, 90), reference: `${money(abs, negative)}. ${ws.title}, line ${l.line}`,
+        table: ws.title, item: String(l.label).slice(0, 90), reference: `${money(abs, negative)}. ${ws.title}${ln ? `, line ${l.line}` : ""}`,
         file, kind: "amount", amounts: [abs],
         // A reader names the worksheet by its title ("Qualified Dividends and Capital Gain Tax Worksheet, line 10").
-        anchors: [["worksheet", norm(String(l.line))], ...(titlePhrase(ws.title) ? [[titlePhrase(ws.title)!, norm(String(l.line))]] : []), ...(phrase ? [[phrase]] : [])],
-        locators: [{ form: fo.form, schedule: `Worksheet ${ws.id}`, line: l.line ?? null }], pages: [ws.page],
+        anchors: ln ? [["worksheet", ln], ...(titlePhrase(ws.title) ? [[titlePhrase(ws.title)!, ln]] : []), ...(phrase ? [[phrase]] : [])]
+          : [...(titlePhrase(ws.title) ? [[titlePhrase(ws.title)!]] : []), ...(phrase ? [[phrase]] : [["worksheet"]])],
+        locators: [{ form: fo.form, schedule: `Worksheet ${ws.id}`, line: ln ? l.line : null }], pages: [ws.page],
         value: String(l.amount), ...(negative ? { negative: true as const } : {}), source: `${doc.formId}:worksheet ${ws.id}`,
       });
     }
