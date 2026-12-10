@@ -315,6 +315,8 @@ export const FORM_REGISTRY: FormEntry[] = [
   irs("f1125a", "Form 1125-A", "business", "Cost of Goods Sold"),
   irs("f1120ssd", "Schedule D (Form 1120-S)", "business", "Capital Gains and Losses and Built-in Gains"),
   irs("f1065sd", "Schedule D (Form 1065)", "business", "Capital Gains and Losses"),
+  irs("f1065sk2", "Schedule K-2 (Form 1065)", "business", "Partners' Distributive Share Items—International"),
+  irs("f1065sk3", "Schedule K-3 (Form 1065)", "business", "Partner's Share of Income, Deductions, Credits, etc.—International"),
   irs("f1125e", "Form 1125-E", "business", "Compensation of Officers"),
   irs(
     "f2220",

@@ -10,6 +10,8 @@
 import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { computeReturn } from "../tax/compute";
 import { Form7203Lines, includedK1s } from "../tax/k1";
+import { partnershipFor } from "../entity/partnership";
+import { reportsForeign } from "../entity/k2";
 import { BLANK, CHECK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 
 const source = (t: FakeTaxpayer) => t.document?.source ?? t;
@@ -20,6 +22,13 @@ const pct = (n: number) => (Math.round(n * 1000) / 1000).toFixed(3).replace(/\.?
 export function k1Of(t: FakeTaxpayer): ScheduleK1 | undefined {
   const i = t.document?.k1Index;
   return i == null ? undefined : includedK1s(source(t))[i];
+}
+
+/** Whether this partnership K-1 comes with a Schedule K-3: from the 1065 being filled, or the household's partnership. */
+function filesK3(t: FakeTaxpayer): boolean {
+  if (!reportsForeign(source(t).taxYear)) return false;
+  const c = t.document?.partnership ?? (t.document?.k1Index == null ? undefined : partnershipFor(source(t), t.document.k1Index));
+  return !!c?.foreign && "k2" in c.foreign;
 }
 
 /** Indexes (into includedK1s) of the return's K-1s of one type. */
@@ -92,7 +101,8 @@ function k1_1065(): FieldMap {
   codeRows(addC, "20", [[`${R2}Line20[0]`, `${R2}f1_92[0]`], [`${R2}f1_93[0]`, `${R2}f1_94[0]`], [`${R2}f1_95[0]`, `${R2}f1_96[0]`], [`${R2}f1_97[0]`, `${R2}f1_98[0]`]],
     (k) => (k.qbi ? [{ code: "Z", amount: STMT }] : []));
   add(`${R2}f1_66[0]`, "box21", (k) => amt(k.foreignTaxPaid));
-  add(`${R2}c1_12[0]`, "box16.k3", () => OFF);
+  // Schedule K-3 attached: the partnership files Schedules K-2 and K-3 (src/entity/k2.ts).
+  add(`${R2}c1_12[0]`, "box16.k3", (_k, t) => checkIf(filesK3(t)));
   add(`${P}RightCol[0].c1_13[0]`, "box22", () => OFF);
   add(`${P}RightCol[0].c1_14[0]`, "box23", () => OFF);
   add(`${P}Pg1Header[0].c1_1[0]`, "finalK1", () => OFF);

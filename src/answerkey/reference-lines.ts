@@ -92,6 +92,8 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // Schedule D: the net short- and long-term gains.
   f1120ssd: (_, k) => /^line(7|15)$/.test(k),
   f1065sd: (_, k) => /^line(7|15)$/.test(k),
+  // Schedule K-2: total gross income and net income, and each foreign tax.
+  f1065sk2: (_, k) => /^partII\.line(24|55)\.g$|^partIII\.s4\.line1\.[A-F]\.g$/.test(k),
 };
 const inShort = (formId: string) => formId in SHORT || /^f1099/.test(formId);
 
@@ -121,7 +123,7 @@ const SCHEDULES: Record<string, string> = {
 };
 
 /** Form ids whose documents come from a payer or entity (named in the document's last parenthesis). */
-const fromEntity = (formId: string) => /^(fw2|fw2g|f1099|f1098|f1095|f3921|f3922|f5498)|sk1$/.test(formId);
+const fromEntity = (formId: string) => /^(fw2|fw2g|f1099|f1098|f1095|f3921|f3922|f5498)|sk[13]$/.test(formId);
 
 /** Our form id → the form, schedule and title a reader would name. */
 export function formOf(formId: string): { form: string; schedule: string | null; title: string } {
@@ -141,6 +143,8 @@ export function formOf(formId: string): { form: string; schedule: string | null;
   if (id === "f1065sc") return { form: "1065", schedule: "C", title: "Schedule C (Form 1065)" };
   if (id === "f1120ssd") return { form: "1120-S", schedule: "D", title: "Schedule D (Form 1120-S)" };
   if (id === "f1065sd") return { form: "1065", schedule: "D", title: "Schedule D (Form 1065)" };
+  if (id === "f1065sk2") return { form: "1065", schedule: "K-2", title: "Schedule K-2 (Form 1065)" };
+  if (id === "f1065sk3") return { form: "1065", schedule: "K-3", title: "Schedule K-3 (Form 1065)" };
   const w = id.match(/^f?w(\d+)([a-z]*)$/);
   if (w) { const form = `W-${w[1]}${w[2].toUpperCase()}`; return { form, schedule: null, title: `Form ${form}` }; }
   const m = id.match(/^f(\d+)([a-z]*)$/);
@@ -250,6 +254,25 @@ const F8916A: Record<string, [string, string]> = {
   "part3.line4": ["4", "Other interest expense"], "part3.line5": ["5", "Total interest expense"],
 };
 /** Schedule D (Form 1120-S or 1065): lines 1a and 8a by column, and the net lines. */
+// Schedules K-2 and K-3 (Form 1065): Part II's lines, Part III Section 2's, and the columns.
+const K2_PART2: Record<string, string> = {
+  "1": "Sales", "2": "Gross income from performance of services", "3": "Gross rental real estate income", "5": "Guaranteed payments",
+  "6": "Interest income", "7": "Ordinary dividends", "8": "Qualified dividends", "11": "Net short-term capital gain",
+  "12": "Net long-term capital gain", "24": "Total gross income", "25": "Expenses allocable to sales income",
+  "26": "Expenses allocable to gross income from performance of services", "27": "Net short-term capital loss",
+  "28": "Net long-term capital loss", "33": "Allocable rental expenses—depreciation, depletion, and amortization",
+  "34": "Allocable rental expenses—other than depreciation, depletion, and amortization", "37": "Depreciation not included on line 33 or line 35",
+  "38": "Charitable contributions", "41": "Other interest expense—business", "42": "Other interest expense—investment",
+  "43": "Other interest expense—passive activity", "54": "Total deductions", "55": "Net income (loss)",
+};
+const K2_ASSETS: Record<string, string> = {
+  "1": "Total average value of assets", "6a": "Total assets used for apportionment", "6b": "Assets attracting business interest expense",
+  "6c": "Assets attracting investment interest expense", "6d": "Assets attracting passive activity interest expense",
+};
+const K2_COLUMN: Record<string, string> = {
+  a: "U.S. source", b: "foreign branch category income", c: "passive category income", d: "general category income",
+  e: "other category income", f: "sourced by partner", g: "total",
+};
 const ENTITY_SD: Record<string, string> = { "1a": "Short-term totals from Form 1099-B (basis reported)", "8a": "Long-term totals from Form 1099-B (basis reported)",
   "7": "Net short-term capital gain or (loss)", "15": "Net long-term capital gain or (loss)" };
 const ENTITY_SD_COLUMN: Record<string, [string, string]> = { d: ["proceeds", "proceeds"], e: ["cost or other basis", "cost"], h: ["gain or (loss)", "gain"] };
@@ -295,7 +318,7 @@ const F1120S_K: Record<string, string> = { "8a": "Net long-term capital gain (lo
  * because their line numbers repeat page 1's. Null: not an amount a reader would be asked for.
  * Undefined: not one of these forms' keyed fields (named from its label as usual).
  */
-function entityField(formId: string, key: string, fields: any[]): { schedule: string | null; line: string; item: string; anchor?: string[]; phrase?: string } | null | undefined {
+function entityField(formId: string, key: string, fields: any[]): { schedule: string | null; line: string; item: string; anchor?: string[]; phrase?: string; only?: boolean } | null | undefined {
   if (formId === "f1120s") {
     if (/^(B\.activityCode|I\.shareholders)$/.test(key)) return null;
     let m = key.match(/^line(\w+)$/);
@@ -352,6 +375,33 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     if (!m[2]) return { schedule: null, line: m[1], item: ENTITY_SD[m[1]], anchor: ["schedule d", m[1]], phrase: "" };
     const [col, word] = ENTITY_SD_COLUMN[m[2]];
     return { schedule: null, line: m[1], item: `${ENTITY_SD[m[1]]}, ${col}`, anchor: ["schedule d", m[1], word], ...(m[2] === "h" ? { phrase: "" } : {}) };
+  }
+  if (formId === "f1065sk2" || formId === "f1065sk3") {
+    // Every cell names its part, line, row and column: a line's rows, its columns (U.S. source and total are
+    // often the same amount) and the K-2 and each K-3 repeat amounts, so anchors carry all four.
+    const k = formId === "f1065sk2" ? "schedule k 2" : "schedule k 3";
+    const country = (pre: string) => String(fields.find((g: any) => g.key === `${pre}.country`)?.value ?? "");
+    let m = key.match(/^partII\.line(\d+)(?:\.([ABC]))?\.([a-g])$/);
+    if (m) {
+      const [, line, row, col] = m;
+      const where = row ? `${country(`partII.line${line}.${row}`)} (row ${row})` : line === "24" ? "all countries" : "";
+      return { schedule: "Part II", line, item: `${K2_PART2[line] ?? `Line ${line}`}${where ? `, ${where}` : ""}, column (${col}) ${K2_COLUMN[col]}`,
+        anchor: [k, "part ii", `line ${line}`, ...(row ? [`row ${row.toLowerCase()}`] : line === "24" ? ["all countries"] : []), `column ${col}`], phrase: "", only: true };
+    }
+    if ((m = key.match(/^partIII\.s2\.line(\w+)\.([a-g])$/))) {
+      const [, line, col] = m;
+      return { schedule: "Part III, Section 2", line, item: `${K2_ASSETS[line] ?? `Line ${line}`}, column (${col}) ${K2_COLUMN[col]}`,
+        anchor: [k, "section 2", `line ${line}`, `column ${col}`], phrase: "", only: true };
+    }
+    if ((m = key.match(/^partIII\.s4\.line1\.([A-F])\.(d\.foreign|g)$/))) {
+      const [, row, col] = m;
+      const pre = `partIII.s4.line1.${row}`;
+      const type = String(fields.find((g: any) => g.key === `${pre}.type`)?.value ?? "");
+      const what = type === "WHTD" ? "withholding on dividends" : type === "WHTI" ? "withholding on interest" : type;
+      return { schedule: "Part III, Section 4", line: "1", item: `Foreign taxes, ${country(pre)} ${what} (row ${row}), ${col === "g" ? "column (g) total" : "column (d) passive category income, foreign"}`,
+        anchor: [k, "section 4", `row ${row.toLowerCase()}`, `column ${col[0]}`], phrase: "", only: true };
+    }
+    return null;   // names, numbers, check boxes, country codes and types of tax
   }
   if (formId === "f8916a") {
     const m = key.match(/^(part[123]\.line\d)\.([abcd])$/);
@@ -574,10 +624,13 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       if (row) item = `${item}, row ${row[2]}${rowName ? ` (${rowName})` : ""}`;
       if (ent) { if (ent.item) item = ent.item; phrase = ent.phrase ?? phraseOf(item); }
       // A part without a schedule letter (Form 1065's Analysis of Net Income) is named as it is.
-      const isPart = ent?.schedule === ANALYSIS;
+      const isPart = ent?.schedule === ANALYSIS || /^Part /.test(ent?.schedule ?? "");
       const sched = ent?.schedule ? `${isPart ? "" : "Schedule "}${ent.schedule}, ` : "";
       const where = line ? `${fo.title}, ${sched}${/^item /.test(line) ? line : `${fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line"} ${line}`}` : fo.title;
       const anchors: string[][] = [];
+      // `only`: the cell's own anchor (with the entity, when there is one) and nothing else.
+      if (ent?.only) anchors.push([...(entity ? [norm(entity)] : []), ...ent.anchor!]);
+      else {
       if (ent?.schedule) anchors.push([isPart ? "analysis of net income" : `schedule ${norm(ent.schedule)}`, norm(line ?? "")]);
       if (ent?.anchor) anchors.push(ent.anchor);
       const lineWord = fo.schedule === "K-1" || /^W-/.test(fo.form) ? "box" : "line";
@@ -596,9 +649,10 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       }
       if (row && rowName) anchors.push([norm(String(rowName)), `${norm(line ?? "")}`].filter(Boolean));
       if (!entity && phrase) anchors.push([phrase]);
+      }
       lines.push({
         table, item, reference: `${money(a.amount, a.negative)}. ${where}${entity ? ` (${entity})` : ""}`, file, kind: "amount",
-        amounts: [a.amount], anchors, locators: [{ form: fo.form, schedule: ent?.schedule ?? fo.schedule, line }],
+        amounts: [a.amount], anchors, locators: [{ form: fo.form, schedule: ent?.only ? fo.schedule : ent?.schedule ?? fo.schedule, line }],
         pages: [...new Set(positions.map((p) => p.page))].sort((x, y) => x - y),
         value: String(f.value), ...(a.negative ? { negative: true as const } : {}), positions,
         ...(f.error ? { planted_error: { id: String(f.error), correct: String(f.expected ?? "") } } : {}),
@@ -610,14 +664,14 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
 
     // ── Printed statements (K-1 detail, consolidated 1099) and worksheets ──
     // A $0 on a statement or worksheet is a blank to a reader: left out, so it can't be matched by chance.
-    const statement = (title: string, schedule: string, page: number, label: string, line: string | null, amount: number, source: string) => {
+    const statement = (title: string, schedule: string, page: number, label: string, line: string | null, amount: number, source: string, own?: string[][]) => {
       if (amount === 0) return;
       const negative = amount < 0, abs = Math.abs(amount), phrase = phraseOf(label);
       lines.push({
         table: entity ? `${title}: ${entity}` : title, item: label.slice(0, 90),
         reference: `${money(abs, negative)}. ${fo.title}, ${schedule}${line ? `, line ${line}` : ""}${entity ? ` (${entity})` : ""}`,
         file, kind: "amount", amounts: [abs],
-        anchors: [entity && phrase ? [norm(entity), phrase] : phrase ? [phrase] : [], entity ? [norm(entity)] : []].filter((x) => x.length),
+        anchors: own ?? [entity && phrase ? [norm(entity), phrase] : phrase ? [phrase] : [], entity ? [norm(entity)] : []].filter((x) => x.length),
         locators: [{ form: fo.form, schedule, line }], pages: [page], value: String(amount), ...(negative ? { negative: true as const } : {}), source,
       });
     };
@@ -626,7 +680,11 @@ export function referenceLines(key: any, opts: ReferenceOptions = {}): Reference
       for (const l of st.lines ?? []) if (typeof l.amount === "number") statement(`${fo.title} statement`, `Statement ${st.id}: ${st.title}`, st.page, l.label, l.line ?? null, l.amount, `${doc.formId}:statement ${st.id}`);
       const tb = st.table;
       if (tb) for (const row of [...(tb.rows ?? []), ...(tb.totals ? [tb.totals] : [])]) for (const c of tb.columns ?? []) {
-        if (c.money && typeof row[c.key] === "number") statement(`${fo.title} statement`, `Statement ${st.id}: ${st.title}`, st.page, `${row.desc ?? ""}: ${c.label}`, null, row[c.key], `${doc.formId}:statement ${st.id} table`);
+        // Schedules K-2 and K-3's translation statement repeats Section 4's amounts: its rows anchor on the
+        // statement and the row (or its total), never on the entity alone.
+        const k2 = /^f1065sk[23]$/.test(doc.formId)
+          ? [[...(entity ? [norm(entity)] : []), norm(st.title), ...(row === tb.totals ? ["total"] : [norm(String(row.desc ?? "")).replace(/^[a-z]{2} /, "")])]] : undefined;
+        if (c.money && typeof row[c.key] === "number") statement(`${fo.title} statement`, `Statement ${st.id}: ${st.title}`, st.page, `${row.desc ?? ""}: ${c.label}`, null, row[c.key], `${doc.formId}:statement ${st.id} table`, k2);
       }
     }
     if (!opts.short) for (const ws of doc.worksheets ?? []) for (const l of ws.lines ?? []) {

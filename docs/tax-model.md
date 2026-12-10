@@ -204,7 +204,7 @@ No Form 8582 when the exception applies (line-1 activities only, loss ≤ $25,00
   - **Statement A: § 199A information.** QBI, W-2 wages, UBIA and SSTB. The K-1 box (20 Z, 17 V or 14 I) reads "STMT", so these amounts are only on the statement.
   - **Statement B: box detail.** Cash gifts, investment interest, distributions and foreign taxes.
   - **Statement C: capital account and liabilities** (partnerships).
-  - **Footnotes:** 0–3 per K-1, drawn from the household seed. They cover the K-3 domestic filing exception, passive grouping, participation, state apportionment, § 704(c) and at-risk notes, and are all information only.
+  - **Footnotes:** 0–3 per K-1, drawn from the household seed. They cover the K-3 domestic filing exception, passive grouping, participation, state apportionment, § 704(c) and at-risk notes, and are all information only. A partnership K-1 with foreign taxes follows its partnership instead: the notice comes first when the partnership meets an exception, and there's no exception claim when it files Schedules K-2 and K-3. A filer's K-1 also checks box 16, and its Schedule K-3 follows it in the packet (see [entity-returns.md](entity-returns.md#schedules-k-2-and-k-3)).
   - **In the answer key,** each statement has its packet page, and every line says where it goes on the return (`flowsTo`) or that it's `informational`.
   - `--no-k1-statements` leaves them out.
 - **Owner W-2s.** An S corporation owner who materially participates also gets a W-2 from that corporation (same name, EIN and address; reasonable compensation of $40,000–$150,000), which flows to the 1040 like any W-2.

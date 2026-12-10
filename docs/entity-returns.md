@@ -92,7 +92,7 @@ The household block is the household's, so a corporation can be traced back to t
 npm run fill:1065 -- --profile k1_investor --seed 104
 ```
 
-Each partnership gets its own packet: the 1065 (page 1, Schedule B with the partnership representative, Schedule K, the Analysis of Net Income (Loss), Schedules L, M-1 and M-2), Schedules M-3 and C for one with $10 million of assets (and Form 8916-A from $50 million), Form 8825 for a rental partnership, Schedule D when Schedule K has capital gains, then every partner's K-1 with its statements. Packets are named `<profile>_2025_seed<seed>_1065_<partnership>.pdf`.
+Each partnership gets its own packet: the 1065 (page 1, Schedule B with the partnership representative, Schedule K, the Analysis of Net Income (Loss), Schedules L, M-1 and M-2), Schedules M-3 and C for one with $10 million of assets (and Form 8916-A from $50 million), Form 8825 for a rental partnership, Schedule D when Schedule K has capital gains, Schedule K-2 when it has foreign taxes, then every partner's K-1 with its statements (and its Schedule K-3). Packets are named `<profile>_2025_seed<seed>_1065_<partnership>.pdf`.
 
 ### Where the numbers come from
 
@@ -146,7 +146,7 @@ Schedule C has no amounts, so it adds no reference lines. The answer key names S
 | `guaranteed-payments` | Page 1 line 10 no longer matches Schedule K line 4c and the K-1s (skipped when there are none, and for a rental partnership, which deducts them on Form 8825) |
 | `capital-account` | A made-up partner's item L ending capital no longer follows from the lines above it |
 | `m2-mismatch` | Schedule M-2 line 9 no longer equals Schedule L line 21, end of year |
-| `missing-k1` | A made-up partner's K-1 is left out, so the packet has fewer K-1s than item I counts |
+| `missing-k1` | A made-up partner's K-1 (and its Schedule K-3) is left out, so the packet has fewer K-1s than item I counts |
 | `depreciation` | Form 4562 line 22 no longer adds up or matches page 1 lines 16a and 16c, or a rental's Form 8825 line 14 for the property bought during the year (skipped without a Form 4562) |
 | `cogs` | Form 1125-A line 8 no longer equals line 6 less line 7, or page 1 line 2 (skipped without a Form 1125-A) |
 
@@ -241,6 +241,43 @@ An S corporation or partnership with capital gains on Schedule K (1120-S lines 7
 
 The proceeds come from their own seeded stream, so every corporation and partnership is otherwise identical to the earlier output. Planted errors are placed as before (the same errors on the seed-1 and seed-2 packets as on the earlier output) and don't target Schedule D: a K-1 mismatch on box 7, 8a, 8 or 9a still reads against Schedule K and Schedule D's true figure.
 
+## Schedules K-2 and K-3
+
+A partnership with foreign taxes (Schedule K line 21) files Schedule K-2 (Form 1065), and gives each partner a Schedule K-3 with its K-1, unless an exception applies. The household's K-1s call their foreign taxes passive category, so they're taken as tax withheld at source on portfolio income. Dividends from Canada, the Netherlands or Australia carry the 15% treaty rate, and Australian interest carries 10%.
+
+Over the first 200 `k1_investor` households, 321 of the 2,074 partnerships have foreign taxes:
+
+| | Partnerships | What's filed |
+|---|---:|---|
+| Schedules K-2 and K-3 | 169 | Schedule K line 16a; every K-1's box 16; K-2 behind the other attachments and each K-3 behind its K-1 |
+| Domestic filing exception | 33 | Schedule K line 16b; a notice first among every K-1's footnotes. These have $300 or less of passive-category taxes, and every partner here is a U.S. individual |
+| Small partnership exception | 0 | Line 16b and the same notice. No partnership with foreign taxes meets all four Schedule B question 4 conditions |
+| Taxes the dividends and interest can't explain | 119 | Neither: more than $300 of tax, but more than 15% of the dividends plus 10% of the interest. They'd need foreign business income, or smaller taxes on the household's K-1 |
+
+What a filer's schedules hold:
+
+- **The foreign income.** Dividends carry as much of the tax as 15% allows. The rest falls on interest at 10% (55 of the 169). Foreign dividends split between ordinary and qualified as Schedule K's do.
+- **Part I** checks box 4, foreign tax translation. The statement behind K-2 and each K-3 gives each tax's country, the date it was withheld, the foreign-currency amount, the exchange rate and the dollars. An accrual-basis partnership uses the year's average rate (§ 986(a)(1)); a cash-basis one uses the rate on the day it was paid (§ 986(a)(2)).
+- **Part II** sources every income and deduction line. U.S.-source amounts go in column (a) on a "US" row; the foreign dividends and interest go in column (c), passive category, on the country's row. Line 24 gives each country's total.
+  - Interest expense goes on lines 41 to 43 in column (f), sourced by the partner. A limited partner's share under 10% goes in column (c) instead.
+  - Creditable foreign taxes aren't deductions, so line 55 is the Analysis of Net Income line 1 plus Schedule K line 21.
+- **Part III Section 2** (any general partner, or one with 10% or more) gives average Schedule L total assets on lines 1 and 6a. The foreign securities go in column (c), valued at a 3% dividend and 4% interest yield, and kept within the average cash, which is where Schedule L carries the portfolio. Line 6c is the whole portfolio; 6d (rental) or 6b (business) is the rest.
+- **Part III Section 4** gives a row per country and type of tax (WHTD, WHTI), in passive category's Foreign column and the total. "Paid" or "Accrued" follows the accounting method.
+- **The other parts** don't apply. Items C and E say so, and the packet keeps K-2's pages 1 to 8 and K-3's pages 1 to 9.
+- **Each K-3** is the partner's share of every cell. Interest, dividends, gains, charity, investment interest, guaranteed payments and foreign taxes come from its K-1; the rest is split by percentage. So the K-3s add up to K-2 cell by cell, and the household's Section 4 total is its K-1's box 21.
+
+**The household's K-1 reads the same in both packets.** Box 16 is checked in its 1040 packet too, its K-3 (with the statement) sits right behind it, and its footnotes carry the same notice. Box 21's statement line says the taxes are listed by country on Schedule K-3. The household still claims them directly on Schedule 3 line 1, since its total stays within the $300 ($600 joint) limit.
+
+This applies to 2025 household packets. In the 2023 and 2024 regression years, and in the same-taxpayer size tiers (`fill:100pg` and up, which ask for a set number of K-1s), the K-1s print as before.
+
+Without K-2, the K-1 footnotes are drawn as before. A partnership with foreign taxes, though, no longer claims the domestic filing exception unless it meets it.
+
+**Packet size.** A filer's packet grows by 9 pages for K-2 and 10 per partner for K-3. Seed 17's Gibson Realty Partners LP has four partners and goes from 16 to 65 pages.
+
+**The answer key** names each cell by part, line, row and column: "Interest income, AS (row B), column (c) passive category income", at "Schedule K-2 (Form 1065), Part II, line 6". Section 4 reads "Foreign taxes, AS withholding on interest (row A), column (g) total". The rows and columns repeat each other's amounts (column (a) and the total on a U.S. row), and so do the K-2 and each K-3, so a cell anchors on all of them: the schedule, the part or section, the line, the row and the column (`["schedule k 2", "part ii", "line 6", "row b", "column c"]`), plus the partner or partnership on a K-3. The statement's rows anchor on the statement and the row. `--short` keeps K-2's lines 24 and 55 (column (g)) and each foreign tax.
+
+The countries, rates and dates come from their own seeded stream, so every partnership is otherwise identical to the earlier output. Schedule K line 16's two boxes had been mapped the wrong way round (both blank); they're now 16a and 16b as printed.
+
 ## Not built yet
 
 A corporation that needs one of these is skipped, and the command says why:
@@ -251,5 +288,5 @@ A corporation that needs one of these is skipped, and the command says why:
 
 Still to come:
 
-- **Schedules K-2 and K-3 (Form 1065)** for a partnership whose K-1s report foreign taxes (line 21).
+- **Foreign business income** behind the larger foreign taxes on 119 partnerships, which get neither Schedule K-2 nor an exception (see [Schedules K-2 and K-3](#schedules-k-2-and-k-3)).
 - **More than four rental properties** (Form 8825 page 2), and Form 4797 sales of rental property (line 21).

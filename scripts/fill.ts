@@ -32,6 +32,8 @@ import { parseScan, scanPdf, ScanInfo } from "../src/packet/scan";
 import { appendK1Statements, k1Statements, prependK1Letter } from "../src/packet/k1-statements";
 import { includedK1s } from "../src/tax/k1";
 import { addStatementPages } from "../src/packet/statement-pages";
+import { partnershipFor } from "../src/entity/partnership";
+import { reportsForeign, translationStatement } from "../src/entity/k2";
 import { returnSummary, worksheetHeader, worksheetsFor } from "../src/packet/worksheets";
 import { consolidatedBrokers, consolidatedStatement, form8949Statement, writeStatementDocument } from "../src/packet/capital-statements";
 import { scheduleCDepreciation, scheduleEDepreciation } from "../src/packet/depreciation";
@@ -148,7 +150,7 @@ const opts = program.opts();
       const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
       const k = h ? includedK1s(h)[r.k1Index] : undefined;
       if (!h || !k) continue;
-      const s = k1Statements(h, k, r.k1Index);
+      const s = k1Statements(h, k, r.k1Index, k.type === "partnership" && reportsForeign(h.taxYear) ? partnershipFor(h, r.k1Index)?.foreign : undefined);
       const before = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount();
       const startPages = opts.k1Statements !== false ? await appendK1Statements(r.outputPath, s, taxYear) : [];
       const pagesAdded = (await PDFDocument.load(await fs.readFile(r.outputPath), { ignoreEncryption: true })).getPageCount() - before;
@@ -156,6 +158,30 @@ const opts = program.opts();
       statementPages += pagesAdded;
       if (opts.k1Letters) r.leadingPages = await prependK1Letter(r.outputPath, s, k, taxYear);
     }
+  }
+
+  // ── Schedules K-3 ──────────────────────────────────────────────────────────
+  // A partnership that files Schedules K-2 and K-3 sends the household its K-3 with its K-1 (merged right
+  // behind it), with the Part I box 4 statement (src/entity/k2.ts).
+  // (Household packets only: the same-taxpayer size tiers ask for a set number of K-1s and nothing else.)
+  const k3After = new Map<string, string>();
+  for (const r of result.sameTaxpayer || !reportsForeign(taxYear) ? [] : [...result.results]) {
+    if (r.formId !== "f1065sk1" || r.k1Index == null) continue;
+    const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
+    const c = h ? partnershipFor(h, r.k1Index) : undefined;
+    if (!h || !c?.foreign || !("k2" in c.foreign)) continue;
+    const i = c.partners.findIndex((x) => x.household);
+    const f = await runForm({ formId: "f1065sk3", taxpayer: { ...h, document: { source: h, partnership: c, partnerIndex: i } }, runId: r.submission, docSuffix: `k3_${r.k1Index}` });
+    const keep = Array.from({ length: 9 }, (_, j) => j);
+    await keepPages(f.outputPath, keep);
+    const sections = [translationStatement(c.foreign.k3[i], c.foreign.k3[i].accrued, taxYear)];
+    const p = c.partners[i];
+    const added = await addStatementPages(f.outputPath, { title: c.name, titleRight: `EIN ${c.ein}`, subtitle: `Schedule K-3 (Form 1065) ${taxYear} — Statement`, detail: `${p.firstName} ${p.lastName}   ${p.ssn}` }, sections);
+    result.results.push({
+      submission: r.submission, seed: r.seed, docIndex: r.docIndex, docCount: r.docCount, docLabel: `Schedule K-3 (Form 1065) (${c.name})`, ...f,
+      keptPages: keep, generatedStatements: { statements: sections, ...added },
+    });
+    k3After.set(f.outputPath, r.outputPath);
   }
 
   // ── Worksheets and the return summary (tax-consistent returns only) ────────
@@ -262,12 +288,17 @@ const opts = program.opts();
   // ── Merge ──────────────────────────────────────────────────────────────────
   if (opts.merge && result.results.length > 0) {
     // Sort in IRS assembly order, then form ID, then submission/doc index
-    const sorted = [...result.results].sort((a, b) =>
+    const sorted = [...result.results].filter((r) => !k3After.has(r.outputPath)).sort((a, b) =>
       irsSortPriority(a.formId) - irsSortPriority(b.formId) ||
       a.formId.localeCompare(b.formId) ||
       a.submission - b.submission ||
       a.docIndex - b.docIndex
     );
+    // Each Schedule K-3 right behind its K-1.
+    for (const r of result.results) {
+      const k1 = k3After.get(r.outputPath);
+      if (k1) sorted.splice(sorted.findIndex((x) => x.outputPath === k1) + 1, 0, r);
+    }
     const paths = sorted.map((r) => r.outputPath);
     const name  = opts.mergeName ?? undefined;
 

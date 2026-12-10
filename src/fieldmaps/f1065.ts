@@ -153,8 +153,9 @@ function f1065(): FieldMap {
   add("Page5.f5_52", "K20a", () => BLANK);
   add("Page5.f5_54", "K20c", (c) => (c.k.qbi ? "STMT" : BLANK), true);
   k("55", "K21", (c) => c.k.line21);
-  add("Page5.c5_1", "K16.k2k3Exception", () => OFF);
-  add("Page5.c5_2", "K16.k3Attached", () => OFF);
+  // 16a: Schedule K-2 attached; 16b: an exception to filing it (src/entity/k2.ts).
+  add("Page5.c5_1", "K16a.k2Attached", (c) => checkIf(!!c.foreign && "k2" in c.foreign));
+  add("Page5.c5_2", "K16b.exception", (c) => checkIf(!!c.foreign && "exception" in c.foreign));
 
   // ── Analysis of Net Income (Loss) per Return: every partner is an individual ──
   add("Page6.f6_01", "analysis.line1", (c) => money(c.analysis.line1));
