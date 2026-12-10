@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
 import { partnerships, PartnershipReturn } from "../../src/entity/partnership";
 import { sCorporations, SCorpReturn } from "../../src/entity/s-corp";
-import { LARGE_PROPERTY, buildRentals, drawBooks, propertyLabel, Form8825 } from "../../src/entity/common";
+import { LARGE_PROPERTY, buildRentals, drawBooks, otherInformation, otherInformationStatement, propertyLabel, Form8825 } from "../../src/entity/common";
 import { getFieldMap } from "../../src/fieldmaps";
 import { norm, referenceLines } from "../../src/answerkey/reference-lines";
 
@@ -144,4 +144,32 @@ test("Form 4797 and Form 8825 line 21 reference lines: each names its own line, 
     for (const o of lines.filter((o) => o !== l && o.amounts?.[0] === l.amounts?.[0]))
       assert.ok(!l.anchors.some((a) => meets(o, a)), `${l.source}'s anchors also meet ${o.source}`);
   }
+});
+
+test("Form 8825 line 1 column (c): codes C and G with Schedule M-3 only, each described on the statement", () => {
+  const map = getFieldMap("f8825", 2025)!;
+  const code = (x: (typeof PARTS)[number], i: number) =>
+    Object.values(map.fields).find((m) => m.key === `line1.${propertyLabel(i)}.otherInfo`)!.value!({ ...x.t, document: { source: x.t, partnership: x.p } });
+  let coded = 0, plain = 0;
+  for (const x of PARTS) {
+    const f = x.p.form8825!, codes = otherInformation(f);
+    f.properties.forEach((p, i) => {
+      const want = !x.p.m3 ? "" : p.bought ? "C" : f.sale?.property === i ? "G" : "";
+      assert.equal(code(x, i), want, `${x.p.name}, property ${propertyLabel(i)}`);
+    });
+    if (x.p.m3 && codes.length) {
+      coded++;
+      const st = otherInformationStatement(f);
+      assert.equal(st.lines.length, codes.length);
+      for (const [j, c] of codes.entries()) {
+        assert.equal(st.lines[j].text, `Code ${c.code}`);
+        assert.ok(st.lines[j].label.startsWith(`Property ${propertyLabel(c.property)}, ${f.properties[c.property].address}.`));
+        assert.equal(st.lines[j].amount, undefined, "no amounts: they're the forms'");
+      }
+    }
+    if (!x.p.m3 && codes.length) plain++;
+  }
+  assert.ok(coded >= 1 && plain >= 1, `${coded} with Schedule M-3, ${plain} without`);
+  // An S corporation that would need Schedule M-3 is skipped, so none carries a code.
+  for (const x of CORPS) assert.equal(Object.values(map.fields).find((m) => m.key === "line1.A.otherInfo")!.value!({ ...x.t, document: { source: x.t, sCorp: x.c } }), "");
 });

@@ -9,7 +9,7 @@
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
 import type { BalanceSheet, SCorpReturn } from "../entity/s-corp";
-import { propertyLabel, type Form8825 } from "../entity/common";
+import { otherInformation, propertyLabel, type Form8825 } from "../entity/common";
 import { BLANK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 
 const corp = (t: FakeTaxpayer): SCorpReturn | undefined => t.document?.sCorp;
@@ -213,14 +213,15 @@ function f1125e(): FieldMap {
 }
 
 /** The entity a Form 8825 is for: a rental S corporation or a rental partnership. */
-type Lessor = { name: string; ein: string; form8825?: Form8825 };
+type Lessor = { name: string; ein: string; form8825?: Form8825; m3?: unknown };
 const lessor = (t: FakeTaxpayer): Lessor | undefined => t.document?.sCorp ?? t.document?.partnership;
 
 /**
  * Form 8825: a rental corporation's or partnership's properties, A–D on page 1 and 5–8 on page 2 (whose rows
  * and columns are numbered: the property number goes in each row's and column's two-digit box). Page 2 is
  * kept only when there are more than four properties (scripts/fill-1065.ts, fill-1120s.ts). Line 21 is the
- * gain from Form 4797 on furnishings sold out of a property; line 22a is never used here.
+ * gain from Form 4797 on furnishings sold out of a property; line 22a is never used here. Line 1 column (c)
+ * carries codes C and G for an entity that files Schedule M-3 (otherInformation).
  */
 function f8825(): FieldMap {
   const fields: Record<string, MappedField> = {};
@@ -259,7 +260,8 @@ function f8825(): FieldMap {
     }
     add(`${row}.Col_a.${cols[0]}`, `line1.${label}.address`, (c) => prop(c, i)?.address ?? BLANK, true);
     add(`${row}.Col_b.${cols[1]}`, `line1.${label}.type`, (c) => (has(c) ? String(prop(c, i)!.type) : BLANK), true);
-    add(`${row}.Col_c.${cols[2]}`, `line1.${label}.otherInfo`, () => BLANK, true);
+    // Column (c): only an entity that files Schedule M-3 gives it (see otherInformation).
+    add(`${row}.Col_c.${cols[2]}`, `line1.${label}.otherInfo`, (c) => (c.m3 ? otherInformation(c.form8825!).find((x) => x.property === i)?.code ?? BLANK : BLANK), true);
     add(`${row}.Col_d.${cols[3]}`, `line1.${label}.fairRentalDays`, (c) => (has(c) ? String(prop(c, i)!.fairRentalDays) : BLANK), true);
     add(`${row}.Col_e.${cols[4]}`, `line1.${label}.personalUseDays`, (c) => (has(c) ? "0" : BLANK), true);
     lines.forEach(([name, first, line, v], k) => {

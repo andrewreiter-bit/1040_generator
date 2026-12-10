@@ -113,6 +113,34 @@ export type SaleDraw = NonNullable<ReturnType<typeof drawSale>>;
  */
 export const propertyLabel = (i: number) => (i < 4 ? String.fromCharCode(65 + i) : String(i + 1));
 
+/**
+ * Form 8825 line 1 column (c), "other information" (December 2025 revision), which only an entity that files
+ * Schedule M-3 must give: C (taxable acquisition, § 1012) for the property bought during the year and G
+ * (taxable disposition, § 1001) for the one furnishings were sold out of (Form 4797). The form asks for a
+ * description with each code, on Form 8825 or a statement: see otherInformationStatement.
+ */
+export function otherInformation(f: Form8825): Array<{ property: number; code: "C" | "G"; text: string }> {
+  const out: Array<{ property: number; code: "C" | "G"; text: string }> = [];
+  const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  f.properties.forEach((p, i) => {
+    if (p.bought) out.push({ property: i, code: "C", text: `Taxable acquisition (section 1012). Bought for cash and placed in service in ${MONTHS[p.bought.month - 1]} ${p.bought.year}; cost basis ${usd(round2(p.building + p.land))} (building ${usd(p.building)}, depreciated on Form 4562; land ${usd(p.land)}).` });
+    const s = f.sale;
+    if (s && s.property === i) out.push({ property: i, code: "G", text: `Taxable disposition (section 1001 gain). ${s.description.split(", property ")[0]} acquired ${s.acquired} and sold ${s.sold} for ${usd(s.price)}; cost ${usd(s.cost)}, fully depreciated. The gain is depreciation recapture (Form 4797, Part III), on line 21.` });
+  });
+  return out;
+}
+
+/** The statement describing each column (c) code, appended to Form 8825 (no amounts: they're the forms'). */
+export function otherInformationStatement(f: Form8825): import("../packet/statement-pages").Statement {
+  return {
+    id: "Line 1, column (c)", title: "Other Information",
+    lines: otherInformation(f).map((x) => ({
+      label: `Property ${propertyLabel(x.property)}, ${f.properties[x.property].address}. ${x.text}`, text: `Code ${x.code}`, informational: true,
+    })),
+  };
+}
+
 /** A day of the year (1–365) as MM/DD/YYYY. */
 const dayOf = (year: number, day: number) => {
   const d = new Date(Date.UTC(year, 0, day, 12));

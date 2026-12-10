@@ -24,6 +24,7 @@ import { PacketDocument, buildAnswerKey, saveAnswerKey } from "../src/packet/ans
 import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
 import { Partner, PartnershipReturn, partnerships, partnerView } from "../src/entity/partnership";
 import { K2Data, translationStatement } from "../src/entity/k2";
+import { otherInformation, otherInformationStatement } from "../src/entity/common";
 import { addStatementPages } from "../src/packet/statement-pages";
 import { PARTNERSHIP_ERROR_TYPES, PartnershipErrorSpec, injectPartnershipErrors, parsePartnershipErrors } from "../src/entity/partnership-errors";
 import { InjectedError, flattenPdf } from "../src/packet/errors";
@@ -105,6 +106,12 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
   // Form 8825 page 2 only for properties 5–8.
   if (f8825) { const keep = c.form8825!.properties.length > 4 ? [0, 1] : [0]; await keepPages(f8825.outputPath, keep); f8825.keptPages = keep; }
+  // With Schedule M-3, Form 8825 line 1 column (c)'s codes are described on a statement after it.
+  if (f8825 && c.m3 && otherInformation(c.form8825!).length) {
+    const sections = [otherInformationStatement(c.form8825!)];
+    const added = await addStatementPages(f8825.outputPath, { title: c.name, titleRight: `EIN ${c.ein}`, subtitle: `Form 8825 ${taxYear} — Statement` }, sections);
+    f8825.generatedStatements = { statements: sections, ...added };
+  }
   // Under $50 million of assets Schedule M-1 replaces Parts II and III, so only page 1 is kept.
   if (m3 && !c.m3?.parts) { await keepPages(m3.outputPath, [0]); m3.keptPages = [0]; }
   // Form 8916-A's last two pages are its instructions.
