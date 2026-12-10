@@ -739,12 +739,12 @@
   "qbiDeduction": 65984.72,
   "additionalDeductions": 0,
   "taxableIncome": 1100411.6,
-  "tax": 333346,
+  "tax": 335186.57,
   "totalCredits": 721.17,
   "otherTaxes": 33958.15,
-  "totalTax": 366582.98,
-  "totalPayments": 377160.91,
-  "refund": 10577.93,
+  "totalTax": 368423.55,
+  "totalPayments": 379160.91,
+  "refund": 10737.36,
   "amountOwed": 0
  },
  "k1_investor/2026/100": {
@@ -807,12 +807,12 @@
   "qbiDeduction": 65984.72,
   "additionalDeductions": 0,
   "taxableIncome": 1098886.6,
-  "tax": 331648.75,
+  "tax": 333489.32,
   "totalCredits": 721.17,
   "otherTaxes": 33958.15,
-  "totalTax": 364885.73,
-  "totalPayments": 375440.11,
-  "refund": 10554.38,
+  "totalTax": 366726.3,
+  "totalPayments": 377440.11,
+  "refund": 10713.81,
   "amountOwed": 0
  },
  "original_random/2023/100": {

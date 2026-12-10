@@ -13,9 +13,10 @@
  *   smaller of Schedule D lines 15 and 16 when both are gains, otherwise zero.
  * - Net § 1231 gain or loss from Schedules K-1 (1065 box 10, 1120-S box 9): Form 4797 Part I line 2, one row
  *   a K-1 (a passive loss at the amount Form 8582 allows, src/tax/compute.ts), and line 7. A net gain is a
- *   long-term capital gain on Schedule D line 11; no nonrecaptured § 1231 losses from the five prior years are
- *   modelled (line 8 is zero). A net loss is ordinary: line 11, then Part II line 17 and line 18b, to
- *   Schedule 1 line 4.
+ *   long-term capital gain on Schedule D line 11, less the nonrecaptured net § 1231 losses of the five prior
+ *   years (line 8, `nonrecaptured1231Losses`): that part is ordinary (line 12, then lines 17 and 18b to
+ *   Schedule 1 line 4), and line 9 goes to Schedule D. A net loss is ordinary: line 11, then Part II line 17
+ *   and line 18b, to Schedule 1 line 4.
  * - Unrecaptured § 1250 gain (1065 box 9c, 1120-S box 8c): the Unrecaptured Section 1250 Gain Worksheet
  *   (Schedule D instructions) when Schedule D line 17 is "Yes", to Schedule D line 19, which sends the tax to
  *   the Schedule D Tax Worksheet instead of the QDCG worksheet.
@@ -73,6 +74,8 @@ export interface Form4797Individual {
   line7: number;
   /** A net loss: line 11 (positive, printed in parentheses), and lines 17 and 18b (negative). */
   line11?: number; line17?: number; line18b?: number;
+  /** A net gain with prior-year § 1231 losses: line 8 (≤ line 7), line 9 (to Schedule D line 11) and line 12 (ordinary). */
+  line8?: number; line9?: number; line12?: number;
 }
 
 /** Unrecaptured Section 1250 Gain Worksheet (Schedule D instructions, line 19): lines 5–18 (no own sales). */
@@ -86,6 +89,8 @@ export interface K1Gains {
   shortTerm: number; longTerm: number;
   section1231?: Array<{ k1: number; description: string; gain: number }>;
   unrecaptured1250?: number;
+  /** Nonrecaptured net § 1231 losses from the five prior years (Form 4797 line 8), positive. */
+  lookback?: number;
 }
 
 export interface CapitalResult {
@@ -156,14 +161,18 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const unsupported: string[] = [];
   const f4797Rows = (k1Gains.section1231 ?? []).filter((x) => x.gain !== 0);
   const line7of4797 = sum(f4797Rows.map((x) => x.gain));
+  // A net gain: line 8 recaptures the prior years' § 1231 losses as ordinary income (line 12, then 17 and 18b).
+  const line8of4797 = line7of4797 > 0 ? Math.min(line7of4797, R(k1Gains.lookback ?? 0)) : 0;
+  const line9of4797 = line7of4797 > 0 ? R(line7of4797 - line8of4797) : 0;
   const form4797: Form4797Individual | undefined = !f4797Rows.length ? undefined
     : line7of4797 < 0 ? { rows: f4797Rows, line7: line7of4797, line11: -line7of4797, line17: line7of4797, line18b: line7of4797 }
+    : line8of4797 > 0 ? { rows: f4797Rows, line7: line7of4797, line8: line8of4797, line9: line9of4797, line12: line8of4797, line17: line8of4797, line18b: line8of4797 }
     : { rows: f4797Rows, line7: line7of4797 };
   const withForm = form4797 ? { form4797 } : {};
 
   // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D). A net § 1231
-  // loss is ordinary (Schedule 1 line 4), so only a net gain needs Schedule D.
-  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm && !(line7of4797 > 0)) {
+  // loss is ordinary (Schedule 1 line 4), and so is a gain the prior years' losses recapture: only line 9 needs Schedule D.
+  if (!rows.length && !carry?.shortTerm && !carry?.longTerm && !k1Gains.shortTerm && !k1Gains.longTerm && !(line9of4797 > 0)) {
     if (t.capitalGains != null) {
       // Legacy bare net figure: line 7 only, no detail (reported unsupported by computeReturn).
       const net = R(t.capitalGains + capitalGainDistributions);
@@ -192,7 +201,7 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const line8b = totals((r) => r.box === "D" && !r.directToScheduleD);
   const line9 = totals((r) => r.box === "E");
   const line10 = totals((r) => r.box === "F");
-  const line11 = Math.max(0, form4797?.line7 ?? 0);
+  const line11 = line9of4797;
   const line12 = R(k1Gains.longTerm);
   const line13 = R(capitalGainDistributions);
   const line14 = -R(carry?.longTerm ?? 0);
@@ -206,7 +215,7 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   let unrecaptured1250: Unrecaptured1250Worksheet | undefined;
   if (bothGains && (k1Gains.unrecaptured1250 ?? 0) > 0) {
     const l5 = R(k1Gains.unrecaptured1250!), l6 = l5;
-    const l7 = Math.min(l6, Math.max(0, form4797?.line7 ?? 0)), l8 = 0, l9 = Math.max(0, R(l7 - l8)), l13 = l9;
+    const l7 = Math.min(l6, Math.max(0, form4797?.line7 ?? 0)), l8 = line8of4797, l9 = Math.max(0, R(l7 - l8)), l13 = l9;
     const l15 = Math.min(0, line7), l16 = line14;   // (losses, ≤ 0)
     const l17 = Math.max(0, -R(l15 + l16)), l18 = Math.max(0, R(l13 - l17));
     unrecaptured1250 = { line5: l5, line6: l6, line7: l7, line8: l8, line9: l9, line13: l13, line15: l15, line16: l16, line17: l17, line18: l18 };

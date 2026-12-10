@@ -13,9 +13,11 @@
  *     in column (e), and line 7 is the net § 1231 loss.
  *
  * For an individual (src/tax/capital.ts, Form4797Individual): each Schedule K-1 with a net § 1231 gain or
- * loss on Part I line 2, columns (a) and (g), and line 7. A net gain goes on Schedule D line 11 (no prior-year
- * § 1231 losses, so lines 8 and 9 are skipped); a net loss on line 11, then lines 17 and 18b to Schedule 1
- * line 4 (line 18a, casualty losses on income-producing property, stays blank).
+ * loss on Part I line 2, columns (a) and (g), and line 7. A net gain goes on Schedule D line 11, skipping lines 8
+ * and 9; with nonrecaptured § 1231 losses from prior years, line 8 is the part of the gain they recapture, line
+ * 9 the rest (to Schedule D line 11), and line 12 the line 8 amount, then lines 17 and 18b to Schedule 1 line
+ * 4. A net loss goes on line 11, then lines 17 and 18b (line 18a, casualty losses on income-producing property,
+ * stays blank).
  *
  * Everything else, Parts II and III lines 27 to 29 and Part IV stay blank. The template's formula fields are
  * mapped (blank where unused) so it doesn't compute them.
@@ -41,8 +43,9 @@ interface Filing {
   /** Part I line 2 rows: (a), (b), (c), (d), (e), (f), (g). */
   line2: Array<{ a: string; b?: string; c?: string; d?: number; e?: number; f?: number; g: number }>;
   line1a?: number;
-  /** An individual's net loss: line 11 (positive), lines 17 and 18b. */
+  /** An individual's net loss: line 11 (positive), lines 17 and 18b; or a gain with prior-year losses: lines 8, 9, 12, 17, 18b. */
   line11?: number; line17?: number; line18b?: number;
+  line8?: number; line9?: number; line12?: number;
 }
 
 function filingOf(t: FakeTaxpayer): Filing | undefined {
@@ -68,13 +71,13 @@ function filingOf(t: FakeTaxpayer): Filing | undefined {
   return {
     name: joint ? `${t.firstName} ${t.middleInitial ? `${t.middleInitial} ` : ""}${t.lastName} & ${t.spouseFirstName} ${t.spouseLastName ?? t.lastName}` : `${t.firstName} ${t.lastName}`,
     tin: t.ssn, line2: x.rows.map((r) => ({ a: r.description, g: r.gain })),
-    ...(x.line18b !== undefined ? { line11: x.line11, line17: x.line17, line18b: x.line18b } : {}),
+    ...(x.line18b !== undefined ? { line11: x.line11, line8: x.line8, line9: x.line9, line12: x.line12, line17: x.line17, line18b: x.line18b } : {}),
   };
 }
 
 /** The template's formula fields (each would otherwise be computed, and print zeros where unused). */
 const FORMULAS = [
-  "Page1.f1_40", "Page1.f1_70", "Page1.f1_76",
+  "Page1.f1_76",
   ...[25, 26, 27, 28].map((n) => `Page2.PartIIITable2.Row23.f2_${n}`), "Page2.PartIIITable2.Row24.f2_29",
   ...[37, 38, 39, 40].map((n) => `Page2.PartIIITable2.Row25b.f2_${n}`),
   ...[["26b", 45], ["26c", 49], ["26e", 57], ["26g", 65], ["27c", 77], ["28b", 85], ["29b", 93]].flatMap(([row, n]) =>
@@ -123,6 +126,9 @@ function f4797(): FieldMap {
     add(`${p}.f1_${base + 6}`, `line2.${r + 1}.g`, (x) => m(row(x)?.g));
   });
   add("Page1.f1_37", "line6", (x) => (x.building ? money(line32(x)) : BLANK));
+  // Lines 8 and 9 (an individual's prior-year § 1231 losses); line 9 is a formula field, blank otherwise.
+  add("Page1.f1_39", "line8", (x) => m(x.line8));
+  add("Page1.f1_40", "line9", (x) => (x.line8 !== undefined ? money(x.line9 ?? 0) : BLANK));
   add("Page1.f1_38", "line7", (x) => (partI(x) ? money(money0(x.line2.reduce((a, r) => a + r.g, 0) + (x.building ? line32(x) : 0))) : BLANK));
 
   // Part III: the furnishings (§ 1245), then the building (§ 1250), one column each.
@@ -166,6 +172,7 @@ function f4797(): FieldMap {
   // Part II: line 13 from line 31, and line 17, to Form 8825 line 21; or an individual's net § 1231 loss on
   // line 11 (printed in parentheses), then lines 17 and 18b.
   add("Page1.f1_69", "line11", (x) => m(x.line11));
+  add("Page1.f1_70", "line12", (x) => m(x.line12));   // a formula field, blank unless line 8 has an amount
   add("Page1.f1_71", "line13", (x) => (x.furnishings ? money(x.furnishings.price) : BLANK));
   add("Page1.f1_75", "line17", (x) => (x.furnishings ? money(x.furnishings.price) : m(x.line17)));
   add("Page1.f1_77", "line18b", (x) => m(x.line18b));

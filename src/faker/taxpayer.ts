@@ -788,6 +788,11 @@ export interface FakeTaxpayer {
   capitalSales?: CapitalAssetSale[];
   /** Capital loss carryover from the prior year, as positive amounts (Schedule D lines 6 and 14). */
   capitalLossCarryover?: { shortTerm: number; longTerm: number };
+  /**
+   * Nonrecaptured net § 1231 losses from the five prior years (§ 1231(c)), as a positive amount: Form 4797 line 8.
+   * That much of this year's net § 1231 gain is ordinary income.
+   */
+  nonrecaptured1231Losses?: number;
   /** Unreimbursed K–12 educator expenses (Schedule 1 line 11), per person, before the per-person cap. */
   educatorExpenses?: { primary?: number; spouse?: number };
   /** Student loan interest paid (Schedule 1 line 21 worksheet input). */

@@ -350,6 +350,11 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     : [{ date: dates[0], amount: r2(t.estimatedTaxPayments), method: "direct_pay", applied_year: year, payment_type: "Estimated Tax" }];
   const prior_year: Record<string, any> = { itemized: false };
   if (t.capitalLossCarryover) prior_year.capital_loss_carryover = { st: t.capitalLossCarryover.shortTerm, lt: t.capitalLossCarryover.longTerm };
+  // Prior years' nonrecaptured net § 1231 losses (Form 4797 line 8): carried in the profile, not used by the skill.
+  if (t.nonrecaptured1231Losses) {
+    prior_year.nonrecaptured_1231_losses = r2(t.nonrecaptured1231Losses);
+    notCarried.push("Nonrecaptured net section 1231 losses from prior years (Form 4797 line 8): in the profile's prior_year, but the skill doesn't recapture any of the K-1 section 1231 gain as ordinary income");
+  }
 
   // ---- other income (Schedule 1 line 8z): a 1099-MISC box 3, which the skill puts on line 8z too
   for (const x of (t.otherIncome8z ?? []).filter((x) => x.amount && (x.recipient !== "spouse" || t.filingStatus === "MFJ"))) {

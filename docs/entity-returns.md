@@ -315,4 +315,3 @@ A corporation that needs one of these is skipped, and the command says why:
 Still to come:
 
 - **Foreign business income** behind the larger foreign taxes on 119 partnerships, which get neither Schedule K-2 nor an exception (see [Schedules K-2 and K-3](#schedules-k-2-and-k-3)).
-- § 1231 losses carried from earlier years (Form 4797 line 8, nonrecaptured losses of the five years before).
