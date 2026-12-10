@@ -289,6 +289,8 @@ The countries, rates and dates come from their own seeded stream, so every partn
 - **Schedule K-2** counts it in gross rental real estate income (Part II line 3), as Form 8825 does.
 - Form 4797's field map is only for an entity's return; the individual size tiers that include Form 4797 fill it as before.
 
+**Line 1, column (c).** The December 2025 revision added codes for "other information" about acquisitions and dispositions, required only of an entity that files Schedule M-3. Such an entity enters C (taxable acquisition, § 1012) for the property bought during the year and G (taxable disposition, § 1001) for the one furnishings were sold out of, and a statement after Form 8825 describes each (dates, cost and where the amounts are reported; text only, so the answer key gets no new amounts). Others leave the column blank, as the instructions allow. Across seeds 1–200, 85 of the 180 rental partnerships with Schedule M-3 carry a code (57 C, 39 G); S corporations that would need Schedule M-3 are skipped, so none does.
+
 Rescaling the properties moves total assets a little. Across seeds 1–200, four partnerships drop just under $10 million (no Schedule M-3) and one eight-property partnership under $50 million (Schedule M-1 instead of M-3 Parts II and III); none is skipped that wasn't before. A household's K-1 doesn't change, though its K-3 can, since it follows the partnership's gross income.
 
 ## Not built yet
@@ -302,4 +304,4 @@ A corporation that needs one of these is skipped, and the command says why:
 Still to come:
 
 - **Foreign business income** behind the larger foreign taxes on 119 partnerships, which get neither Schedule K-2 nor an exception (see [Schedules K-2 and K-3](#schedules-k-2-and-k-3)).
-- **Sales of rental buildings** (§ 1250 property, Form 4797 Part III line 26) and losses on Form 4797; Form 8825 line 1 column (c)'s new codes (such as C for a taxable acquisition and G for a taxable disposition) stay blank.
+- **Sales of rental buildings** (§ 1250 property, Form 4797 Part III line 26) and losses on Form 4797.
