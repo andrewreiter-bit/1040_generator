@@ -412,17 +412,22 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   // Form 4797 at the amount Form 8582 allows, so losses are left out until Form 8582 is figured (its modified
   // AGI leaves passive losses out anyway), then Schedule D and Form 4797 are figured again with them.
   const s1231Of = (k: (typeof k1s)[number]) => R(k.section1231Gain ?? 0);
-  const capitalWith = (allowed4797?: number[]) => computeCapital(t, capitalGainDistributions, R, {
+  // Each K-1's Form 4797 line 2 amount (by K-1 index); by default its gain, and no loss.
+  const capitalWith = (amountOf: (g: number, i: number) => number = (g) => Math.max(0, g)) => computeCapital(t, capitalGainDistributions, R, {
     shortTerm: k1Sum((k) => k.shortTermGain), longTerm: k1Sum((k) => k.longTermGain),
     section1231: k1s.flatMap((k, i) => {
-      const g = s1231Of(k);
-      const amount = g > 0 ? g : g < 0 && allowed4797 ? -allowed4797[i] : 0;
+      const amount = amountOf(s1231Of(k), i);
       return amount ? [{ k1: i, description: `${k.entityName} K-1`, gain: amount }] : [];
     }),
     unrecaptured1250: k1Sum((k) => k.unrecaptured1250Gain ?? 0),
     lookback: t.nonrecaptured1231Losses ?? 0,
   });
   const capitalBefore8582 = capitalWith();
+  // A real estate professional's rental K-1 (nonpassive): the activity is its box 2 result and its § 1231 gain or
+  // loss together. Form 8582's modified AGI leaves out its overall loss and counts its overall income (src/tax/
+  // passive.ts); Form 8960 takes its § 1231 amount back out on line 5b, as line 4b does its box 2 result.
+  const reProRentals = k1Acts.filter((a) => a.kind === "rental" && a.cls === "nonpassive" && s1231Of(k1s[a.k1]) !== 0)
+    .map((a) => ({ k1: a.k1, r: a.net, s: s1231Of(k1s[a.k1]), overall: R(a.net + s1231Of(k1s[a.k1])) }));
   // Recognized accrued market discount on sales is interest income (§ 1276). K-1 interest and
   // dividends go on Schedule B with the entity's name.
   const taxableInterest = round2(t.totalInterest + capitalBefore8582.marketDiscountInterest + k1Interest);
@@ -514,8 +519,16 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       ...k1Acts.filter((a) => a.cls === "nonpassive" && !(a.kind === "rental" && a.net < 0)).map((a) => a.net),
       k1GuaranteedPayments,
     ]);
+    // Capital for modified AGI: no passive § 1231 losses (left out with the passive loss), and a real estate
+    // professional's rental's § 1231 amount only when the activity has overall income.
+    const reProOf = (i: number) => reProRentals.find((x) => x.k1 === i);
+    const capitalForMagi = reProRentals.length
+      ? capitalWith((g, i) => (reProOf(i) ? (reProOf(i)!.overall >= 0 ? g : 0) : Math.max(0, g))) : capitalBefore8582;
+    // Its box 2 result is in nonpassiveNet when income; the overall result decides instead.
+    const reProBox2 = sum(reProRentals.map((x) => (x.overall >= 0 ? Math.min(0, x.r) : -Math.max(0, x.r))));
     const modifiedAgi = round2(
-      line1z + taxableInterest + ordinaryDividends + retirementIncome + capitalBefore8582.capitalGain + businessIncome + unemployment + otherIncome + Math.max(0, passiveNet) + nonpassiveNet
+      line1z + taxableInterest + ordinaryDividends + retirementIncome + capitalForMagi.capitalGain + (capitalForMagi.form4797?.line18b ?? 0)
+      + businessIncome + unemployment + otherIncome + Math.max(0, passiveNet) + nonpassiveNet + reProBox2
       - (educatorExpenses + hsaDeduction + healthInsurance + earlyWithdrawalPenalty),
     );
     // A K-1's § 1231 gain or loss from selling a building of its rental activity is part of that activity on
@@ -550,7 +563,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   }
   const k1 = k1s.length ? k1Lines(t, k1s, k1Acts, k1Allowed, R) : undefined;
   if (k1) unsupported.push(...k1.unsupported);
-  const capital = k1s.some((k) => s1231Of(k) < 0) ? capitalWith(allowed4797) : capitalBefore8582;
+  const capital = k1s.some((k) => s1231Of(k) < 0) ? capitalWith((g, i) => (g > 0 ? g : -allowed4797[i])) : capitalBefore8582;
   unsupported.push(...capital.unsupported);
   const capitalGain = capital.capitalGain;
   const netCapitalGain = capital.netCapitalGain;
@@ -851,7 +864,9 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   // ── Schedule 2 Part II ────────────────────────────────────────────────────
   const f8959 = form8959(t.filingStatus, w2s, scheduleSEs, R);
   // Line 5a: gains and losses from dispositions, Form 4797's ordinary loss (a passive rental's) included.
-  const f8960 = form8960(t.filingStatus, agi, taxableInterest, ordinaryDividends, round2(capitalGain + otherGains), R, rentalIncome, f4952?.line8 ?? 0, round2(niiRental - rentalIncome), t.niitAdditionalModifications ?? 0, t.niitStateIncomeTax ?? 0);
+  // Line 5b: a real estate professional's rental's § 1231 gain or loss isn't net investment income.
+  const line5b = -sum(reProRentals.map((x) => x.s)) + 0;   // + 0: no "-0"
+  const f8960 = form8960(t.filingStatus, agi, taxableInterest, ordinaryDividends, round2(capitalGain + otherGains), R, rentalIncome, f4952?.line8 ?? 0, round2(niiRental - rentalIncome), t.niitAdditionalModifications ?? 0, t.niitStateIncomeTax ?? 0, line5b);
   const seTax = sum(scheduleSEs.map((s) => s.seTax));
   const earlyDistributionTax = retirement.additionalTax;
   // Line 13 (Schedule 2 instructions): "box 12 of Form W-2 with codes A and B or M and N".

@@ -257,15 +257,14 @@ function form8960(taxYear: number): FieldMap {
   add(f(6), "line4a", (x) => moneyOrBlank(m(x).rentalIncome));             // rental real estate (Schedule E)
   add(f(7), "line4b", (x) => moneyOrBlank(m(x).rentalAdjustment));      // non-section 1411 trade or business
   add(f(8), "line4c", (x) => moneyOrBlank(m(x).line4c));
-  // Line 5a: Form 1040 line 7 plus Schedule 1 line 4 (a net § 1231 loss from Form 4797).
-  const line5a = (x: ReturnLines) => Math.round((x.capitalGain + x.schedule1.otherGains) * 100) / 100;
-  add(f(9), "line5a", (x) => moneyOrBlank(line5a(x)));
-  add(f(10), "line5b", () => BLANK);
+  // Line 5a: Form 1040 line 7 plus Schedule 1 line 4 (Form 4797); 5b a real estate professional's rental's § 1231 amount.
+  add(f(9), "line5a", (x) => moneyOrBlank(m(x).line5a));
+  add(f(10), "line5b", (x) => moneyOrBlank(m(x).line5b));
   add(f(11), "line5c", () => BLANK);
-  add(f(12), "line5d", (x) => moneyOrBlank(line5a(x)));
+  add(f(12), "line5d", (x) => moneyOrBlank(m(x).line5d));
   add(f(13), "line6", () => BLANK);
   add(f(14), "line7", () => BLANK);
-  add(f(15), "line8", (x) => money(x.taxableInterest + x.ordinaryDividends + m(x).line4c + line5a(x)));
+  add(f(15), "line8", (x) => money(x.taxableInterest + x.ordinaryDividends + m(x).line4c + m(x).line5d));
   add(f(16), "line9a", (x) => moneyOrBlank(m(x).investmentInterest));       // Form 4952 line 8
   add(f(17), "line9b", (x) => moneyOrBlank(m(x).stateIncomeTax));          // state/local income tax
   add(f(18), "partII.f1_18", () => BLANK);                                 // 9c misc. investment expenses

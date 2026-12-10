@@ -57,6 +57,10 @@ export function form8959(status: FilingStatus, w2s: W2Record[], ses: ScheduleSEL
 
 export interface Form8960Lines {
   rentalIncome: number;         // 4a (Schedule E line 26)
+  line5a: number;               // Form 1040 line 7 + Schedule 1 line 4
+  /** 5b: gains and losses of a non-section 1411 trade or business (removed). */
+  line5b: number;
+  line5d: number;               // 5a + 5b (5c, partnership interests and S stock, not modelled)
   /** 4b: Schedule E results derived in the ordinary course of a non-section 1411 trade or business (removed). */
   rentalAdjustment: number;
   line4c: number;               // 4a + 4b
@@ -77,16 +81,17 @@ export interface Form8960Lines {
  */
 export function form8960(
   status: FilingStatus, agi: number, interest: number, dividends: number, capitalGain: number, R: Rounder,
-  rentalIncome = 0, investmentInterest = 0, rentalAdjustment = 0, additionalModifications = 0, stateIncomeTax = 0,
+  rentalIncome = 0, investmentInterest = 0, rentalAdjustment = 0, additionalModifications = 0, stateIncomeTax = 0, line5b = 0,
 ): Form8960Lines {
+  const line5d = R(capitalGain + line5b);
   const t = NIIT.threshold;
   const threshold = status === "MFJ" || status === "QSS" ? t.joint : status === "MFS" ? t.mfs : t.other;
   const line4c = R(rentalIncome + rentalAdjustment);
   const totalDeductions = R(investmentInterest + stateIncomeTax + additionalModifications);
-  const netInvestmentIncome = Math.max(0, R(interest + dividends + line4c + capitalGain - totalDeductions));
+  const netInvestmentIncome = Math.max(0, R(interest + dividends + line4c + line5d - totalDeductions));
   const agiOverThreshold = Math.max(0, R(agi - threshold));
   const tax = R(Math.min(netInvestmentIncome, agiOverThreshold) * NIIT.rate);
-  return { rentalIncome, rentalAdjustment: R(rentalAdjustment), line4c, investmentInterest: R(investmentInterest), stateIncomeTax: R(stateIncomeTax), additionalModifications: R(additionalModifications), totalDeductions, netInvestmentIncome, modifiedAgi: agi, threshold, agiOverThreshold, tax };
+  return { rentalIncome, line5a: R(capitalGain), line5b: R(line5b), line5d, rentalAdjustment: R(rentalAdjustment), line4c, investmentInterest: R(investmentInterest), stateIncomeTax: R(stateIncomeTax), additionalModifications: R(additionalModifications), totalDeductions, netInvestmentIncome, modifiedAgi: agi, threshold, agiOverThreshold, tax };
 }
 
 /**
