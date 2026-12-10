@@ -85,9 +85,10 @@ test("Form 4562: the additions are within the K-1's UBIA and grow Schedule L's d
     assert.ok(e.accumulated[0] >= 0 && e.accumulated[1] <= e.depreciable[1], `${at}: accumulated depreciation within cost`);
   }
   for (const e of ENTITIES.filter((x) => !x.form4562)) {
-    // Furnishings sold during the year (Form 4797) leave line 10a / 9a.
-    assert.equal(e.depreciable[0], round2(e.depreciable[1] + (e.form8825?.sale?.cost ?? 0)), `seed ${e.seed} ${e.name}`);
-    assert.equal(e.land[0], e.land[1], `seed ${e.seed} ${e.name}: land`);
+    // Furnishings and a building sold during the year (Form 4797) leave line 10a / 9a, and the building's land line 12 / 11.
+    const bs = e.form8825?.buildingSale;
+    assert.equal(e.depreciable[0], round2(e.depreciable[1] + (e.form8825?.sale?.cost ?? 0) + (bs?.building ?? 0)), `seed ${e.seed} ${e.name}`);
+    assert.equal(e.land[0], round2(e.land[1] + (bs?.land ?? 0)), `seed ${e.seed} ${e.name}: land`);
   }
 });
 
@@ -162,10 +163,12 @@ test("Form 4562 for rentals: a part year, bought for cash, and on Schedule L onl
       assert.ok(x.rents > 0, `${at}: rents`);
       if (x.net < 0) assert.ok(x.rents >= 0.5 * x.expenses, `${at}: rents cover half the expenses`);
     }
-    const sold = e.form8825!.sale?.cost ?? 0;
-    assert.equal(round2(e.depreciable[1] - e.depreciable[0] + sold), p.building, `${at}: buildings grow by the new one (less furnishings sold)`);
-    assert.equal(round2(e.land[1] - e.land[0]), p.land, `${at}: land grows by the new property's`);
-    assert.equal(round2(e.accumulated[1] - e.accumulated[0] + sold), sum(props.map((x) => x.depreciation)), `${at}: accumulated depreciation`);
+    const bs = e.form8825!.buildingSale;
+    const sold = round2((e.form8825!.sale?.cost ?? 0) + (bs?.building ?? 0));
+    const soldDepreciation = round2((e.form8825!.sale?.cost ?? 0) + (bs?.depreciation ?? 0));
+    assert.equal(round2(e.depreciable[1] - e.depreciable[0] + sold), p.building, `${at}: buildings grow by the new one (less property sold)`);
+    assert.equal(round2(e.land[1] - e.land[0] + (bs?.land ?? 0)), p.land, `${at}: land grows by the new property's (less land sold)`);
+    assert.equal(round2(e.accumulated[1] - e.accumulated[0] + soldDepreciation), sum(props.map((x) => x.depreciation)), `${at}: accumulated depreciation`);
   }
 });
 

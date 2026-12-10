@@ -4,8 +4,10 @@
  * it supports.
  *
  *   in front of Form 1040   Federal return summary
- *   behind Form 1040        Qualified Dividends and Capital Gain Tax Worksheet (line 16),
+ *   behind Form 1040        Qualified Dividends and Capital Gain Tax Worksheet (line 16), or the
+ *                           Schedule D Tax Worksheet when Schedule D line 19 has an amount,
  *                           Social Security Benefits Worksheet (lines 6a / 6b)
+ *   behind Schedule D       Unrecaptured Section 1250 Gain Worksheet (line 19)
  *   behind Schedule 1       Student Loan Interest Deduction Worksheet (line 21)
  *   behind Schedule 8812    Credit Limit Worksheet A (line 13)
  *   behind Form 1040, last  Federal Carryover Worksheet (amounts carried to next year), with the
@@ -13,7 +15,7 @@
  *                           printed only when something carries over
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
-import { computeReturn } from "../tax/compute";
+import { computeReturn, ScheduleDTaxWorksheetLines } from "../tax/compute";
 import { IraDeductionLines } from "../tax/ira";
 import { namesOnReturn } from "../tax/household";
 import { PageHeader, Statement, StatementLine } from "./statement-pages";
@@ -26,7 +28,7 @@ export function worksheetHeader(t: FakeTaxpayer, subtitle: string): PageHeader {
 }
 
 const L = (line: string, label: string, amount: number, extra: Partial<StatementLine> = {}): StatementLine =>
-  ({ line, label, amount: Math.round(amount * 100) / 100, informational: !extra.flowsTo, ...extra });
+  ({ line, label, amount: Math.round(amount * 100) / 100 + 0, informational: !extra.flowsTo, ...extra });
 
 /**
  * IRA Deduction Worksheet (Form 1040 instructions, Schedule 1 line 20): a column per person on a joint
@@ -65,6 +67,40 @@ function iraWorksheet(t: FakeTaxpayer, w: IraDeductionLines): Statement {
   };
 }
 
+/**
+ * Schedule D Tax Worksheet (Schedule D instructions), in place of the Qualified Dividends and Capital Gain Tax
+ * Worksheet when Schedule D line 19 has unrecaptured § 1250 gain. Lines the worksheet says to skip aren't printed.
+ */
+function scheduleDTaxWorksheet(w: ScheduleDTaxWorksheetLines): Statement {
+  const LABELS: Array<[number, string, Partial<StatementLine>?]> = [
+    [1, "Taxable income", { from: "Form 1040 line 15" }], [2, "Qualified dividends", { from: "Form 1040 line 3a" }],
+    [3, "Form 4952, line 4g", { from: "Form 4952" }], [4, "Form 4952, line 4e", { from: "Form 4952" }],
+    [5, "Subtract line 4 from line 3 (not less than zero)"], [6, "Subtract line 5 from line 2 (not less than zero)"],
+    [7, "The smaller of Schedule D line 15 or line 16", { from: "Schedule D" }], [8, "The smaller of line 3 or line 4"],
+    [9, "Subtract line 8 from line 7 (not less than zero)"], [10, "Add lines 6 and 9"],
+    [11, "Add Schedule D lines 18 and 19", { from: "Schedule D line 19" }], [12, "The smaller of line 9 or line 11"],
+    [13, "Subtract line 12 from line 10"], [14, "Subtract line 13 from line 1 (not less than zero)"],
+    [15, "Maximum zero-rate amount for your filing status"], [16, "The smaller of line 1 or line 15"],
+    [17, "The smaller of line 14 or line 16"], [18, "Subtract line 10 from line 1 (not less than zero)"],
+    [19, "The smaller of line 1 or the top of the 24% bracket for your filing status"], [20, "The smaller of line 14 or line 19"],
+    [21, "The larger of line 18 or line 20"], [22, "Subtract line 17 from line 16. This amount is taxed at 0%"],
+    [23, "The smaller of line 1 or line 13"], [24, "The amount from line 22"], [25, "Subtract line 24 from line 23 (not less than zero)"],
+    [26, "Maximum 15%-rate amount for your filing status"], [27, "The smaller of line 1 or line 26"], [28, "Add lines 21 and 22"],
+    [29, "Subtract line 28 from line 27 (not less than zero)"], [30, "The smaller of line 25 or line 29"], [31, "Multiply line 30 by 15%"],
+    [32, "Add lines 24 and 30"], [33, "Subtract line 32 from line 23"], [34, "Multiply line 33 by 20%"],
+    [35, "The smaller of line 9 or Schedule D line 19"], [36, "Add lines 10 and 21"], [37, "The amount from line 1"],
+    [38, "Subtract line 37 from line 36 (not less than zero)"], [39, "Subtract line 38 from line 35 (not less than zero)"],
+    [40, "Multiply line 39 by 25%"], [44, "Tax on the amount on line 21 (Tax Table or Tax Computation Worksheet)"],
+    [45, "Add lines 31, 34, 40, 43 and 44"], [46, "Tax on the amount on line 1 (Tax Table or Tax Computation Worksheet)"],
+    [47, "Tax on all taxable income: the smaller of line 45 or line 46", { flowsTo: "Form 1040 line 16" }],
+  ];
+  const lines = LABELS.flatMap(([n, label, extra]) => {
+    const v = w[`line${n}`];
+    return v === undefined ? [] : [L(String(n), label, v, extra)];
+  });
+  return { id: "SDTW", title: "Schedule D Tax Worksheet — Line 16", lines };
+}
+
 /** The worksheets printed behind one form (empty when it needs none). */
 export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
   const r = computeReturn(t);
@@ -100,6 +136,8 @@ export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
         L("25", "Tax on all taxable income: the smaller of line 23 or line 24", q.line25, { flowsTo: "Form 1040 line 16" }),
       ] });
     }
+    const s = r.worksheets.scheduleDTax;
+    if (s) out.push(scheduleDTaxWorksheet(s));
     const ss = r.socialSecurity;
     if (ss.line1 > 0) {
       const joint = t.filingStatus === "MFJ";
@@ -124,6 +162,21 @@ export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
         L("18", "Taxable Social Security benefits: the smaller of line 16 or line 17", ss.taxable, { flowsTo: "Form 1040 line 6b" }),
       ] });
     }
+  }
+  const u = r.capital.scheduleD?.unrecaptured1250;
+  if (formId === "f1040sd" && u) {
+    out.push({ id: "U1250", title: "Unrecaptured Section 1250 Gain Worksheet — Schedule D Line 19", lines: [
+      L("5", "Unrecaptured section 1250 gain reported on Schedules K-1 from partnerships and S corporations", u.line5, { from: "Schedules K-1 (Form 1065 box 9c, Form 1120-S box 8c)" }),
+      L("6", "Add lines 3 through 5", u.line6),
+      L("7", "The smaller of line 6 or the gain from Form 4797, line 7", u.line7, { from: "Form 4797 line 7" }),
+      L("8", "The amount, if any, from Form 4797, line 8", u.line8),
+      L("9", "Subtract line 8 from line 7 (not less than zero)", u.line9),
+      L("13", "Add lines 9 through 12", u.line13),
+      L("15", "The loss, if any, from Schedule D, line 7", u.line15, { from: "Schedule D line 7" }),
+      L("16", "Long-term capital loss carryover (loss), from Schedule D, line 14", u.line16, { from: "Schedule D line 14" }),
+      L("17", "Combine lines 14 through 16 (a loss as a positive amount; otherwise zero)", u.line17),
+      L("18", "Unrecaptured section 1250 gain: subtract line 17 from line 13 (not less than zero)", u.line18, { flowsTo: "Schedule D line 19" }),
+    ] });
   }
   if (formId === "f1040") out.push(...carryoverWorksheets(t));
   if (formId === "f1040s1" && r.schedule1.iraWorksheet) out.push(iraWorksheet(t, r.schedule1.iraWorksheet));

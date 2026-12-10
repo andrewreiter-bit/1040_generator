@@ -43,6 +43,8 @@ export function form6251(t: FakeTaxpayer, args: {
   agi: number; totalDeductions: number; isoAdjustment: number; seniorDeduction: number; itemizes: boolean; scheduleALine7: number;
   standardDeduction: number; taxableIncome: number; qualifiedDividends: number; netCapitalGain: number;
   regularTax: number; excessAptc: number; R: Rounder;
+  /** Schedule D line 19 and the Schedule D Tax Worksheet lines Part III takes, when that worksheet was used. */
+  scheduleD?: { line19: number; line10: number; line13: number; line14: number; line21: number };
 }): Form6251Lines {
   const { R } = args;
   const y = AMT[t.taxYear];
@@ -60,19 +62,25 @@ export function form6251(t: FakeTaxpayer, args: {
   if (line6 > 0) {
     const gains = R(args.qualifiedDividends + Math.max(0, args.netCapitalGain));
     if (gains > 0) {
-      // Part III. Line 13/20/27 come from the regular Qualified Dividends and Capital Gain Tax
-      // Worksheet (lines 4 and 5); no unrecaptured § 1250 gain (line 14 = 0).
+      // Part III. Lines 13, 20 and 27 come from the regular Qualified Dividends and Capital Gain Tax
+      // Worksheet (lines 4 and 5), or the Schedule D Tax Worksheet (lines 13, 14 and 21) when Schedule D
+      // line 19 has unrecaptured § 1250 gain (line 14), taxed at 25% on lines 35–37. Nothing is refigured
+      // for the AMT (no AMT adjustments to gains are modelled).
       const { zeroMax, fifteenMax } = capitalGainsThresholds(t.taxYear, t.filingStatus);
-      const l12 = line6, l13 = gains, l15 = l13;
-      const l16 = Math.min(l12, l15), l17 = R(l12 - l16), l18 = rateTax(t, l17, R);
+      const sd = args.scheduleD;
       const qdcg5 = Math.max(0, R(args.taxableIncome - gains));
-      const l19 = zeroMax, l20 = qdcg5, l21 = Math.max(0, R(l19 - l20));
+      const l12 = line6, l13 = sd ? sd.line13 : gains, l14 = sd ? sd.line19 : 0;
+      const l15 = sd ? Math.min(R(l13 + l14), sd.line10) : l13;
+      const l16 = Math.min(l12, l15), l17 = R(l12 - l16), l18 = rateTax(t, l17, R);
+      const l19 = zeroMax, l20 = sd ? sd.line14 : qdcg5, l21 = Math.max(0, R(l19 - l20));
       const l22 = Math.min(l12, l13), l23 = Math.min(l21, l22), l24 = R(l22 - l23);
-      const l25 = fifteenMax, l26 = l21, l27 = qdcg5, l28 = R(l26 + l27), l29 = Math.max(0, R(l25 - l28));
+      const l25 = fifteenMax, l26 = l21, l27 = sd ? sd.line21 : qdcg5, l28 = R(l26 + l27), l29 = Math.max(0, R(l25 - l28));
       const l30 = Math.min(l24, l29), l31 = R(l30 * 0.15), l32 = R(l23 + l30);
       const l33 = l32 === l12 ? 0 : R(l22 - l32), l34 = R(l33 * 0.2);
-      const l38 = R(l18 + l31 + l34), l39 = rateTax(t, l12, R), l40 = Math.min(l38, l39);
-      partIII = { l12, l13, l14: 0, l15, l16, l17, l18, l19, l20, l21, l22, l23, l24, l25, l26, l27, l28, l29, l30, l31, l32, l33, l34, l38, l39, l40 };
+      const l35 = l32 !== l12 && l14 > 0 ? R(l17 + l32 + l33) : 0, l36 = l35 ? R(l12 - l35) : 0, l37 = R(l36 * 0.25);
+      const l38 = R(l18 + l31 + l34 + l37), l39 = rateTax(t, l12, R), l40 = Math.min(l38, l39);
+      partIII = { l12, l13, l14, l15, l16, l17, l18, l19, l20, l21, l22, l23, l24, l25, l26, l27, l28, l29, l30, l31, l32, l33, l34,
+        ...(l35 ? { l35, l36, l37 } : {}), l38, l39, l40 };
       line7 = l40;
     } else {
       line7 = rateTax(t, line6, R);

@@ -4,6 +4,7 @@
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer } from "../faker/taxpayer";
 import { zipInState } from "../faker/zip";
+import type { BuildingSaleDraw } from "../faker/k1";
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 export const money = (f: Faker, min: number, max: number) => round2(f.number.float({ min, max, fractionDigits: 2 }));
@@ -29,6 +30,8 @@ export interface RentalProperty {
   yearsHeld: number;
   /** When a property bought during the year was placed in service; it has its own Form 4562. */
   bought?: Purchase;
+  /** Sold during the year (Form8825.buildingSale): rented and depreciated until then, and gone at year end. */
+  sold?: boolean;
   /** Line 17, other deductions, and their Schedule A (Form 8825) lines (by line number); absent when none. */
   other?: number;
   scheduleA?: ScheduleA;
@@ -74,6 +77,31 @@ export interface Form8825 {
   income: number; expenses: number; net: number;
   /** Line 21: the gain on Form 4797 (Part II, line 17) from furnishings sold out of one of the properties. */
   sale?: Sale4797;
+  /** A property sold during the year (Form 4797 Parts I and III): its gain is Schedule K's, not line 21's. */
+  buildingSale?: BuildingSale4797;
+}
+
+/**
+ * A rental building and its land sold during the year (src/faker/k1.ts, drawBuildingSale): the building on
+ * Form 4797 Part III (§ 1250 property: straight-line depreciation, so line 26g is zero and the whole gain goes
+ * to line 32, then Part I line 6), the land on Part I line 2. Line 7, the net § 1231 gain, is Schedule K line
+ * 10 (Form 1120-S line 9); the building's depreciation, all within its gain, is the unrecaptured § 1250 gain
+ * (Form 1065 line 9c, Form 1120-S line 8c). The figures are the entity's, matching the household's K-1 ÷ its
+ * share to the cent: the depreciation is the K-1's box 9c total, and the land's price takes up the rest.
+ */
+export interface BuildingSale4797 {
+  /** Index into Form8825.properties. */
+  property: number;
+  /** MM/DD/YYYY. */
+  acquired: string; sold: string;
+  /** Building: line 20 (price), 21 (cost), 22 (depreciation allowed since bought, this year's included), 24 (gain). */
+  buildingPrice: number; building: number; depreciation: number; buildingGain: number;
+  /** This year's depreciation (Form 8825 line 14), within `depreciation`. */
+  currentDepreciation: number;
+  /** Land: Part I line 2, columns (d), (f) and (g). */
+  landPrice: number; land: number; landGain: number;
+  /** Line 7 (Schedule K line 10 / 9) and the unrecaptured § 1250 gain (line 9c / 8c). */
+  gain: number; unrecaptured: number;
 }
 
 /**
@@ -205,17 +233,25 @@ export const LARGE_PROPERTY = 2_000_000;
  */
 export function buildRentals(
   b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
-  extra?: { other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number; sale?: { draw: SaleDraw; taxYear: number } },
+  extra?: {
+    other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number; sale?: { draw: SaleDraw; taxYear: number };
+    /** A building sold (the K-1's box 10 / 9): the draw, and the entity's totals of its gain and unrecaptured § 1250 gain. */
+    building?: { draw: BuildingSaleDraw; gain: number; unrecaptured: number };
+  },
 ): Form8825 {
+  const bs = extra?.building;
   const make = (n: number) => {
     const s = extra?.sale?.draw;
     const draws = b.rental.slice(0, n);
     const last = bought && n >= 2 ? n - 1 : -1;
+    const soldIndex = bs ? soldIndexOf(b, n, bought, bs.draw) : -1;
+    const sold = bs ? soldOf(bs, soldIndex) : undefined;
     const held = (d: (typeof draws)[number]) => Math.min(d.yearsHeld, Math.floor(d.type === 4 ? 39 : 27.5) - 1);
-    const eligible = draws.map((d, i) => i).filter((i) => i !== last && draws[i].type !== 4 && held(draws[i]) >= 6);
-    if (!s || !eligible.length) return buildRentalsOf(b, n, net, wages, state, debt, bought, extra);
+    const eligible = draws.map((d, i) => i).filter((i) => i !== last && i !== soldIndex && draws[i].type !== 4 && held(draws[i]) >= 6);
+    const withBuilding = (f: Form8825): Form8825 => (sold ? { ...f, buildingSale: sold } : f);
+    if (!s || !eligible.length) return withBuilding(buildRentalsOf(b, n, net, wages, state, debt, bought, extra, sold && bs!.draw));
     const property = eligible[Math.floor(s.which * eligible.length)];
-    const f = buildRentalsOf(b, n, round2(net - s.price), wages, state, debt, bought, extra);
+    const f = withBuilding(buildRentalsOf(b, n, round2(net - s.price), wages, state, debt, bought, extra, sold && bs!.draw));
     const taxYear = extra!.sale!.taxYear;
     const ago = 6 + Math.floor(s.age * (held(draws[property]) - 5));
     const sale: Sale4797 = {
@@ -226,9 +262,23 @@ export function buildRentals(
     return { ...f, sale, net: round2(f.income - f.expenses + s.price) };
   };
   const avg = (f: Form8825) => f.properties.reduce((a, x) => a + x.building + x.land, 0) / f.properties.length;
-  let f = make(b.properties);
+  // With a building sold, at least one other property (not bought this year) keeps the debt.
+  let f = make(Math.max(b.properties, bs ? (bought ? 3 : 2) : 1));
   if (b.properties === 4) for (let n = 5; n <= 8 && avg(f) > LARGE_PROPERTY; n++) f = make(n);
   return f;
+}
+
+/** The sale's figures for Form 4797, matching the entity's totals (see BuildingSale4797). */
+function soldOf(bs: { draw: BuildingSaleDraw; gain: number; unrecaptured: number }, property: number): BuildingSale4797 {
+  const d = bs.draw;
+  const depreciation = bs.unrecaptured;
+  const buildingGain = round2(d.buildingPrice - (d.building - depreciation));
+  const landGain = round2(bs.gain - buildingGain);
+  return {
+    property, acquired: d.acquired, sold: d.sold,
+    buildingPrice: d.buildingPrice, building: d.building, depreciation, buildingGain, currentDepreciation: d.currentDepreciation,
+    landPrice: round2(d.land + landGain), land: d.land, landGain, gain: bs.gain, unrecaptured: bs.unrecaptured,
+  };
 }
 /**
  * Form 8825 with `n` properties whose lines 19 add up to `net`. Expenses come from
@@ -240,24 +290,34 @@ export function buildRentals(
  */
 function buildRentalsOf(
   b: ReturnType<typeof drawBooks>, n: number, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
-  extra?: { other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number },
+  extra?: { other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number }, soldDraw?: BuildingSaleDraw,
 ): Form8825 {
-  const draws = b.rental.slice(0, n);
+  // A property sold during the year takes the sale's building, land and type (its value isn't scaled).
+  const soldIndex = soldDraw ? soldIndexOf(b, n, bought, soldDraw) : -1;
+  const draws = b.rental.slice(0, n).map((d, i) => (i === soldIndex ? { ...d, type: soldDraw!.type, landShare: soldDraw!.land / (soldDraw!.building + soldDraw!.land) } : d));
   // The last property, when bought during the year: held from the middle of its month (the mid-month
   // convention), so its costs are that part of a year's; bought for cash, so no mortgage or interest.
+  // A property sold during the year: held until the middle of the month it was sold, its mortgage paid off then.
   const last = bought && draws.length >= 2 ? draws.length - 1 : -1;
-  const held = (i: number) => (i === last ? (12.5 - bought!.month) / 12 : 1);
+  const held = (i: number) => (i === last ? (12.5 - bought!.month) / 12 : i === soldIndex ? (soldDraw!.soldMonth - 0.5) / 12 : 1);
   const given = debt !== undefined;
-  const debtSplit = given ? (last >= 0 ? [...split(debt, 0, draws.slice(0, last).map((d) => d.value)), 0] : split(debt, 0, draws.map((d) => d.value))) : [];
+  const carries = (i: number) => i !== last && i !== soldIndex;
+  const debtIdx = draws.map((_, i) => i).filter(carries);
+  const debtShares = given ? split(debt, 0, debtIdx.map((i) => draws[i].value)) : [];
+  const debtSplit = draws.map((_, i) => (given && carries(i) ? debtShares[debtIdx.indexOf(i)] : 0));
   // Annual expense per dollar of value, before rents: the drawn rates, depreciation and interest.
   const perDollar = (d: (typeof draws)[number], i: number) => {
     const life = d.type === 4 ? 39 : 27.5;
     if (i === last) return held(i) * (d.insurance + d.taxes + d.repairs + d.cleaning + d.utilities) + (1 - d.landShare) * firstYearReal(life, bought!.month);
+    if (i === soldIndex) return held(i) * (d.insurance + d.taxes + d.repairs + d.cleaning + d.utilities);
     return d.insurance + d.taxes + d.repairs + d.cleaning + d.utilities + (1 - d.landShare) / life + (!given && d.mortgageGo ? d.ltv * d.rate : 0);
   };
+  // The sold property's value is the sale's, not scaled; its depreciation is the sale's for the part year.
+  const soldValue = soldDraw ? round2(soldDraw.building + soldDraw.land) : 0;
+  const valueOf = (d: (typeof draws)[number], i: number, scale: number) => (i === soldIndex ? soldValue : d.value * scale);
   const givenInterest = draws.map((d, i) => (given ? round2(debtSplit[i] * d.rate) : 0));
-  const advertising = draws.map((d, i) => (d.advertisingGo ? (i === last ? round2(d.advertising * held(i)) : d.advertising) : 0));
-  const legal = draws.map((d, i) => (i === last ? round2(d.legal * held(i)) : d.legal));
+  const advertising = draws.map((d, i) => (d.advertisingGo ? (held(i) < 1 ? round2(d.advertising * held(i)) : d.advertising) : 0));
+  const legal = draws.map((d, i) => (held(i) < 1 ? round2(d.legal * held(i)) : d.legal));
   // Schedule A (Form 8825): drawn items by property type (fixed amounts, and rates per dollar of value),
   // for a bought property the part of the year it was owned, the employer's payroll taxes on the wages, and
   // a rental partnership's guaranteed payments (line 30, "Other": § 707(c) payments are never rental income,
@@ -280,27 +340,30 @@ function buildRentalsOf(
   const payrollSplit = extra?.payrollTax ? split(extra.payrollTax, 0, draws.map((d) => d.weight)) : [];
   const gpSplit = extra?.guaranteedPayments ? split(extra.guaranteedPayments, 0, draws.map((d) => d.weight)) : [];
   const fixedSum = (i: number) => Object.values(fixedA[i]).reduce((a, x) => a + (x ?? 0), 0) + (payrollSplit[i] ?? 0) + (gpSplit[i] ?? 0);
-  const fixed = draws.reduce((a, d, i) => a + advertising[i] + legal[i] + givenInterest[i] + fixedSum(i), 0) + wages;
-  const variable = draws.reduce((a, d, i) => a + d.value * (perDollar(d, i) + rateA[i] * held(i)), 0);
+  const soldFixed = soldDraw ? soldValue * (perDollar(draws[soldIndex], soldIndex) + rateA[soldIndex] * held(soldIndex)) + soldDraw.currentDepreciation : 0;
+  const fixed = draws.reduce((a, d, i) => a + advertising[i] + legal[i] + givenInterest[i] + fixedSum(i), 0) + wages + soldFixed;
+  const variable = draws.reduce((a, d, i) => a + (i === soldIndex ? 0 : d.value * (perDollar(d, i) + rateA[i] * held(i))), 0);
   // Expenses E must satisfy E + net >= 0.5 E (a loss), and rents at most 2.5 times expenses (a profit): more
   // property means more expenses.
   const need = net < 0 ? -2.2 * net : net / 1.5;
   const scale0 = fixed + variable < need ? (need - fixed) / variable : 1;
-  const scale = given ? Math.max(scale0, debt / (0.75 * draws.reduce((a, d, i) => a + (i === last ? 0 : d.value), 0))) : scale0;
+  const scale = given ? Math.max(scale0, debt / (0.75 * draws.reduce((a, d, i) => a + (carries(i) ? d.value : 0), 0))) : scale0;
   const wageSplit = split(wages, 0, draws.map((d) => d.weight));
   // A loss is shared by expenses, so every property's rents cover half its costs; a profit half by expenses, half by weight.
-  const expense = draws.map((d, i) => d.value * scale * (perDollar(d, i) + rateA[i] * held(i)) + advertising[i] + legal[i] + wageSplit[i] + givenInterest[i] + fixedSum(i));
+  const expense = draws.map((d, i) => valueOf(d, i, scale) * (perDollar(d, i) + rateA[i] * held(i)) + (i === soldIndex ? soldDraw!.currentDepreciation : 0)
+    + advertising[i] + legal[i] + wageSplit[i] + givenInterest[i] + fixedSum(i));
   const eSum = expense.reduce((a, x) => a + x, 0), wSum = draws.reduce((a, d) => a + d.weight, 0);
   const netSplit = split(net, 0, draws.map((d, i) => (net < 0 ? expense[i] / eSum : 0.5 * expense[i] / eSum + 0.5 * d.weight / wSum)));
   const properties = draws.map((d, i): RentalProperty => {
-    const value = round2(d.value * scale);
-    const land = round2(value * d.landShare);
-    const building = round2(value - land);
+    const isSold = i === soldIndex;
+    const value = isSold ? soldValue : round2(d.value * scale);
+    const land = isSold ? soldDraw!.land : round2(value * d.landShare);
+    const building = isSold ? soldDraw!.building : round2(value - land);
     const life = d.type === 4 ? 39 : 27.5;
     const isNew = i === last;
-    const depreciation = round2(building * (isNew ? firstYearReal(life, bought!.month) : 1 / life));
-    const yearsHeld = isNew ? 0 : Math.min(d.yearsHeld, Math.floor(life) - 1);
-    const mortgage = isNew ? 0 : given ? debtSplit[i] : d.mortgageGo ? round2(value * d.ltv) : 0;
+    const depreciation = isSold ? soldDraw!.currentDepreciation : round2(building * (isNew ? firstYearReal(life, bought!.month) : 1 / life));
+    const yearsHeld = isNew ? 0 : isSold ? Number(soldDraw!.sold.slice(-4)) - Number(soldDraw!.acquired.slice(-4)) : Math.min(d.yearsHeld, Math.floor(life) - 1);
+    const mortgage = isNew || isSold ? 0 : given ? debtSplit[i] : d.mortgageGo ? round2(value * d.ltv) : 0;
     const h = held(i);
     const e = {
       advertising: advertising[i], cleaning: round2(value * d.cleaning * h), insurance: round2(value * d.insurance * h),
@@ -322,17 +385,26 @@ function buildRentalsOf(
     const other = round2(Object.values(scheduleA).reduce((a, x) => a + (x ?? 0), 0));
     const expenses = round2(Object.values(e).reduce((a, v) => a + v, 0) + other);
     const rents = round2(expenses + netSplit[i]);
-    // Days owned: from the middle of the month bought to December 31.
-    const owned = isNew ? Math.round((Date.UTC(bought!.year, 11, 31) - Date.UTC(bought!.year, bought!.month - 1, 15)) / 86_400_000) + 1 : 365;
+    // Days owned: from the middle of the month bought to December 31, or from January 1 to the day sold.
+    const [sm, sd, sy] = isSold ? soldDraw!.sold.split("/").map(Number) : [0, 0, 0];
+    const owned = isNew ? Math.round((Date.UTC(bought!.year, 11, 31) - Date.UTC(bought!.year, bought!.month - 1, 15)) / 86_400_000) + 1
+      : isSold ? Math.round((Date.UTC(sy, sm - 1, sd) - Date.UTC(sy, 0, 1)) / 86_400_000) + 1 : 365;
     return {
       address: `${d.street}, ${d.city}, ${state} ${zipInState(state, d.zipDraw)}`, type: d.type, fairRentalDays: Math.min(365 - d.vacancy, owned),
-      rents, ...e, expenses, net: netSplit[i], building, land, mortgage, yearsHeld, ...(isNew ? { bought } : {}),
+      rents, ...e, expenses, net: netSplit[i], building, land, mortgage, yearsHeld, ...(isNew ? { bought } : {}), ...(isSold ? { sold: true } : {}),
       ...(other ? { other, scheduleA: sortLines(scheduleA) } : {}),
     };
   });
   const income = round2(properties.reduce((a, x) => a + x.rents, 0));
   const expenses = round2(properties.reduce((a, x) => a + x.expenses, 0));
   return { properties, income, expenses, net: round2(income - expenses) };
+}
+
+/** The property sold: as buildRentals picks it (any but one bought this year). */
+function soldIndexOf(b: ReturnType<typeof drawBooks>, n: number, bought: Purchase | undefined, d: BuildingSaleDraw): number {
+  const last = bought && n >= 2 ? n - 1 : -1;
+  const others = Array.from({ length: n }, (_, i) => i).filter((i) => i !== last);
+  return others[Math.floor(d.which * others.length)];
 }
 
 /** Schedule A's lines in line order. */

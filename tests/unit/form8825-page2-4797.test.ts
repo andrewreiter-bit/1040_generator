@@ -3,6 +3,7 @@
  * a rental property, all recapture) for rental S corporations and partnerships (src/entity/common.ts,
  * buildRentals; src/fieldmaps/f1120s.ts, f4797.ts, f8825sa.ts).
  */
+import { computeReturn } from "../../src/tax/compute";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
@@ -89,23 +90,28 @@ test("Form 4797: fully depreciated furnishings sold for less than cost, all reca
     assert.match(s.description, new RegExp(`property ${propertyLabel(s.property)}$`));
     // The books: on line 10a and in its accumulated depreciation at January 1, gone by year end.
     const added = f.properties.find((q) => q.bought)?.building ?? 0;
-    assert.equal(x.books.begin.depreciable, r2(x.books.end.depreciable - added + s.cost), `${x.e.name}: line 10a at January 1`);
+    // A building sold the same year leaves too, at its cost less its depreciation to January 1.
+    const bs = f.buildingSale;
+    assert.equal(x.books.begin.depreciable, r2(x.books.end.depreciable - added + s.cost + (bs?.building ?? 0)), `${x.e.name}: line 10a at January 1`);
     const net = (b: typeof x.books.begin) => r2(b.depreciable - b.accumulatedDepreciation);
     const yearDep = r2(f.properties.reduce((a, q) => a + q.depreciation, 0));
-    assert.equal(net(x.books.begin), r2(net(x.books.end) - added + yearDep), `${x.e.name}: fully depreciated, so the net book value doesn't move`);
+    const buildingNet = bs ? r2(bs.building - bs.depreciation + bs.currentDepreciation) : 0;
+    assert.equal(net(x.books.begin), r2(net(x.books.end) - added + yearDep - (bs?.currentDepreciation ?? 0) + buildingNet), `${x.e.name}: fully depreciated, so the net book value doesn't move`);
     const doc = "partners" in x.e ? { partnership: x.e } : { sCorp: x.e };
     const view = { ...x.t, document: { source: x.t, ...doc } };
     const val = (key: string) => Object.values(map.fields).find((m) => m.key === key)!.value!(view);
-    for (const k of ["line20.A", "line24.A", "line25b.A", "line30", "line31", "line13", "line17"]) assert.equal(val(k), s.price.toFixed(2), `${x.e.name}: ${k}`);
+    for (const k of ["line20.A", "line24.A", "line25b.A", "line31", "line13", "line17"]) assert.equal(val(k), s.price.toFixed(2), `${x.e.name}: ${k}`);
+    // Line 30 adds a building's gain (column B) when one was sold too, and line 32 is that gain.
+    assert.equal(val("line30"), r2(s.price + (bs?.buildingGain ?? 0)).toFixed(2), `${x.e.name}: line30`);
     for (const k of ["line21.A", "line22.A", "line25a.A"]) assert.equal(val(k), s.cost.toFixed(2), `${x.e.name}: ${k}`);
     assert.equal(val("line23.A"), "0.00");
-    assert.equal(val("line32"), "0.00");
-    assert.equal(val("formula.f2_38"), "", "unused columns' formulas stay blank");
+    assert.equal(val("line32"), (bs?.buildingGain ?? 0).toFixed(2));
+    if (!f.buildingSale) assert.equal(val("line25b.B"), "", "unused columns' formulas stay blank");
     const f8825 = getFieldMap("f8825", 2025)!;
     assert.equal(Object.values(f8825.fields).find((m) => m.key === "line21")!.value!(view), s.price.toFixed(2));
   }
-  // An individual's packet that includes Form 4797 fills it as though it had no map.
-  assert.equal(map.appliesTo!(ALL[0].t), false);
+  // An individual's return uses it only for a K-1's net § 1231 gain (Part I).
+  for (const x of ALL.slice(0, 20)) assert.equal(map.appliesTo!(x.t), !!computeReturn(x.t).capital.form4797);
 });
 
 test("Form 4797 and Form 8825 line 21 reference lines: each names its own line, no anchor meets another", () => {

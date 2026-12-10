@@ -611,6 +611,10 @@ export interface ScheduleK1 {
   /** Box 8 / 7 / 3 and 9a / 8a / 4a: net short- and long-term capital gain (loss). */
   shortTermGain: number;
   longTermGain: number;
+  /** 1065 box 10 / 1120-S box 9: net section 1231 gain (a rental building the entity sold; see drawBuildingSale). */
+  section1231Gain?: number;
+  /** 1065 box 9c / 1120-S box 8c: unrecaptured section 1250 gain (the building's depreciation, within that gain). */
+  unrecaptured1250Gain?: number;
   /** 1065 box 13 code A / 1120-S box 12 code A: cash contributions (60%). */
   charitableCash: number;
   /** 1065 box 13 code H / 1120-S box 12 code H: investment interest expense. */

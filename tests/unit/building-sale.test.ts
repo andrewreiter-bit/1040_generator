@@ -1,0 +1,146 @@
+/**
+ * A rental building an entity sold during the year (Form 4797): the entity's Form 4797 (the building in Part III,
+ * its land on Part I line 2), Schedule K's net § 1231 gain and unrecaptured § 1250 gain, the household's K-1,
+ * and the 1040 side: Form 4797 Part I, Schedule D lines 11 and 19, the Unrecaptured Section 1250 Gain Worksheet,
+ * the Schedule D Tax Worksheet and Form 6251 Part III's 25% lines.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadProfile } from "../../src/faker/profiles";
+import { computeReturn, scheduleDTaxWorksheet } from "../../src/tax/compute";
+import { form6251 } from "../../src/tax/amt";
+import { cents } from "../../src/tax/rounding";
+import { partnerships } from "../../src/entity/partnership";
+import { sCorporations } from "../../src/entity/s-corp";
+import { FakeTaxpayer } from "../../src/faker/taxpayer";
+
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const sum = (xs: number[]) => r2(xs.reduce((a, b) => a + b, 0));
+const make = loadProfile("k1_investor");
+const HOUSEHOLDS = Array.from({ length: 40 }, (_, i) => make(100 + i, 2025));
+
+test("a household K-1's gains match its entity's Form 4797 and Schedule K, in both packets", () => {
+  let entities = 0;
+  for (const t of HOUSEHOLDS) {
+    const all = [
+      ...partnerships(t).flatMap((r) => ("partnership" in r ? [{ c: r.partnership as any, owners: r.partnership.partners as any[], gain: r.partnership.k.line10 ?? 0, u: r.partnership.k.line9c ?? 0 }] : [])),
+      ...sCorporations(t).flatMap((r) => ("corp" in r ? [{ c: r.corp as any, owners: r.corp.shareholders as any[], gain: r.corp.k.line9 ?? 0, u: r.corp.k.line8c ?? 0 }] : [])),
+    ];
+    for (const { c, owners, gain, u } of all) {
+      const bs = c.form8825?.buildingSale;
+      const k = t.k1s![c.k1Index];
+      const at = `seed ${t.seed} ${c.name}`;
+      if (!bs) {
+        assert.ok(!k.section1231Gain && !gain, `${at}: no sale, no § 1231 gain`);
+        continue;
+      }
+      entities++;
+      // Form 4797: the building's gain is price less adjusted basis; all straight-line, so no § 1250 recapture.
+      assert.equal(bs.buildingGain, r2(bs.buildingPrice - (bs.building - bs.depreciation)), `${at}: line 24`);
+      assert.equal(bs.landGain, r2(bs.landPrice - bs.land), `${at}: land, line 2 (g)`);
+      assert.equal(bs.gain, r2(bs.buildingGain + bs.landGain), `${at}: line 7`);
+      assert.ok(bs.buildingGain > 0 && bs.landGain > 0, `${at}: sold at a gain`);
+      assert.equal(bs.unrecaptured, Math.min(bs.depreciation, bs.buildingGain), `${at}: unrecaptured § 1250 gain`);
+      assert.ok(bs.currentDepreciation > 0 && bs.currentDepreciation < bs.depreciation, at);
+      const p = c.form8825.properties[bs.property];
+      assert.ok(p.sold && !p.bought && p.mortgage === 0 && p.interest === 0, `${at}: the sold property`);
+      assert.equal(p.depreciation, bs.currentDepreciation, `${at}: Form 8825 line 14`);
+      // Schedule K is the K-1s' sum, and each K-1 the owner's share.
+      assert.equal(gain, bs.gain, `${at}: Schedule K net § 1231 gain`);
+      assert.equal(u, bs.unrecaptured, `${at}: Schedule K unrecaptured § 1250 gain`);
+      assert.ok(Math.abs(sum(owners.map((o) => o.k1.section1231Gain ?? 0)) - gain) <= 0.01 * owners.length, `${at}: K-1s add up`);
+      const mine = owners.find((o) => o.household)!.k1;
+      assert.equal(mine.section1231Gain, k.section1231Gain, `${at}: the 1040 packet's K-1 is the entity's`);
+      assert.equal(mine.unrecaptured1250Gain, k.unrecaptured1250Gain, at);
+      assert.ok(Math.abs(k.section1231Gain! - r2(gain * k.ownershipPct / 100)) <= 0.01, `${at}: household share`);
+    }
+  }
+  assert.ok(entities >= 5, `${entities} entities with a building sale`);
+});
+
+test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 and 19, and the tax worksheet", () => {
+  let n = 0;
+  for (const t of HOUSEHOLDS) {
+    const gains = (t.k1s ?? []).filter((k) => k.section1231Gain);
+    const r = computeReturn(t);
+    const f = r.capital.form4797, d = r.capital.scheduleD;
+    if (!gains.length) { assert.equal(f, undefined); continue; }
+    n++;
+    const at = `seed ${t.seed}`;
+    assert.ok(f && d, at);
+    assert.equal(f.rows.length, gains.length, `${at}: one line 2 row per K-1`);
+    assert.equal(f.line7, sum(gains.map((k) => k.section1231Gain!)), `${at}: line 7`);
+    assert.equal(d.line11, f.line7, `${at}: Schedule D line 11`);
+    assert.equal(d.line15, r2(d.line8a.gain + d.line8b.gain + d.line9.gain + d.line10.gain + d.line11 + d.line12 + d.line13 + d.line14), `${at}: line 15`);
+    const w = d.unrecaptured1250;
+    if (d.bothGains) {
+      assert.ok(w, `${at}: the worksheet`);
+      assert.equal(w.line5, sum(gains.map((k) => k.unrecaptured1250Gain ?? 0)), `${at}: worksheet line 5`);
+      assert.equal(w.line7, Math.min(w.line6, f.line7), `${at}: worksheet line 7`);
+      assert.equal(d.line19, w.line18, `${at}: Schedule D line 19`);
+      assert.ok(d.line19 >= 0 && d.line19 <= w.line5, at);
+    } else assert.equal(d.line19, 0, at);
+    const s = r.worksheets.scheduleDTax;
+    if (d.line19 > 0 && r.taxableIncome > 0) {
+      assert.ok(s, `${at}: Schedule D Tax Worksheet`);
+      assert.equal(s.line11, d.line19, at);
+      assert.ok(s.line47 <= s.line46, at);
+      assert.equal(r.worksheets.qdcg, undefined, `${at}: not the Qualified Dividends worksheet too`);
+      const p3 = r.form6251.partIII;
+      if (p3) assert.equal(p3.l14, d.line19, `${at}: Form 6251 line 14`);
+    }
+  }
+  assert.ok(n >= 10, `${n} households with a K-1 § 1231 gain`);
+});
+
+test("passive K-1 rental losses are freed by the same activity's § 1231 gain (Form 8582)", () => {
+  let n = 0;
+  for (const t of HOUSEHOLDS) {
+    const r = computeReturn(t);
+    if (!r.k1 || !r.form8582) continue;
+    const offset = r.scheduleE?.columns.length ?? 0;
+    r.k1.activities.forEach((a, j) => {
+      const g = t.k1s![a.k1].section1231Gain ?? 0;
+      if (a.kind !== "rental" || a.cls === "nonpassive" || !g) return;
+      const act = r.form8582!.activities[offset + j];
+      n++;
+      assert.equal(act.net, r2(a.net + g), `seed ${t.seed} activity ${j}`);
+      if (a.net < 0 && g >= -a.net) assert.equal(act.unallowed, 0, `seed ${t.seed}: a gain at least the loss frees it`);
+    });
+  }
+  assert.ok(n >= 3, `${n} passive rental activities with a gain`);
+});
+
+// Single, 2025: $500,000 taxable, $200,000 net long-term gain (Schedule D lines 15 and 16), $80,000 of it
+// unrecaptured § 1250 gain. Hand-worked from the 2025 Schedule D instructions.
+const SINGLE = { taxYear: 2025, filingStatus: "Single" } as unknown as FakeTaxpayer;
+const SCHD = { line15: 200_000, line16: 200_000, line19: 80_000 };
+
+test("Schedule D Tax Worksheet: unrecaptured § 1250 gain at 25%, the rest at 15%", () => {
+  const w = scheduleDTaxWorksheet(500_000, 0, undefined, SCHD, SINGLE, cents);
+  const expect: Record<string, number> = {
+    line7: 200_000, line9: 200_000, line10: 200_000, line11: 80_000, line12: 80_000, line13: 120_000, line14: 380_000,
+    line15: 48_350, line16: 48_350, line17: 48_350, line18: 300_000, line19: 197_300, line20: 197_300, line21: 300_000, line22: 0,
+    line23: 120_000, line25: 120_000, line27: 500_000, line28: 300_000, line29: 200_000, line30: 120_000, line31: 18_000, line32: 120_000,
+    line33: 0, line34: 0, line35: 80_000, line36: 500_000, line37: 500_000, line38: 0, line39: 80_000, line40: 20_000,
+    // 2025 single brackets on $300,000: 1,192.50 + 4,386 + 12,072.50 + 22,548 + 17,032 + 17,316.25.
+    line44: 74_547.25, line45: 112_547.25,
+  };
+  for (const [k, v] of Object.entries(expect)) assert.equal(w[k as keyof typeof w], v, k);
+  assert.equal(w.line47, Math.min(112_547.25, w.line46!));
+});
+
+test("Form 6251 Part III: Schedule D line 19 taxed at 25% (lines 35-37)", () => {
+  const f = form6251(SINGLE, {
+    agi: 515_750, totalDeductions: 15_750, isoAdjustment: 0, seniorDeduction: 0, itemizes: false, scheduleALine7: 0, standardDeduction: 15_750,
+    taxableIncome: 500_000, qualifiedDividends: 0, netCapitalGain: 200_000, regularTax: 112_547.25, excessAptc: 0, R: cents,
+    scheduleD: { line19: 80_000, line10: 200_000, line13: 120_000, line14: 380_000, line21: 300_000 },
+  });
+  assert.equal(f.line6, 427_650);   // $515,750 less the $88,100 exemption
+  const p = f.partIII!;
+  assert.deepEqual([p.l13, p.l14, p.l15, p.l16, p.l17], [120_000, 80_000, 200_000, 200_000, 227_650]);
+  assert.deepEqual([p.l20, p.l21, p.l22, p.l24, p.l27, p.l30, p.l31, p.l32, p.l33], [380_000, 0, 120_000, 120_000, 300_000, 120_000, 18_000, 120_000, 0]);
+  assert.deepEqual([p.l35, p.l36, p.l37], [347_650, 80_000, 20_000]);
+  assert.equal(p.l18, 59_189);   // 26% of $227,650
+  assert.equal(p.l38, 97_189);
+});

@@ -414,6 +414,11 @@ export function capitalGainsThresholds(taxYear: number, status: FilingStatus): {
   return { zeroMax: c.capitalGainsZeroMax[k], fifteenMax: c.capitalGainsFifteenMax[k] };
 }
 
+/** The top of the 24% bracket: the Schedule D Tax Worksheet's line 19 ($197,300 / $394,600 for 2025). */
+export function top24(taxYear: number, status: FilingStatus): number {
+  return yearConstants(taxYear).brackets[statusKey(status)][3];
+}
+
 /** Exact tax from the rate schedule (Tax Computation Worksheet), in cents. */
 export function scheduleTax(taxableIncome: number, taxYear: number, status: FilingStatus): number {
   const limits = yearConstants(taxYear).brackets[statusKey(status)];

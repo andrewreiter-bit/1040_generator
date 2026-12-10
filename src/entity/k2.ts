@@ -36,7 +36,7 @@ import type { PartnershipReturn } from "./partnership";
 export type Col = "a" | "c" | "f" | "g";
 export type Cells = Partial<Record<Col, number>>;
 export interface CountryRow { country: string; cells: Cells }
-export type IncomeLine = "1" | "2" | "3" | "6" | "7" | "8" | "11" | "12";
+export type IncomeLine = "1" | "2" | "3" | "6" | "7" | "8" | "11" | "12" | "15";
 export type DeductionLine = "25" | "26" | "27" | "28" | "33" | "34" | "37" | "38" | "41" | "42" | "43";
 export type AssetLine = "1" | "6a" | "6b" | "6c" | "6d";
 export interface TaxRow {
@@ -76,6 +76,8 @@ type Pair = { us: number; foreign: number };
 interface Base {
   sales: number; services: number; rents: number; gp: number;
   interest: Pair; divOrdinary: Pair; divQualified: Pair; st: number; lt: number;
+  /** Net § 1231 gain (a rental building sold): line 15, U.S. source. */
+  s1231: number;
   expenses: number; rentDep: number; rentOther: number; dep: number; charity: number;
   /** Interest expense: column (c) for a limited partner under 10%, (f) otherwise. */
   bizInt: { c: number; f: number }; invInt: { c: number; f: number }; pasInt: { c: number; f: number };
@@ -105,6 +107,7 @@ function build(b: Base, countries: { div: string; int: string }, rows: Omit<TaxR
   put("8", withForeign(b.divQualified, countries.div));
   put("11", us(Math.max(0, b.st)));
   put("12", us(Math.max(0, b.lt)));
+  put("15", us(Math.max(0, b.s1231)));
   const line5 = b.gp ? { a: b.gp, g: b.gp } : undefined;
   const allRows = Object.values(income).flat() as CountryRow[];
   const line24 = sumCells([...allRows.map((x) => x.cells), ...(line5 ? [line5] : [])]);
@@ -230,7 +233,7 @@ export function foreignReporting(t: FakeTaxpayer, k1Index: number, c: Partnershi
     return {
       sales: pick("sales"), services: pick("services"), rents: pick("rents"), gp: pk.guaranteedPayments,
       interest: interestP[i], divOrdinary: ordP[i], divQualified: qualP[i],
-      st: pk.shortTermGain, lt: pk.longTermGain,
+      st: pk.shortTermGain, lt: pk.longTermGain, s1231: pk.section1231Gain ?? 0,
       expenses: pick("expenses"), rentDep: pick("rentDep"), rentOther: pick("rentOther"), dep: pick("dep"), charity: pk.charitableCash,
       bizInt: interestCol(pick("bizInt"), i), invInt: interestCol(pk.investmentInterest, i), pasInt: interestCol(pick("pasInt"), i),
       ...(needAssets ? { assets: { total: pick("total"), foreign: pick("foreign"), domesticInvestment: pick("domestic"), rental: !!c.form8825 } } : {}),
@@ -245,7 +248,7 @@ export function foreignReporting(t: FakeTaxpayer, k1Index: number, c: Partnershi
   const total: Base = {
     sales: add((b) => b.sales), services: add((b) => b.services), rents: add((b) => b.rents), gp: add((b) => b.gp),
     interest: pair((b) => b.interest), divOrdinary: pair((b) => b.divOrdinary), divQualified: pair((b) => b.divQualified),
-    st: k.line8, lt: k.line9a, expenses: add((b) => b.expenses), rentDep: add((b) => b.rentDep), rentOther: add((b) => b.rentOther),
+    st: k.line8, lt: k.line9a, s1231: k.line10 ?? 0, expenses: add((b) => b.expenses), rentDep: add((b) => b.rentDep), rentOther: add((b) => b.rentOther),
     dep: add((b) => b.dep), charity: add((b) => b.charity), bizInt: cf((b) => b.bizInt), invInt: cf((b) => b.invInt), pasInt: cf((b) => b.pasInt),
     ...(needAssets ? { assets: { total: add((b) => b.assets!.total), foreign: add((b) => b.assets!.foreign), domesticInvestment: add((b) => b.assets!.domesticInvestment), rental: !!c.form8825 } } : {}),
     taxes: [add((b) => b.taxes[0]), add((b) => b.taxes[1])],

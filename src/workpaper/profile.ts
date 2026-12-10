@@ -313,11 +313,12 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     if (form === "1065") {
       put("1", k.ordinaryIncome); put("2", k.rentalRealEstate); put("4c", k.guaranteedPayments); put("5", k.interest);
       put("6a", k.ordinaryDividends); put("6b", k.qualifiedDividends); put("8", k.shortTermGain); put("9a", k.longTermGain); put("21", k.foreignTaxPaid);
+      put("9c", k.unrecaptured1250Gain ?? 0); put("10", k.section1231Gain ?? 0);
       code("13", "A", k.charitableCash, "Cash contributions (60%)"); code("13", "H", k.investmentInterest, "Investment interest expense");
       code("14", "A", k.selfEmploymentEarnings, "Net earnings from self-employment"); code("19", "A", k.distributions, "Cash and marketable securities");
     } else if (form === "1120S") {
       put("1", k.ordinaryIncome); put("2", k.rentalRealEstate); put("4", k.interest); put("5a", k.ordinaryDividends); put("5b", k.qualifiedDividends);
-      put("7", k.shortTermGain); put("8a", k.longTermGain);
+      put("7", k.shortTermGain); put("8a", k.longTermGain); put("8c", k.unrecaptured1250Gain ?? 0); put("9", k.section1231Gain ?? 0);
       code("12", "A", k.charitableCash, "Cash contributions (60%)"); code("12", "H", k.investmentInterest, "Investment interest expense");
       code("16", "D", k.distributions, "Distributions");
     } else {
@@ -336,6 +337,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     if (k.qbi) out.statement = { style: "software", sec199a: [{ activity: k.entityName, ordinary: k.qbi.qbi, w2_wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb }] };
     return out;
   });
+  if ((t.k1s ?? []).some((k) => k.section1231Gain)) notCarried.push("K-1 net section 1231 gain (1065 box 10, 1120-S box 9): printed, but the skill leaves it out of Form 4797 and Schedule D (line 11, and line 19's unrecaptured section 1250 gain)");
   if ((t.k1s ?? []).some((k) => k.guaranteedPayments)) notCarried.push("K-1 guaranteed payments (1065 box 4c): printed, but the skill leaves them out of Schedule E");
   if ((t.k1s ?? []).some((k) => k.type === "trust" && k.rentalRealEstate)) notCarried.push("Estate/trust K-1 rental income (1041 box 7): the skill leaves it out of Schedule E");
 

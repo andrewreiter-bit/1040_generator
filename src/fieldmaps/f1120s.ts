@@ -110,6 +110,9 @@ function f1120s(): FieldMap {
   k(10, "K5b", (c) => c.k.line5b);
   k(12, "K7", (c) => c.k.line7);
   k(13, "K8a", (c) => c.k.line8a);
+  // A rental building sold (Form 4797): 8c within line 9's net § 1231 gain.
+  k(15, "K8c", (c) => c.k.line8c ?? 0);
+  k(16, "K9", (c) => c.k.line9 ?? 0);
   k(20, "K12a", (c) => c.k.line12a);
   k(22, "K12c", (c) => c.k.line12c);
   k(46, "K16d", (c) => c.k.line16d);

@@ -190,10 +190,12 @@ No Form 8582 when the exception applies (line-1 activities only, loss ≤ $25,00
   - Schedule E Part II (line 28, columns (g)–(k)) and Part III (line 33), then line 41 to Schedule 1 line 5.
   - Passive activities go through Form 8582 with the rentals. Material participation makes a business nonpassive, and a limited partner can't actively participate.
   - Interest and dividends add to lines 2b, 3a and 3b and appear on Schedule B under the entity's name. Capital gains go to Schedule D lines 5 and 12.
+  - A net § 1231 gain (1065 box 10, 1120-S box 9; a rental building the entity sold) is a Form 4797 Part I line 2 row ("<entity> K-1"), then line 7 to Schedule D line 11. Lines 8 and 9 stay blank (no § 1231 losses in the five years before). The unrecaptured § 1250 gain (box 9c, 8c) is line 5 of the Unrecaptured Section 1250 Gain Worksheet, which gives Schedule D line 19 when lines 15 and 16 are both gains; Form 1040 line 16 is then the Schedule D Tax Worksheet (25% on that gain), and Form 6251 Part III uses lines 13, 14 and 21 of it (lines 35 to 37). The gain is passive income of the K-1's rental activity on Form 8582, and Form 7203 line 3h for an S corporation. It isn't investment property, so Form 4952 lines 4d and 4e leave it out.
   - Box 14 code A goes to Schedule SE line 2. Cash gifts go to Schedule A (and the 2026 line 12f). Investment interest goes to Form 4952. The § 199A amounts add rows to Form 8995 or 8995-A. Foreign taxes go to Schedule 3 line 1, within the $300 / $600 election.
 - **Documents.**
   - One K-1 per entity: `f1065sk1`, `f1120ssk1` and `f1041sk1`. irs.gov publishes the 1120-S K-1 as `f1120ssk.pdf`.
   - Form 7203 for each S corporation with a loss, deduction or distribution.
+  - Form 4797 (Part I only) for a K-1's net § 1231 gain, with the Schedule D Tax Worksheet behind Form 1040 and the Unrecaptured Section 1250 Gain Worksheet behind Schedule D (`--worksheets`).
   - Schedule E page 2. More than four partnership or S corporation K-1s, or more than two trust K-1s, add continuation copies of Schedule E, with totals on the first copy only.
   - `fill:common` includes all of these.
 - **Draws** (`src/faker/k1.ts`).
