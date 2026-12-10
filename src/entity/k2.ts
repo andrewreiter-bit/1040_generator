@@ -172,7 +172,8 @@ export function foreignReporting(t: FakeTaxpayer, k1Index: number, c: Partnershi
   const D = Math.min(r(taxDiv / DIVIDEND_RATE), k.line6a), I = Math.min(r(taxInt / INTEREST_RATE), k.line5);
   const qD = k.line6a ? Math.min(r((D * k.line6b) / k.line6a), k.line6b) : 0, nD = Math.min(r(D - qD), r(k.line6a - k.line6b));
 
-  // Business, rental and portfolio amounts behind page 1, Form 8825 and Schedule K.
+  // Business, rental and portfolio amounts behind page 1, Form 8825 and Schedule K. Gross rental real estate
+  // income includes Form 8825 line 21 (the Form 4797 gain on furnishings sold out of a property).
   const product = !!c.form1125A;
   const income = c.page1.totalIncome;
   const props = c.form8825?.properties ?? [];
@@ -204,7 +205,7 @@ export function foreignReporting(t: FakeTaxpayer, k1Index: number, c: Partnershi
   const shares = (total: number) => { const h = r(total * p); return [h, ...split(total, h, wts)]; };
   const lpSmall = c.partners.map((x) => !x.general && x.pct < 10);
   const byPct = Object.fromEntries(Object.entries({
-    sales: product ? income : 0, services: product ? 0 : income, rents: c.form8825?.income ?? 0,
+    sales: product ? income : 0, services: product ? 0 : income, rents: r((c.form8825?.income ?? 0) + (c.form8825?.sale?.price ?? 0)),
     expenses: r(c.page1.totalDeductions - c.page1.interest - c.page1.depreciation),
     rentDep, rentOther: r((c.form8825?.expenses ?? 0) - rentDep - rentInt), dep: c.page1.depreciation,
     bizInt: c.page1.interest, pasInt: rentInt,

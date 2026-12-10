@@ -538,6 +538,8 @@ export interface DocumentContext {
   partnership?: import("../entity/partnership").PartnershipReturn;
   /** Schedule K-3 (Form 1065): which partner (index into partnership.partners) this copy is for. */
   partnerIndex?: number;
+  /** Schedule A (Form 8825): 0 for properties A–D (Form 8825 page 1), 1 for properties 5–8 (page 2). */
+  propertyPage?: number;
   /** Index into computeReturn(source).scheduleC. */
   scheduleCIndex?: number;
   /** Whose Schedule SE this is. */

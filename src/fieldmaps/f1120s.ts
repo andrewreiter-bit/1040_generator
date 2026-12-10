@@ -9,7 +9,7 @@
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
 import type { BalanceSheet, SCorpReturn } from "../entity/s-corp";
-import type { Form8825 } from "../entity/common";
+import { propertyLabel, type Form8825 } from "../entity/common";
 import { BLANK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 
 const corp = (t: FakeTaxpayer): SCorpReturn | undefined => t.document?.sCorp;
@@ -216,7 +216,12 @@ function f1125e(): FieldMap {
 type Lessor = { name: string; ein: string; form8825?: Form8825 };
 const lessor = (t: FakeTaxpayer): Lessor | undefined => t.document?.sCorp ?? t.document?.partnership;
 
-/** Form 8825, page 1: a rental corporation's or partnership's properties A–D. Page 2 (properties 5–8) stays blank. */
+/**
+ * Form 8825: a rental corporation's or partnership's properties, A–D on page 1 and 5–8 on page 2 (whose rows
+ * and columns are numbered: the property number goes in each row's and column's two-digit box). Page 2 is
+ * kept only when there are more than four properties (scripts/fill-1065.ts, fill-1120s.ts). Line 21 is the
+ * gain from Form 4797 on furnishings sold out of a property; line 22a is never used here.
+ */
 function f8825(): FieldMap {
   const fields: Record<string, MappedField> = {};
   const add = (path: string, key: string, value: (c: Lessor) => string, text = false) => {
@@ -224,18 +229,10 @@ function f8825(): FieldMap {
   };
   type P = Form8825["properties"][number];
   const prop = (c: Lessor, i: number): P | undefined => c.form8825!.properties[i];
-  const COL = ["A", "B", "C", "D"];
   add("Page1.f1_1", "name", (c) => c.name, true);
   add("Page1.f1_2", "ein", (c) => c.ein, true);
-  COL.forEach((col, i) => {
-    const n = 3 + i * 5, row = `Page1.Table_Line1.Row${col}`;
-    add(`${row}.Col_a.f1_${n}`, `line1.${col}.address`, (c) => prop(c, i)?.address ?? BLANK, true);
-    add(`${row}.Col_b.f1_${n + 1}`, `line1.${col}.type`, (c) => (prop(c, i) ? String(prop(c, i)!.type) : BLANK), true);
-    add(`${row}.Col_c.f1_${n + 2}`, `line1.${col}.otherInfo`, () => BLANK, true);
-    add(`${row}.Col_d.f1_${n + 3}`, `line1.${col}.fairRentalDays`, (c) => (prop(c, i) ? String(prop(c, i)!.fairRentalDays) : BLANK), true);
-    add(`${row}.Col_e.f1_${n + 4}`, `line1.${col}.personalUseDays`, (c) => (prop(c, i) ? "0" : BLANK), true);
-  });
-  // [row, first field, line, value]; line 14's column A field is named f1_99 in the PDF, like line 19's.
+  // [row, first field on page 1, line, value]; line 14's column A field is named f1_99 in the PDF, like line 19's.
+  // On page 2 the lines run in the same order, four fields each from f2_29.
   const lines: Array<[string, number, string, ((x: P) => number) | null]> = [
     ["Line2a", 23, "2a", (x) => x.rents], ["Line2b", 27, "2b", null], ["Line2c", 31, "2c", (x) => x.rents],
     ["Line3", 35, "3", (x) => x.advertising], ["Line4", 39, "4", null], ["Line5", 43, "5", (x) => x.cleaning], ["Line6", 47, "6", null],
@@ -244,17 +241,40 @@ function f8825(): FieldMap {
     ["Line13", 75, "13", (x) => x.wages], ["Line14", 79, "14", (x) => x.depreciation], ["Line15", 83, "15", null], ["Line16", 87, "16", null],
     ["Line17", 91, "17", (x) => x.other ?? 0], ["Line18", 95, "18", (x) => x.expenses], ["Line19", 99, "19", (x) => x.net],
   ];
-  for (const [row, first, line, v] of lines) COL.forEach((col, i) => {
-    const n = line === "14" && i === 0 ? 99 : first + i;
-    add(`Page1.Table_Lines2-17.${row}.f1_${n}`, `line${line}.${col}`, (c) => {
-      const x = prop(c, i);
-      if (!x || !v) return BLANK;
-      return line === "19" ? money(v(x)) : amt(v(x));
+  for (let i = 0; i < 8; i++) {
+    const label = propertyLabel(i), page2 = i >= 4, j = i % 4;
+    const has = (c: Lessor) => !!prop(c, i);
+    let row: string, cols: string[];
+    if (!page2) {
+      const n = 3 + j * 5;
+      row = `Page1.Table_Line1.Row${label}`;
+      cols = [0, 1, 2, 3, 4].map((k) => `f1_${n + k}`);
+    } else {
+      const n = 1 + j * 6;
+      row = `Page2.Table_Line1.Row${j + 1}`;
+      // The row's property number, and the column heading over lines 2a to 19.
+      add(`${row}.f2_${n}`, `line1.${label}.number`, (c) => (has(c) ? label : BLANK), true);
+      add(`Page2.Table_Lines2-17.HeaderRow.f2_${25 + j}`, `property.${label}`, (c) => (has(c) ? label : BLANK), true);
+      cols = [1, 2, 3, 4, 5].map((k) => `f2_${n + k}`);
+    }
+    add(`${row}.Col_a.${cols[0]}`, `line1.${label}.address`, (c) => prop(c, i)?.address ?? BLANK, true);
+    add(`${row}.Col_b.${cols[1]}`, `line1.${label}.type`, (c) => (has(c) ? String(prop(c, i)!.type) : BLANK), true);
+    add(`${row}.Col_c.${cols[2]}`, `line1.${label}.otherInfo`, () => BLANK, true);
+    add(`${row}.Col_d.${cols[3]}`, `line1.${label}.fairRentalDays`, (c) => (has(c) ? String(prop(c, i)!.fairRentalDays) : BLANK), true);
+    add(`${row}.Col_e.${cols[4]}`, `line1.${label}.personalUseDays`, (c) => (has(c) ? "0" : BLANK), true);
+    lines.forEach(([name, first, line, v], k) => {
+      const field = page2 ? `Page2.Table_Lines2-17.${name}.f2_${29 + 4 * k + j}` : `Page1.Table_Lines2-17.${name}.f1_${line === "14" && j === 0 ? 99 : first + j}`;
+      add(field, `line${line}.${label}`, (c) => {
+        const x = prop(c, i);
+        if (!x || !v) return BLANK;
+        return line === "19" ? money(v(x)) : amt(v(x));
+      });
     });
-  });
+  }
   add("Page1.f1_103", "line20a", (c) => money(c.form8825!.income));
   add("Page1.f1_104", "line20b", (c) => money(c.form8825!.expenses));
-  for (const n of [105, 106, 107, 108, 109, 110, 111, 112]) add(`Page1.f1_${n}`.replace(/f1_(10[7-9]|11[0-2])$/, (m) => {
+  add("Page1.f1_105", "line21", (c) => (c.form8825!.sale ? money(c.form8825!.sale.price) : BLANK));
+  for (const n of [106, 107, 108, 109, 110, 111, 112]) add(`Page1.f1_${n}`.replace(/f1_(10[7-9]|11[0-2])$/, (m) => {
     const k = Number(m.slice(3)); const item = Math.floor((k - 107) / 2) + 1;
     return `Table_Line22b.Item${item}.${m}`;
   }), `page1.f1_${n}`, () => BLANK, true);

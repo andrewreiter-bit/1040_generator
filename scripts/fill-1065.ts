@@ -67,7 +67,11 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   if (c.m3) await fill("f1065sc", { ...t, document: { source: t, partnership: c } }, `Schedule C (Form 1065) (${c.name})`, `p${n}_sc`, 1, 1);
   const f1125a = c.form1125A ? await fill("f1125a", { ...t, document: { source: t, partnership: c } }, `Form 1125-A (${c.name})`, `p${n}_a`, 1, 1) : undefined;
   const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, partnership: c } }, `Form 8825 (${c.name})`, `p${n}_r`, 1, 1) : undefined;
-  if (c.form8825?.properties.some((x) => x.other)) await fill("f8825sa", { ...t, document: { source: t, partnership: c } }, `Schedule A (Form 8825) (${c.name})`, `p${n}_ra`, 1, 1);
+  // Schedule A (Form 8825): a second copy for properties 5–8 (Form 8825 page 2) when they have other deductions.
+  const saPages = [0, 1].filter((k) => c.form8825?.properties.slice(4 * k, 4 * k + 4).some((x) => x.other));
+  for (const [j, k] of saPages.entries()) await fill("f8825sa", { ...t, document: { source: t, partnership: c, propertyPage: k } },
+    `Schedule A (Form 8825) (${c.name})${k ? " (properties 5–8)" : ""}`, `p${n}_ra${k ? "2" : ""}`, j + 1, saPages.length);
+  if (c.form8825?.sale) await fill("f4797", { ...t, document: { source: t, partnership: c } }, `Form 4797 (${c.name})`, `p${n}_s`, 1, 1);
   if (c.scheduleD) await fill("f1065sd", { ...t, document: { source: t, partnership: c } }, `Schedule D (Form 1065) (${c.name})`, `p${n}_sd`, 1, 1);
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, partnership: c } }, `Form 4562 (${c.name})`, `p${n}_d`, 1, 1);
   // Schedule K-2, then each partner's K-3 behind its K-1 (src/entity/k2.ts).
@@ -99,7 +103,8 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   // Form 1125-A's second and third pages are its instructions. Form 8825's page 2 lists properties 5 to 8; with
   // four or fewer it isn't attached. (Trimmed once flattened: copying the page out drops the form's fields.)
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
-  if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
+  // Form 8825 page 2 only for properties 5–8.
+  if (f8825) { const keep = c.form8825!.properties.length > 4 ? [0, 1] : [0]; await keepPages(f8825.outputPath, keep); f8825.keptPages = keep; }
   // Under $50 million of assets Schedule M-1 replaces Parts II and III, so only page 1 is kept.
   if (m3 && !c.m3?.parts) { await keepPages(m3.outputPath, [0]); m3.keptPages = [0]; }
   // Form 8916-A's last two pages are its instructions.

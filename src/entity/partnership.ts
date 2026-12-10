@@ -48,7 +48,7 @@ import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
 import { ForeignReporting, foreignReporting } from "./k2";
-import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, money, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, SaleDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, drawSale, money, propertyLabel, productOf, round2, split } from "./common";
 
 export interface Partner {
   firstName: string;
@@ -151,13 +151,14 @@ export type M3Line = { a?: number; b?: number; c?: number; d?: number };
  *   - guaranteed payments (Part III line 9): a book expense in (a); income on Schedule K line 4, so (c) is
  *     its negative and (d), the page 1 or Form 8825 deduction less Schedule K line 4, is zero;
  *   - capital gains (lines 21a to 21c): the book gain on line 21a column (a), reversed in column (b), and the
- *     gross gains and losses from Schedule D on lines 21b and 21c, in columns (b) and (d).
+ *     gross gains and losses from Schedule D on lines 21b and 21c, in columns (b) and (d); a rental
+ *     partnership's Form 4797 gain (furnishings sold) in line 21a's book gain and on line 21d.
  * Part II line 25 holds everything else (receipts, rents and the other expenses, and foreign taxes, which
  * are withholding), so line 26 column (d) is the Analysis of Net Income line 1 and column (a) is Part I line 11.
  * Part II income is positive; Part III expenses are positive, and line 31 enters Part II line 24 negated.
  */
 export interface ScheduleM3Parts {
-  part2: Partial<Record<"6" | "11" | "15" | "21a" | "21b" | "21c" | "23" | "24" | "25" | "26", M3Line>>;
+  part2: Partial<Record<"6" | "11" | "15" | "21a" | "21b" | "21c" | "21d" | "23" | "24" | "25" | "26", M3Line>>;
   part3: Partial<Record<"9" | "13" | "25" | "26" | "27" | "31", M3Line>>;
 }
 
@@ -346,6 +347,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   // deductions (Schedule A (Form 8825)) are dropped first, the same way.
   const purchase = drawPurchase(t, k1Index);
   const other = drawOtherDeductions(t, k1Index);
+  const sale = drawSale(t, k1Index);
   let built: PartnershipResult | undefined;
   for (const p of purchase && b.properties >= 2 ? [purchase, undefined] : [undefined]) {
     for (const o of other ? [other, undefined] : [undefined]) {
@@ -374,7 +376,8 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   let act: readonly [string, string, string];
   if (rental) {
     // A property bought during the year was bought for cash: the debt (item K) is the same at both dates.
-    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought, { other, guaranteedPayments: gpTotal });
+    form8825 = buildRentals(b, totals.rentalRealEstate, 0, pState, debt, bought,
+      { other, guaranteedPayments: gpTotal, ...(sale ? { sale: { draw: sale, taxYear: t.taxYear } } : {}) });
     page1 = {
       grossReceipts: 0, returns: 0, balance: 0, totalIncome: 0, salaries: 0, guaranteedPayments: 0, repairs: 0, badDebts: 0, rents: 0,
       taxes: 0, interest: 0, depreciation: 0, retirement: 0, benefits: 0, totalDeductions: 0, ordinary: 0,
@@ -386,7 +389,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     land = add((x) => x.land);
     const i = props.findIndex((x) => x.bought);
     if (i >= 0) {
-      form4562 = buildRentalForm4562(props[i], String.fromCharCode(65 + i));
+      form4562 = buildRentalForm4562(props[i], propertyLabel(i));
       additions = props[i].building;
     }
     landB = i >= 0 ? round2(land - props[i].land) : land;
@@ -458,11 +461,13 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const notesLongTerm = round2(recourseTotal - notesCurrent);
   const nonrecourse = round2(totals.nonrecourse + totals.qualifiedNonrecourse);
   const arB = round2(ar * b.beginAr), allowanceB = round2(allowance * b.beginAr);
-  const accB = round2(accEnd - depreciation);
+  // Furnishings sold during the year (Form 4797) were fully depreciated: on the books at January 1 only.
+  const disposed = form8825?.sale?.cost ?? 0;
+  const accB = round2(accEnd - depreciation + disposed);
   const capital = (key: "beginning" | "ending") => round2(partners.reduce((a, x) => a + x.k1.capitalAccount![key], 0));
   const [invB, invE] = form1125A ? [form1125A.line1, form1125A.line7] : [0, 0];
   const noncashEnd = round2(ar - allowance + invE + depreciable - accEnd + land);
-  const depreciableB = round2(depreciable - additions);
+  const depreciableB = round2(depreciable - additions + disposed);
   const noncashB = round2(arB - allowanceB + invB + depreciableB - accB + landB);
   // More capital from the made-up partners when the property needs more than capital and debt provide.
   const short = round2(Math.max(0, b.minCash - (debt + capital("ending") - noncashEnd), b.minCash - (debt + capital("beginning") - noncashB)));
@@ -537,13 +542,16 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     const cogs = form1125A?.line8 ?? 0;
     put2("15", cogs ? { a: round2(-cogs), d: round2(-cogs) } : undefined);
     const gains = [kk.line8, kk.line9a];
-    const book = round2(gains[0] + gains[1]);
+    // Furnishings sold out of a rental property (Form 4797 line 17, on Form 8825 line 21): the same gain on the books.
+    const sold = form8825?.sale?.price ?? 0;
+    const book = round2(gains[0] + gains[1] + sold);
     const gross = round2(gains.filter((g) => g > 0).reduce((a, g) => a + g, 0));
     const losses = round2(gains.filter((g) => g < 0).reduce((a, g) => a + g, 0));
-    if (gains.some((g) => g)) {
+    if (gains.some((g) => g) || sold) {
       put2("21a", book ? { a: book, b: round2(-book) } : undefined);
       put2("21b", gross ? { b: gross, d: gross } : undefined);
       put2("21c", losses ? { b: losses, d: losses } : undefined);
+      put2("21d", sold ? { b: sold, d: sold } : undefined);
     }
     const items = { ...part2 };
     part2["23"] = { a: col("a", items), b: col("b", items), c: col("c", items), d: col("d", items) };
