@@ -79,7 +79,7 @@ export const isAmount = (s: string | undefined) => !!s && /^-?[\d,]+(\.\d+)?$/.t
 
 /** Field names in `doc` holding the given map key or IRS line, with a non-empty value. */
 export async function fieldsFor(doc: Doc, taxYear: number, by: { key?: string; line?: string }): Promise<string[]> {
-  const map = getFieldMap(doc.formId, taxYear);
+  const map = doc.unmapped ? undefined : getFieldMap(doc.formId, taxYear);
   let defs: Array<{ pdfFieldName: string; lineNumber?: string }> = [];
   try { defs = (await loadTemplate(doc.formId)).fields; } catch { defs = []; }
   return defs
@@ -130,7 +130,7 @@ export async function injectErrors(args: {
 
     const remove = async (d: Doc): Promise<Omit<InjectedError, "id" | "household" | "type">> => {
       // The amounts it would have shown, by IRS line (first copy wins; copies repeat the same values).
-      const map = getFieldMap(d.formId, taxYear);
+      const map = d.unmapped ? undefined : getFieldMap(d.formId, taxYear);
       let defs: Array<{ pdfFieldName: string; lineNumber?: string }> = [];
       try { defs = (await loadTemplate(d.formId)).fields; } catch { defs = []; }
       const amounts: Record<string, string> = {};

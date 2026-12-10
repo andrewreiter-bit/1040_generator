@@ -23,6 +23,8 @@ export interface FillResult {
   calculatedCount: number;
   /** Fields whose value came from a per-year field map. */
   mappedCount: number;
+  /** The form has a field map, but not for this view (FieldMap.appliesTo), so none was used. */
+  unmapped?: boolean;
   warnings: string[];
   /** pdfFieldName → value written ("Yes"/"Off" for checkboxes). */
   fieldValues: Record<string, string>;
@@ -91,7 +93,8 @@ export async function fillForm(
     );
   }
 
-  const fieldMap = getFieldMap(template.formId, taxpayer.taxYear);
+  const found = getFieldMap(template.formId, taxpayer.taxYear);
+  const fieldMap = found && (!found.appliesTo || found.appliesTo(taxpayer)) ? found : undefined;
 
   // Numeric values of filled fields — used for formula evaluation
   const filledValues = new Map<string, number>();
@@ -227,6 +230,7 @@ export async function fillForm(
     skippedCount,
     calculatedCount,
     mappedCount,
+    ...(found && !fieldMap ? { unmapped: true } : {}),
     warnings,
     fieldValues,
   };

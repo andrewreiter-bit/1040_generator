@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
 import { sCorporations } from "../../src/entity/s-corp";
 import { partnerships } from "../../src/entity/partnership";
-import type { Form4562, Form8825 } from "../../src/entity/common";
+import { propertyLabel, type Form4562, type Form8825 } from "../../src/entity/common";
 import { getFieldMap } from "../../src/fieldmaps";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -85,7 +85,8 @@ test("Form 4562: the additions are within the K-1's UBIA and grow Schedule L's d
     assert.ok(e.accumulated[0] >= 0 && e.accumulated[1] <= e.depreciable[1], `${at}: accumulated depreciation within cost`);
   }
   for (const e of ENTITIES.filter((x) => !x.form4562)) {
-    assert.equal(e.depreciable[0], e.depreciable[1], `seed ${e.seed} ${e.name}`);
+    // Furnishings sold during the year (Form 4797) leave line 10a / 9a.
+    assert.equal(e.depreciable[0], round2(e.depreciable[1] + (e.form8825?.sale?.cost ?? 0)), `seed ${e.seed} ${e.name}`);
     assert.equal(e.land[0], e.land[1], `seed ${e.seed} ${e.name}: land`);
   }
 });
@@ -135,7 +136,7 @@ test("Form 4562 for rentals: row 19i or 19j, mid-month straight line, and line 2
     const props = e.form8825!.properties, i = props.findIndex((x) => x.bought), p = props[i], F = e.form4562!, at = `seed ${e.seed} ${e.name}`;
     const commercial = p.type === 4, life = commercial ? 39 : 27.5, month = p.bought!.month;
     assert.ok(month >= 1 && month <= 11, `${at}: month`);
-    assert.equal(F.activity, `Rental real estate, Form 8825 property ${"ABCD"[i]}`);
+    assert.equal(F.activity, `Rental real estate, Form 8825 property ${propertyLabel(i)}`);
     assert.equal(F.line14, 0, `${at}: no special allowance for a building`);
     assert.equal(F.line17, 0, `${at}: no earlier assets`);
     assert.equal(F.rows.length, 1);
@@ -161,9 +162,10 @@ test("Form 4562 for rentals: a part year, bought for cash, and on Schedule L onl
       assert.ok(x.rents > 0, `${at}: rents`);
       if (x.net < 0) assert.ok(x.rents >= 0.5 * x.expenses, `${at}: rents cover half the expenses`);
     }
-    assert.equal(round2(e.depreciable[1] - e.depreciable[0]), p.building, `${at}: buildings grow by the new one`);
+    const sold = e.form8825!.sale?.cost ?? 0;
+    assert.equal(round2(e.depreciable[1] - e.depreciable[0] + sold), p.building, `${at}: buildings grow by the new one (less furnishings sold)`);
     assert.equal(round2(e.land[1] - e.land[0]), p.land, `${at}: land grows by the new property's`);
-    assert.equal(round2(e.accumulated[1] - e.accumulated[0]), sum(props.map((x) => x.depreciation)), `${at}: accumulated depreciation`);
+    assert.equal(round2(e.accumulated[1] - e.accumulated[0] + sold), sum(props.map((x) => x.depreciation)), `${at}: accumulated depreciation`);
   }
 });
 

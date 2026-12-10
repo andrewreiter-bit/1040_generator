@@ -50,7 +50,8 @@ export function drawOtherDeductions(t: FakeTaxpayer, k1Index: number) {
   g.seed(t.seed * 7919 + 239 + 13 * k1Index);
   const fl = (min: number, max: number) => g.number.float({ min, max, fractionDigits: 4 });
   const go = g.datatype.boolean({ probability: 0.6 });
-  const properties = Array.from({ length: 4 }, () => ({
+  // Eight slots: the last four (properties E to H, Form 8825 page 2) are drawn after the first four.
+  const properties = Array.from({ length: 8 }, () => ({
     /** Line 13: a property manager's fee, as a share of the property's rents. */
     managementGo: g.datatype.boolean({ probability: 0.7 }), management: fl(0.05, 0.1),
     /** Line 11: landscaping. */
@@ -71,7 +72,52 @@ export interface Form8825 {
   properties: RentalProperty[];
   /** Line 20a, 20b and 23 (= Schedule K line 2). */
   income: number; expenses: number; net: number;
+  /** Line 21: the gain on Form 4797 (Part II, line 17) from furnishings sold out of one of the properties. */
+  sale?: Sale4797;
 }
+
+/**
+ * Appliances and furnishings (§ 1245 property, 5-year MACRS) sold out of a residential property, bought six
+ * or more years before (so fully depreciated, for the books too) and sold for less than they cost: the whole
+ * gain is depreciation recapture (Form 4797 Part III line 25b, then Part II lines 13 and 17, Form 8825 line 21).
+ */
+export interface Sale4797 {
+  /** Index into Form8825.properties of the property they came from. */
+  property: number;
+  description: string;
+  /** MM/DD/YYYY. */
+  acquired: string; sold: string;
+  /** Line 20, gross sales price (the gain: the basis is zero); line 21, cost (= line 22, depreciation allowed). */
+  price: number; cost: number;
+}
+
+/** Whether a rental entity sold furnishings during the year, from its own stream (drawn in full either way). */
+export function drawSale(t: FakeTaxpayer, k1Index: number) {
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 263 + 13 * k1Index);
+  const go = g.datatype.boolean({ probability: 0.3 });
+  const price = money(g, 2500, 40000);
+  const costShare = g.number.float({ min: 0.15, max: 0.6, fractionDigits: 3 });
+  const which = g.number.float({ min: 0, max: 0.9999, fractionDigits: 4 });
+  const age = g.number.float({ min: 0, max: 0.9999, fractionDigits: 4 });
+  const acquiredDay = g.number.int({ min: 1, max: 360 });
+  const soldDay = g.number.int({ min: 15, max: 345 });
+  const what = g.helpers.arrayElement(["Appliances and furnishings", "Kitchen appliances", "Furniture and fixtures", "Washers and dryers"]);
+  return go ? { price, costShare, which, age, acquiredDay, soldDay, what } : undefined;
+}
+export type SaleDraw = NonNullable<ReturnType<typeof drawSale>>;
+
+/**
+ * A property's label on Form 8825: A to D on page 1, and 5 to 8 on page 2, whose rows and columns are
+ * numbered (two digits) rather than lettered.
+ */
+export const propertyLabel = (i: number) => (i < 4 ? String.fromCharCode(65 + i) : String(i + 1));
+
+/** A day of the year (1–365) as MM/DD/YYYY. */
+const dayOf = (year: number, day: number) => {
+  const d = new Date(Date.UTC(year, 0, day, 12));
+  return `${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}/${year}`;
+};
 
 /** Each made-up figure: the K-1 amount scaled to the corporation, then the remainder split among the others. */
 export function split(total: number, household: number, weights: number[]): number[] {
@@ -104,9 +150,11 @@ export function drawBooks(t: FakeTaxpayer, k1Index: number) {
     beginAr: fl(0.8, 1.2), beginAp: fl(0.8, 1.2), beginNotes: fl(1.1, 1.3), beginLoans: fl(0.8, 1.2),
     minCash: money(g, 3000, 15000),
     time: Array.from({ length: 4 }, () => g.helpers.arrayElement([50, 60, 75, 80, 90, 100, 100, 100])),
-    // Rental properties (Form 8825), drawn whether or not the corporation is a rental one.
+    // Rental properties (Form 8825), drawn whether or not the corporation is a rental one: one to four, and up
+    // to eight (page 2) when four would each be too large (see buildRentals). The last four slots are drawn
+    // after the first four, so those are as they were.
     properties: g.number.int({ min: 1, max: 4 }),
-    rental: Array.from({ length: 4 }, () => ({
+    rental: Array.from({ length: 8 }, () => ({
       street: g.location.streetAddress(), city: g.location.city(), zipDraw: g.location.zipCode("#####"),
       type: g.helpers.arrayElement([1, 1, 2, 2, 2, 4] as const), value: money(g, 250000, 1800000), landShare: fl(0.15, 0.3),
       yearsHeld: g.number.int({ min: 2, max: 18 }), mortgageGo: g.datatype.boolean({ probability: 0.7 }), ltv: fl(0.3, 0.7), rate: fl(0.045, 0.075),
@@ -117,19 +165,56 @@ export function drawBooks(t: FakeTaxpayer, k1Index: number) {
   };
 }
 
+/** Above this average value (land and building), four properties become five to eight (Form 8825 page 2). */
+export const LARGE_PROPERTY = 2_000_000;
+
 /**
- * Form 8825: one to four properties whose lines 19 add up to `net` (Schedule K line 2). Expenses come from
+ * Form 8825 for `net` (Schedule K line 2): one to four properties (see buildRentalsOf), or five to eight when
+ * the drawn four would average more than LARGE_PROPERTY, as many as bring the average under it (or eight).
+ * With a sale (drawSale), appliances and furnishings come out of an eligible property: residential, not bought
+ * this year and in service for six years or more. The gain (Form 4797, on Form 8825 line 21) comes out of the
+ * properties' net, so line 23 is still `net`.
+ */
+export function buildRentals(
+  b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
+  extra?: { other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number; sale?: { draw: SaleDraw; taxYear: number } },
+): Form8825 {
+  const make = (n: number) => {
+    const s = extra?.sale?.draw;
+    const draws = b.rental.slice(0, n);
+    const last = bought && n >= 2 ? n - 1 : -1;
+    const held = (d: (typeof draws)[number]) => Math.min(d.yearsHeld, Math.floor(d.type === 4 ? 39 : 27.5) - 1);
+    const eligible = draws.map((d, i) => i).filter((i) => i !== last && draws[i].type !== 4 && held(draws[i]) >= 6);
+    if (!s || !eligible.length) return buildRentalsOf(b, n, net, wages, state, debt, bought, extra);
+    const property = eligible[Math.floor(s.which * eligible.length)];
+    const f = buildRentalsOf(b, n, round2(net - s.price), wages, state, debt, bought, extra);
+    const taxYear = extra!.sale!.taxYear;
+    const ago = 6 + Math.floor(s.age * (held(draws[property]) - 5));
+    const sale: Sale4797 = {
+      property, description: `${s.what}, property ${propertyLabel(property)}`,
+      acquired: dayOf(taxYear - ago, s.acquiredDay), sold: dayOf(taxYear, s.soldDay),
+      price: s.price, cost: round2(s.price / s.costShare),
+    };
+    return { ...f, sale, net: round2(f.income - f.expenses + s.price) };
+  };
+  const avg = (f: Form8825) => f.properties.reduce((a, x) => a + x.building + x.land, 0) / f.properties.length;
+  let f = make(b.properties);
+  if (b.properties === 4) for (let n = 5; n <= 8 && avg(f) > LARGE_PROPERTY; n++) f = make(n);
+  return f;
+}
+/**
+ * Form 8825 with `n` properties whose lines 19 add up to `net`. Expenses come from
  * each property's value; its rents are its expenses plus its share of the net. A large loss means more
  * property (expenses), so rents still cover at least half of expenses.
  *
  * `debt`, when given, is the mortgage principal in total (a partnership's, from its partners' item K): it is
  * spread over the properties by value, at no more than 75% of their value, instead of each property's own draw.
  */
-export function buildRentals(
-  b: ReturnType<typeof drawBooks>, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
+function buildRentalsOf(
+  b: ReturnType<typeof drawBooks>, n: number, net: number, wages: number, state: string, debt?: number, bought?: Purchase,
   extra?: { other?: OtherDeductionsDraw; payrollTax?: number; guaranteedPayments?: number },
 ): Form8825 {
-  const draws = b.rental.slice(0, b.properties);
+  const draws = b.rental.slice(0, n);
   // The last property, when bought during the year: held from the middle of its month (the mid-month
   // convention), so its costs are that part of a year's; bought for cash, so no mortgage or interest.
   const last = bought && draws.length >= 2 ? draws.length - 1 : -1;

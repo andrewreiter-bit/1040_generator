@@ -26,6 +26,7 @@ import fs from "fs-extra";
 import { getFieldMap } from "../fieldmaps";
 import { Doc, InjectedError, fieldsFor, isAmount, num, rng, setText } from "../packet/errors";
 import type { PartnershipReturn } from "./partnership";
+import { propertyLabel } from "./common";
 
 export const PARTNERSHIP_ERROR_TYPES = ["math", "k1-mismatch", "balance-sheet", "guaranteed-payments", "capital-account", "m2-mismatch", "missing-k1", "depreciation", "cogs"] as const;
 export type PartnershipErrorType = (typeof PARTNERSHIP_ERROR_TYPES)[number];
@@ -57,7 +58,7 @@ export async function injectPartnershipErrors(args: {
   const byForm = (id: string) => docs.find((d) => d.formId === id);
   // A rental entity's Form 4562 is for the property it bought during the year (Form 8825 line 14 for that property).
   const bought = c.form8825?.properties.findIndex((x) => x.bought) ?? -1;
-  const depreciationOn = bought >= 0 ? `the depreciation on Form 8825 line 14 for property ${String.fromCharCode(65 + bought)}` : "the depreciation on Form 1065 lines 16a and 16c";
+  const depreciationOn = bought >= 0 ? `the depreciation on Form 8825 line 14 for property ${propertyLabel(bought)}` : "the depreciation on Form 1065 lines 16a and 16c";
   const otherK1s = () => docs.filter((d) => d.formId === "f1065sk1" && d.outputPath !== household);
   const edited = (d: Doc) => errors.some((e) => e.outputPath === d.outputPath);
   const roundDelta = (before: string) => r.pick([100, 1000, 90, 900, 10000]) * (num(before) > 20000 && r.next() < 0.5 ? -1 : 1);

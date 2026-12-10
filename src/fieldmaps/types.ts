@@ -24,6 +24,11 @@ export interface FieldMap {
    * text fields are left blank and unmapped checkboxes are left unchecked.
    */
   strict: boolean;
+  /**
+   * The views the map is for, when not every one (Form 4797's map is for an entity's return only): for any
+   * other view the form is filled as though it had no map.
+   */
+  appliesTo?: (t: import("../faker/taxpayer").FakeTaxpayer) => boolean;
   /** Keyed by full pdfFieldName. */
   fields: Record<string, MappedField>;
 }

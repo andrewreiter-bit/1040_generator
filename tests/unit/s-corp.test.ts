@@ -116,7 +116,8 @@ test("S corporations: Schedule L balances, ties to item F and rolls forward with
       if (c.accounting === "cash") assert.equal(x.receivables + x.payables, 0, `${at}: cash method carries no receivables or payables`);
     }
     assert.equal(b.end.totalAssets, c.totalAssets, `${at}: line 15 (d) = item F`);
-    assert.equal(round2(b.end.accumulatedDepreciation - b.begin.accumulatedDepreciation), b.bookDepreciation, `${at}: line 10b moves by book depreciation`);
+    // Less fully depreciated furnishings sold during the year (Form 4797).
+    assert.equal(round2(b.end.accumulatedDepreciation - b.begin.accumulatedDepreciation + (c.form8825?.sale?.cost ?? 0)), b.bookDepreciation, `${at}: line 10b moves by book depreciation`);
     // M-1: book income less distributions is the change in retained earnings; line 8 is Schedule K line 18.
     assert.equal(round2(b.end.retainedEarnings - b.begin.retainedEarnings), round2(b.m1.line1 - c.k.line16d), `${at}: line 24 roll-forward`);
     assert.equal(b.m1.line8, c.k.line18, `${at}: M-1 line 8 = K line 18`);

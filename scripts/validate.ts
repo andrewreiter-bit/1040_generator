@@ -143,7 +143,8 @@ function genericChecks(allRuns: FormRun[]): Check[] {
 
   const textInNumeric: string[] = [];
   for (const run of runs) {
-    const textFields = getFieldMap(run.template.formId, run.view.taxYear)?.fields ?? {};
+    // A map that isn't for this view (FieldMap.appliesTo) wasn't used to fill it.
+    const textFields = (run.result.unmapped ? undefined : getFieldMap(run.template.formId, run.view.taxYear))?.fields ?? {};
     for (const f of numericFields(run.template)) {
       if (textFields[f.pdfFieldName]?.text) continue;
       const v = run.result.fieldValues[f.pdfFieldName];

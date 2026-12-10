@@ -51,7 +51,11 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   const f1125a = c.form1125A ? await fill("f1125a", { ...t, document: { source: t, sCorp: c } }, `Form 1125-A (${c.name})`, `c${n}_a`, 1, 1) : undefined;
   if (c.form1125E) await fill("f1125e", { ...t, document: { source: t, sCorp: c } }, `Form 1125-E (${c.name})`, `c${n}_e`, 1, 1);
   const f8825 = c.form8825 ? await fill("f8825", { ...t, document: { source: t, sCorp: c } }, `Form 8825 (${c.name})`, `c${n}_r`, 1, 1) : undefined;
-  if (c.form8825?.properties.some((x) => x.other)) await fill("f8825sa", { ...t, document: { source: t, sCorp: c } }, `Schedule A (Form 8825) (${c.name})`, `c${n}_ra`, 1, 1);
+  // Schedule A (Form 8825): a second copy for properties 5–8 (Form 8825 page 2) when they have other deductions.
+  const saPages = [0, 1].filter((k) => c.form8825?.properties.slice(4 * k, 4 * k + 4).some((x) => x.other));
+  for (const [j, k] of saPages.entries()) await fill("f8825sa", { ...t, document: { source: t, sCorp: c, propertyPage: k } },
+    `Schedule A (Form 8825) (${c.name})${k ? " (properties 5–8)" : ""}`, `c${n}_ra${k ? "2" : ""}`, j + 1, saPages.length);
+  if (c.form8825?.sale) await fill("f4797", { ...t, document: { source: t, sCorp: c } }, `Form 4797 (${c.name})`, `c${n}_s`, 1, 1);
   const sd = c.scheduleD ? await fill("f1120ssd", { ...t, document: { source: t, sCorp: c } }, `Schedule D (Form 1120-S) (${c.name})`, `c${n}_sd`, 1, 1) : undefined;
   if (c.form4562) await fill("f4562", { ...t, document: { source: t, sCorp: c } }, `Form 4562 (${c.name})`, `c${n}_d`, 1, 1);
   for (const [j, s] of c.shareholders.entries()) {
@@ -77,7 +81,8 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   // Form 1125-A's second and third pages are its instructions. Form 8825's page 2 lists properties 5 to 8; with
   // four or fewer it isn't attached. (Trimmed once flattened: copying the page out drops the form's fields.)
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
-  if (f8825) { await keepPages(f8825.outputPath, [0]); f8825.keptPages = [0]; }
+  // Form 8825 page 2 only for properties 5–8.
+  if (f8825) { const keep = c.form8825!.properties.length > 4 ? [0, 1] : [0]; await keepPages(f8825.outputPath, keep); f8825.keptPages = keep; }
   // Schedule D's page 2 is Part III, the built-in gains tax, which none of these corporations owes.
   if (sd) { await keepPages(sd.outputPath, [0]); sd.keptPages = [0]; }
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1120s_${slug(c.name)}.pdf`;

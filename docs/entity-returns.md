@@ -38,11 +38,11 @@ The household's K-1 is the fixed point:
 About 40% of the S corporation K-1s report rental real estate income (box 2) instead of ordinary business income. Their corporations have no trade or business:
 
 - **Page 1** is blank down to line 22, which is zero, and so is Schedule K line 1.
-- **Form 8825** lists one to four properties (single-family, multi-family or commercial) in the corporation's state, with no personal use. All are rented the whole year, except a property bought during the year (see [Rental property bought during the year](#rental-property-bought-during-the-year)). Line 23 is Schedule K line 2, the household's box 2 divided by its share.
+- **Form 8825** lists one to four properties (single-family, multi-family or commercial) in the corporation's state, with no personal use, or up to eight on page 2 (see [Form 8825 page 2 and Form 4797](#form-8825-page-2-and-form-4797)). All are rented the whole year, except a property bought during the year (see [Rental property bought during the year](#rental-property-bought-during-the-year)). Line 23 is Schedule K line 2, the household's box 2 divided by its share.
 - **Each property's expenses** come from its value: insurance, real estate taxes, repairs, cleaning, utilities, mortgage interest, legal fees, some advertising, and straight-line depreciation on the building (27.5 years, or 39 for commercial). Its rents are its expenses plus its share of the net income. A large loss or profit means more property, so rents always cover at least half of each property's expenses, and at most 2.5 times the corporation's.
 - **The working owner** (a household owner with a W-2 from the corporation) is paid from the rental activity: Form 8825 line 13, and Form 1125-E line 3. The employer's social security and Medicare tax on those wages goes on line 17, through Schedule A (Form 8825) line 14 (see [Schedule A (Form 8825)](#schedule-a-form-8825)). The made-up shareholders are passive investors.
 - **The books** carry the buildings (line 10a) and land (line 12) on Schedule L, and the mortgages on lines 17 and 20, paid down slowly. Book and tax depreciation are both straight-line, so Schedule M-1 has no difference.
-- **Form 8825's page 2** (properties 5 to 8) isn't attached.
+- **Form 8825's page 2** (properties 5 to 8) is attached only when there are more than four.
 
 ## The books: Schedules L, M-1 and M-2
 
@@ -194,7 +194,7 @@ These draws come from their own seeded stream too. Over the first 200 `k1_invest
 
 ## Schedule A (Form 8825)
 
-Form 8825 line 17 (other deductions) is each property's total from Schedule A (Form 8825), line 31, which is attached after Form 8825 when any property has one. Its columns are Form 8825's: property C's amounts are in column C. Over the first 200 `k1_investor` households, 304 of the 388 rental S corporations and 443 of the 732 rental partnerships attach one.
+Form 8825 line 17 (other deductions) is each property's total from Schedule A (Form 8825), line 31, which is attached after Form 8825 when any property has one. Its columns are Form 8825's: property C's amounts are in column C. Properties 5 to 8 (Form 8825 page 2) get a second copy, its columns headed 5 to 8. Over the first 200 `k1_investor` households, 304 of the 388 rental S corporations and 443 of the 732 rental partnerships attach one.
 
 - **Other taxes (line 14).** A rental corporation's working owner is paid from the rental activity (Form 8825 line 13), so the corporation's share of social security and Medicare tax on those wages is here: 6.2% of W-2 box 3 and 1.45% of box 5, split among the properties as the wages are. Every rental corporation with a working owner has it. Unemployment taxes aren't included.
 - **Drawn items.** More than half of rental entities have other deductions, drawn for each property:
@@ -278,6 +278,19 @@ Without K-2, the K-1 footnotes are drawn as before. A partnership with foreign t
 
 The countries, rates and dates come from their own seeded stream, so every partnership is otherwise identical to the earlier output. Schedule K line 16's two boxes had been mapped the wrong way round (both blank); they're now 16a and 16b as printed.
 
+## Form 8825 page 2 and Form 4797
+
+**Page 2.** A rental entity that drew four properties, each of which would be worth more than $2 million on average (land and building) once scaled to its net income, holds five to eight instead: as many as bring the average under $2 million, or eight. The extra properties come from slots drawn after the first four, so the first four are as they were; only the Form 8825 figures change (the K-1s, Schedule K line 2 and line 23 don't). Page 2 numbers its rows and columns rather than lettering them, so properties 5 to 8 go by their numbers there, and on Form 4562 (a property bought during the year is always the last one, so it can be property 5 to 8), Form 4797 and the planted errors. Their other deductions get a second Schedule A (Form 8825), headed 5 to 8. In the `k1_investor` households (seeds 1–200) this is 61 of the 732 rental partnerships (25 reach the cap of eight) and 2 of the 388 rental S corporations; a unit test also builds an S corporation's.
+
+**Form 4797.** About 30% of rental entities (from their own seeded stream) sold appliances or furnishings out of one residential property during the year: not the property bought during the year, and one in service for six years or more. They were bought six or more years before (5-year MACRS, so fully depreciated, for the books too) and sold for less than they cost, so the basis is zero and the whole gain is § 1245 recapture: Form 4797 Part III property A (lines 19 to 25b), lines 30 and 31 (line 32 is zero), then Part II lines 13 and 17, which goes to Form 8825 line 21. The gain comes out of the properties' net income, so line 23 and Schedule K line 2 don't change. Part I and Part IV stay blank.
+
+- **The books.** The furnishings' cost is on Schedule L line 10a (9a) and in its accumulated depreciation at January 1 and is gone at year end, so the net book value doesn't move.
+- **Schedule M-3** (a rental partnership with $50 million of assets): the gain is in line 21a's book gain, reversed in column (b), and on line 21d in columns (b) and (d).
+- **Schedule K-2** counts it in gross rental real estate income (Part II line 3), as Form 8825 does.
+- Form 4797's field map is only for an entity's return; the individual size tiers that include Form 4797 fill it as before.
+
+Rescaling the properties moves total assets a little. Across seeds 1–200, four partnerships drop just under $10 million (no Schedule M-3) and one eight-property partnership under $50 million (Schedule M-1 instead of M-3 Parts II and III); none is skipped that wasn't before. A household's K-1 doesn't change, though its K-3 can, since it follows the partnership's gross income.
+
 ## Not built yet
 
 A corporation that needs one of these is skipped, and the command says why:
@@ -289,4 +302,4 @@ A corporation that needs one of these is skipped, and the command says why:
 Still to come:
 
 - **Foreign business income** behind the larger foreign taxes on 119 partnerships, which get neither Schedule K-2 nor an exception (see [Schedules K-2 and K-3](#schedules-k-2-and-k-3)).
-- **More than four rental properties** (Form 8825 page 2), and Form 4797 sales of rental property (line 21).
+- **Sales of rental buildings** (§ 1250 property, Form 4797 Part III line 26) and losses on Form 4797; Form 8825 line 1 column (c)'s new codes (such as C for a taxable acquisition and G for a taxable disposition) stay blank.

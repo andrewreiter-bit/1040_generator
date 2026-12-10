@@ -131,7 +131,7 @@ export async function buildAnswerKey(args: {
     const start = nextPage;
     nextPage += pages;
     const geometry = await formGeometry(d.formId);
-    const map = getFieldMap(d.formId, taxYear);
+    const map = d.unmapped ? undefined : getFieldMap(d.formId, taxYear);
     let template: Awaited<ReturnType<typeof loadTemplate>> | undefined;
     try { template = await loadTemplate(d.formId); } catch { template = undefined; }
     const defs = new Map((template?.fields ?? []).map((f) => [f.pdfFieldName, f]));

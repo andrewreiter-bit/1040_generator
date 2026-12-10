@@ -60,7 +60,7 @@ export interface ReferenceOptions {
    * and E, W-2 boxes 1 and 2, the income boxes of each K-1, each 1099's boxes and the consolidated 1099's summary.
    * For a Form 1120-S or 1065 packet: page 1's main lines, Schedule K, the totals of Schedules L, M-1 and M-2,
    * Form 1125-E's total, Form 1125-A's inventories and cost of goods sold, Form 4562 lines 14, 17 and 22, and
-   * Form 8825's lines 19 to 23, Schedule A (Form 8825)'s total for each property (line 31), and Schedule M-3 (Form 1065)
+   * Form 8825's lines 19 to 23, Form 4797's line 17, Schedule A (Form 8825)'s total for each property (line 31), and Schedule M-3 (Form 1065)
    * Part I line 11 and Part II line 26, columns (a) and (d), and Schedule D's lines 7 and 15.
    * Totals stand for Schedule B's payer rows and Schedule E's row per K-1. $0 values are left out, as is a line
    * that repeats an amount already listed from the same form (1z after 1a).
@@ -83,7 +83,8 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // Form 1065: item F, page 1's receipts, cost of goods sold, salaries, guaranteed payments and totals, Schedule K, the Analysis
   // of Net Income, and the totals of Schedules L, M-1 and M-2.
   f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|2|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
-  f8825: (_, k) => /^line(19\.[A-D]|20a|20b|23)$/.test(k),
+  f8825: (_, k) => /^line(19\.[A-D5-8]|20a|20b|21|23)$/.test(k),
+  f4797: (_, k) => k === "line17",
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
   f1125a: (_, k) => /^line[178]$/.test(k),
   f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
@@ -220,6 +221,16 @@ const F8825: Record<string, string> = {
   "8": "Interest", "9": "Legal and other professional fees", "10": "Real estate taxes", "11": "Repairs", "12": "Utilities",
   "13": "Wages and salaries", "14": "Depreciation", "17": "Other deductions", "18": "Total rental real estate expenses", "19": "Income or (loss)",
 };
+/**
+ * Form 4797, as filled for an entity's furnishings sale (Part III property A, the summary and Part II). The
+ * names avoid "line N", since each line's anchor is its own line number and many lines hold the same amount.
+ */
+const F4797: Record<string, string> = {
+  "20.A": "Gross sales price, property A", "21.A": "Cost or other basis, property A", "22.A": "Depreciation allowed or allowable, property A",
+  "23.A": "Adjusted basis, property A", "24.A": "Total gain, property A", "25a.A": "Section 1245 depreciation, property A",
+  "25b.A": "Section 1245 gain (recapture), property A", "30": "Total gains for all properties", "31": "Total ordinary income from recapture",
+  "32": "Section 1231 gain from Part III", "13": "Gain from Part III", "17": "Ordinary gains and losses, combined",
+};
 /** Schedule A (Form 8825): the lines used here (line 30 holds only guaranteed payments), and line 31 (each property's Form 8825 line 17). */
 const F8825SA: Record<string, string> = {
   "4": "Common charges", "9": "Homeowner association fee", "11": "Landscaping", "13": "Management fee", "14": "Other taxes",
@@ -236,7 +247,7 @@ const F1065SM3: Record<string, [string, string]> = {
 /** Schedule M-3 (Form 1065) Parts II and III: the lines filled here, and the four columns. */
 const F1065SM3_PART2: Record<string, string> = {
   "6": "U.S. dividends", "11": "Interest income", "15": "Cost of goods sold", "21a": "Book gain or loss on dispositions of assets",
-  "21b": "Gross capital gains from Schedule D", "21c": "Gross capital losses from Schedule D", "23": "Total income (loss) items",
+  "21b": "Gross capital gains from Schedule D", "21c": "Gross capital losses from Schedule D", "21d": "Net gain (loss) from Form 4797", "23": "Total income (loss) items",
   "24": "Total expense/deduction items", "25": "Other items with no differences", "26": "Reconciliation totals",
 };
 const F1065SM3_PART3: Record<string, string> = {
@@ -353,7 +364,8 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
   }
   if (formId === "f8825") {
     if (/^line1\./.test(key)) return null;   // property type codes and day counts
-    const m = key.match(/^line(\w+)\.([A-D])$/);
+    if (key === "line21") return { schedule: null, line: "21", item: "Net gain from dispositions of rental real estate", anchor: ["form 8825", "line 21"], only: true };
+    const m = key.match(/^line(\w+)\.([A-D5-8])$/);
     if (m) {
       const address = String(fields.find((g: any) => g.key === `line1.${m[2]}.address`)?.value ?? "");
       return { schedule: null, line: m[1], item: `${F8825[m[1]] ?? `Line ${m[1]}`}, property ${m[2]}${address ? ` (${address.split(",")[0]})` : ""}`,
@@ -363,7 +375,9 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
   }
   if (formId === "f8825sa") {
     const m = key.match(/^line(\d+)\.([A-D])$/);
-    if (m) return { schedule: null, line: m[1], item: `${F8825SA[m[1]] ?? `Line ${m[1]}`}, property ${m[2]}`, anchor: [`property ${m[2].toLowerCase()}`, norm(m[1])] };
+    // A second copy (properties 5–8) uses the same keys: the column's heading names its property.
+    const p = m && String(fields.find((g: any) => g.key === `property.${m[2]}`)?.value || m[2]);
+    if (m) return { schedule: null, line: m[1], item: `${F8825SA[m[1]] ?? `Line ${m[1]}`}, property ${p}`, anchor: [`property ${p!.toLowerCase()}`, norm(m[1])] };
     return null;   // the property letters over the columns
   }
   if (formId === "f1065sc") return null;   // name, EIN and Yes/No answers only
@@ -416,9 +430,10 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     if (p) {
       const name = (p[1] === "2" ? F1065SM3_PART2 : F1065SM3_PART3)[p[2]] ?? `Line ${p[2]}`;
       const [col, word] = F1065SM3_COLUMN[p[3]];
-      // "U.S. dividends" would give the phrase "u s", which any "U.S." meets.
+      // "U.S. dividends" would give the phrase "u s", which any "U.S." meets; line 21d's "net gain" would meet
+      // Form 8825 line 21 (the same amount), so it has none.
       return { schedule: null, line: p[2], item: `${name}, ${col} (Part ${p[1] === "2" ? "II" : "III"})`, anchor: [`part ${p[1] === "2" ? "ii" : "iii"}`, norm(p[2]), word],
-        ...(p[1] === "2" && p[2] === "6" ? { phrase: "dividends" } : {}) };
+        ...(p[1] === "2" && p[2] === "6" ? { phrase: "dividends" } : p[1] === "2" && p[2] === "21d" ? { phrase: "" } : {}) };
     }
     const x = F1065SM3[key];
     return x ? { schedule: null, line: x[0], item: x[1] } : null;   // name, EIN and the checkboxes
@@ -427,6 +442,12 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     const m = key.match(/^line(\d)$/);
     if (m) return { schedule: null, line: m[1], item: F1125A[m[1]], anchor: [norm(F1125A[m[1]])] };
     return null;   // the method checkboxes
+  }
+  if (formId === "f4797") {
+    const m = key.match(/^line(\w+(?:\.A)?)$/);
+    if (!m || !F4797[m[1]]) return null;   // the description and dates
+    const line = m[1].replace(/\.A$/, "");
+    return { schedule: null, line, item: F4797[m[1]], anchor: ["form 4797", `line ${norm(line)}`], only: true };
   }
   if (formId === "f4562") {
     let m = key.match(/^line(\d+)$/);
