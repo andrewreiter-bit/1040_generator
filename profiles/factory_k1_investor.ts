@@ -9,7 +9,7 @@
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer } from "./taxpayer";
 import { createTaxpayer as createRandom } from "./factory_original_random";
-import { K1_FIRST_YEAR, addOwnerW2s, drawK1s } from "./k1";
+import { K1_FIRST_YEAR, addOwnerW2s, addSection1231Lookback, drawK1s } from "./k1";
 import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 
 export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
@@ -19,6 +19,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   f.seed(t.seed * 7919 + 53);
   t.w2Records = t.w2Records.filter((w) => !(t.k1s ?? []).some((k) => k.ein === w.employerEin));   // drop any owner W-2s from the random draw
   t.k1s = drawK1s(t, f.number.int({ min: 10, max: 25 }));
+  addSection1231Lookback(t);
   addOwnerW2s(t);
   // A large investor return: 20–60 brokerage trades on consolidated statements, and depreciation on
   // any Schedule C business (both from their own seeded streams).

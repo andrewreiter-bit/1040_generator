@@ -12,6 +12,7 @@ import { loadProfile } from "../../src/faker/profiles";
 import { computeReturn, scheduleDTaxWorksheet, splitAcrossForms } from "../../src/tax/compute";
 import { form6251 } from "../../src/tax/amt";
 import { cents } from "../../src/tax/rounding";
+import { computeCapital } from "../../src/tax/capital";
 import { partnerships } from "../../src/entity/partnership";
 import { sCorporations } from "../../src/entity/s-corp";
 import { FakeTaxpayer } from "../../src/faker/taxpayer";
@@ -88,16 +89,25 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
       assert.equal(d?.line11 ?? 0, 0, `${at}: nothing on Schedule D line 11`);
       continue;
     }
-    assert.equal(r.schedule1.otherGains, 0, at);
+    // Prior years' nonrecaptured § 1231 losses (line 8) make that much of the gain ordinary (lines 12, 17, 18b).
+    const lb = t.nonrecaptured1231Losses ?? 0;
+    const l8 = Math.min(lb, f.line7);
+    if (lb) {
+      assert.deepEqual([f.line8, f.line9, f.line12, f.line17, f.line18b], [l8, r2(f.line7 - l8), l8, l8, l8], `${at}: lines 8, 9, 12, 17 and 18b`);
+      assert.equal(r.schedule1.otherGains, l8, `${at}: Schedule 1 line 4`);
+    } else assert.equal(r.schedule1.otherGains, 0, at);
+    if (f.line7 - l8 <= 0) { assert.equal(d?.line11 ?? 0, 0, `${at}: all of it ordinary`); continue; }
     n++;
     assert.ok(d, at);
-    assert.equal(d.line11, f.line7, `${at}: Schedule D line 11`);
+    assert.equal(d.line11, r2(f.line7 - l8), `${at}: Schedule D line 11`);
     assert.equal(d.line15, r2(d.line8a.gain + d.line8b.gain + d.line9.gain + d.line10.gain + d.line11 + d.line12 + d.line13 + d.line14), `${at}: line 15`);
     const w = d.unrecaptured1250;
     if (d.bothGains) {
       assert.ok(w, `${at}: the worksheet`);
       assert.equal(w.line5, sum(gains.map((k) => k.unrecaptured1250Gain ?? 0)), `${at}: worksheet line 5`);
       assert.equal(w.line7, Math.min(w.line6, f.line7), `${at}: worksheet line 7`);
+      assert.equal(w.line8, f.line8 ?? 0, `${at}: worksheet line 8 is Form 4797 line 8`);
+      assert.equal(w.line9, Math.max(0, r2(w.line7 - w.line8)), `${at}: worksheet line 9`);
       assert.equal(d.line19, w.line18, `${at}: Schedule D line 19`);
       assert.ok(d.line19 >= 0 && d.line19 <= w.line5, at);
     } else assert.equal(d.line19, 0, at);
@@ -211,4 +221,29 @@ test("a passive rental's § 1231 loss over its limit: Part IX on Form 8582, the 
     break;
   }
   assert.equal(checked, 1, "a household to try it on");
+});
+
+test("Form 4797 line 8: prior years' § 1231 losses make part of this year's gain ordinary", () => {
+  // A $50,000 net § 1231 gain ($20,000 of it unrecaptured § 1250 gain) and $30,000 of nonrecaptured losses:
+  // line 8 $30,000 and line 12 $30,000 (ordinary, Schedule 1 line 4); line 9 $20,000 to Schedule D line 11. The
+  // worksheet takes line 8 out of the 25% gain first: line 7 $20,000, line 9 zero, so Schedule D line 19 is zero.
+  const t = { taxYear: 2025, filingStatus: "Single", capitalSales: [] } as unknown as FakeTaxpayer;
+  const gains = { shortTerm: 0, longTerm: 0, section1231: [{ k1: 0, description: "Example LP K-1", gain: 50_000 }], unrecaptured1250: 20_000 };
+  const c = computeCapital(t, 0, cents, { ...gains, lookback: 30_000 });
+  const f = c.form4797!;
+  assert.deepEqual([f.line7, f.line8, f.line9, f.line12, f.line17, f.line18b], [50_000, 30_000, 20_000, 30_000, 30_000, 30_000]);
+  assert.equal(c.scheduleD!.line11, 20_000);
+  assert.equal(c.capitalGain, 20_000);
+  const w = c.scheduleD!.unrecaptured1250!;
+  assert.deepEqual([w.line7, w.line8, w.line9, w.line18], [20_000, 30_000, 0, 0]);
+  assert.equal(c.scheduleD!.line19, 0);
+  // Losses of more than the gain: all of it ordinary, and no Schedule D for it.
+  const all = computeCapital(t, 0, cents, { ...gains, lookback: 80_000 });
+  assert.deepEqual([all.form4797!.line8, all.form4797!.line9, all.form4797!.line18b], [50_000, 0, 50_000]);
+  assert.equal(all.scheduleD, undefined);
+  assert.equal(all.capitalGain, 0);
+  // None: lines 8, 9 and 12 stay empty, and the gain is Schedule D's.
+  const none = computeCapital(t, 0, cents, gains);
+  assert.equal(none.form4797!.line8, undefined);
+  assert.equal(none.scheduleD!.line11, 50_000);
 });

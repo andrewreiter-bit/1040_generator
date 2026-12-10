@@ -55,7 +55,7 @@ import { HsaLines, form8889 } from "./hsa";
 import { K1Lines, includedK1s, k1Activities, k1Lines } from "./k1";
 
 export interface Schedule1Lines {
-  /** 4: other gains or (losses), here a net § 1231 loss from Form 4797 line 18b. */
+  /** 4: other gains or (losses): Form 4797 line 18b, a net § 1231 loss or the gain prior-year § 1231 losses recapture. */
   otherGains: number;
   businessIncome: number;      // 3
   rentalIncome: number;        // 5 (Schedule E line 41: line 26 + K-1 lines 32 and 37)
@@ -420,6 +420,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       return amount ? [{ k1: i, description: `${k.entityName} K-1`, gain: amount }] : [];
     }),
     unrecaptured1250: k1Sum((k) => k.unrecaptured1250Gain ?? 0),
+    lookback: t.nonrecaptured1231Losses ?? 0,
   });
   const capitalBefore8582 = capitalWith();
   // Recognized accrued market discount on sales is interest income (§ 1276). K-1 interest and
@@ -554,7 +555,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const capitalGain = capital.capitalGain;
   const netCapitalGain = capital.netCapitalGain;
   const scheduleDRequired = !!capital.scheduleD;
-  // Schedule 1 line 4: a net § 1231 loss (Form 4797 line 18b).
+  // Schedule 1 line 4: Form 4797 line 18b (a net § 1231 loss, or the part of a gain line 8 makes ordinary).
   const otherGains = capital.form4797?.line18b ?? 0;
   /** A K-1 activity's result on the return: income, or the loss allowed after Form 8582. */
   const k1Result = (j: number) => (k1Acts[j].net > 0 ? k1Acts[j].net : -k1Allowed[j]);

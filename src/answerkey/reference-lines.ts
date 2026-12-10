@@ -228,7 +228,8 @@ const F8825: Record<string, string> = {
  */
 const F4797: Record<string, string> = {
   "1a": "Gross proceeds reported on Form 1099-B or 1099-S", "6": "Gain from line 32", "7": "Net section 1231 gain or (loss)",
-  "11": "Loss from line 7", "18b": "Ordinary gain or (loss), redetermined",
+  "8": "Nonrecaptured net section 1231 losses from prior years", "9": "Line 7 less line 8 (to Schedule D)",
+  "11": "Loss from line 7", "12": "Gain from line 7 or amount from line 8", "18b": "Ordinary gain or (loss), redetermined",
   "30": "Total gains for all properties", "31": "Total ordinary income from recapture",
   "32": "Section 1231 gain from Part III", "13": "Gain from Part III", "17": "Ordinary gains and losses, combined",
 };
