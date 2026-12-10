@@ -247,3 +247,41 @@ test("Form 4797 line 8: prior years' § 1231 losses make part of this year's gai
   assert.equal(none.form4797!.line8, undefined);
   assert.equal(none.scheduleD!.line11, 50_000);
 });
+
+// A household with one rental K-1 that sold a building, a real estate professional who materially participates
+// (the rental isn't passive), with the K-1's box 2 result and § 1231 amount set by the test.
+const REPRO_BASE = HOUSEHOLDS.find((t) => (t.k1s ?? []).some((k) => k.section1231Gain && k.rentalRealEstate))!;
+const reProWith = (r: number, s: number, rePro = true) => {
+  const k = { ...REPRO_BASE.k1s!.find((x) => x.section1231Gain && x.rentalRealEstate)!, rentalRealEstate: r, section1231Gain: s, unrecaptured1250Gain: undefined, materialParticipation: true };
+  return computeReturn({ ...REPRO_BASE, k1s: [k], rentals: [], realEstateProfessional: rePro, nonrecaptured1231Losses: undefined } as FakeTaxpayer);
+};
+
+test("Form 8582 modified AGI: a real estate professional's rental counts as one activity, box 2 and § 1231 together", () => {
+  const magi = (r: number, s: number) => reProWith(r, s).form8582!.modifiedAgi;
+  // An overall loss is left out, whatever its parts.
+  assert.equal(magi(-20_000, -5_000), magi(-20_000, -1_000), "overall loss: the § 1231 loss doesn't count");
+  assert.equal(magi(10_000, -30_000), magi(-20_000, -1_000), "overall loss: box 2 income doesn't count either");
+  assert.equal(magi(-20_000, 5_000), magi(-20_000, -1_000), "overall loss: nor a § 1231 gain");
+  // Overall income counts, net.
+  assert.equal(r2(magi(20_000, -5_000) - magi(20_000, -1_000)), -4_000, "overall income: net of the § 1231 loss");
+  assert.equal(r2(magi(-5_000, 20_000) - magi(-1_000, 20_000)), -4_000, "overall income: net of the box 2 loss");
+});
+
+test("Form 8582 modified AGI counts a § 1231 gain that prior-year losses make ordinary (Schedule 1 line 4)", () => {
+  const t = HOUSEHOLDS.find((x) => (x.k1s ?? []).reduce((a, k) => a + (k.section1231Gain ?? 0), 0) > 0 && x.k1s!.some((k) => k.rentalRealEstate))!;
+  const without = computeReturn({ ...t, nonrecaptured1231Losses: undefined } as FakeTaxpayer);
+  const withLb = computeReturn({ ...t, nonrecaptured1231Losses: 1_000_000 } as FakeTaxpayer);
+  assert.ok(withLb.schedule1.otherGains > 0, "some of the gain is ordinary");
+  assert.equal(withLb.form8582!.modifiedAgi, without.form8582!.modifiedAgi, "the same income either way");
+});
+
+test("Form 8960 line 5b: a real estate professional's rental's § 1231 gain or loss isn't net investment income", () => {
+  for (const s of [-15_000, 15_000]) {
+    const r = reProWith(20_000, s), f = r.form8960;
+    assert.equal(f.line5a, r2(r.capitalGain + r.schedule1.otherGains), `${s}: line 5a`);
+    assert.equal(f.line5b, -s, `${s}: line 5b takes it back out`);
+    assert.equal(f.line5d, r2(f.line5a + f.line5b), `${s}: line 5d`);
+    // A passive rental keeps it in.
+    assert.equal(reProWith(20_000, s, false).form8960.line5b, 0, `${s}: passive`);
+  }
+});
