@@ -19,7 +19,8 @@
  * modified AGI over $100,000 ($12,500 / $50,000 for MFS living apart) — and Part III adds
  * passive income (line 10 = lines 1a + 2a). Part VI allocates the allowance ratably among
  * line-1 losses; Part VII spreads the unallowed remainder ratably over every loss left
- * (both lines); Part VIII gives each activity's allowed loss for Schedule E. Prior-year
+ * (both lines); Part VIII gives each activity's allowed loss. Part IX (src/tax/compute.ts) splits a K-1 rental
+ * activity's between Schedule E and Form 4797 when it includes a § 1231 gain or loss. Prior-year
  * unallowed losses and passive credits aren't modelled (computeReturn reports them).
  */
 import { FakeTaxpayer, RentalProperty } from "../faker/taxpayer";
@@ -67,7 +68,12 @@ export interface Form8582Lines {
   activities: Form8582Activity[];
   modifiedAgi: number;
   unallowedCarryforward: number;
+  /** Part IX: an activity (index into `activities`) with some unallowed loss, reported on two or more forms. */
+  partIX?: Array<{ activity: number; rows: Form8582PartIXRow[] }>;
 }
+
+/** Part IX, one form: line 1a (loss), 1b (income), 1c (net), and columns (c) ratio, (d) unallowed and (e) allowed. */
+export interface Form8582PartIXRow { form: string; loss: number; income: number; net: number; ratio: number; unallowed: number; allowed: number }
 
 /**
  * @param columns Schedule E line 21 and the passive class for each column.

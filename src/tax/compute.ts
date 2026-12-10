@@ -42,7 +42,7 @@ import { ScheduleALines, scheduleA } from "./itemized";
 import { Form4952Lines, form4952 } from "./investment-interest";
 import { ScheduleRLines, scheduleR } from "./elderly";
 import { ScheduleELines, scheduleE } from "./rental";
-import { Form8582Lines, PassiveClass, form8582, isRoyalty, isSelfRental, passiveClass } from "./passive";
+import { Form8582Lines, Form8582PartIXRow, PassiveClass, form8582, isRoyalty, isSelfRental, passiveClass } from "./passive";
 import { SocialSecurityLines, socialSecurityWorksheet } from "./social-security";
 import { RetirementLines, retirementDistributions } from "./retirement";
 import { Form8880Lines, form8880 } from "./savers-credit";
@@ -55,6 +55,8 @@ import { HsaLines, form8889 } from "./hsa";
 import { K1Lines, includedK1s, k1Activities, k1Lines } from "./k1";
 
 export interface Schedule1Lines {
+  /** 4: other gains or (losses), here a net § 1231 loss from Form 4797 line 18b. */
+  otherGains: number;
   businessIncome: number;      // 3
   rentalIncome: number;        // 5 (Schedule E line 41: line 26 + K-1 lines 32 and 37)
   unemployment: number;        // 7
@@ -349,6 +351,25 @@ export function scheduleDTaxWorksheet(taxable: number, qualDiv: number, f4952: F
   return w;
 }
 
+/**
+ * Form 8582 Part IX for one activity reported on two or more forms: each form's net loss (line 1c: its loss
+ * less its income) over their total is the ratio that shares the activity's unallowed loss (Part VII); the
+ * rest is allowed on that form. The last form with a loss takes the rounding.
+ */
+export function splitAcrossForms(forms: Array<{ form: string; net: number }>, unallowed: number, R: Rounder): Form8582PartIXRow[] {
+  const rows = forms.map((f) => ({ form: f.form, loss: Math.max(0, -f.net), income: Math.max(0, f.net) }));
+  const net = rows.map((r) => Math.max(0, R(r.loss - r.income)));
+  const total = net.reduce((a, b) => a + b, 0);
+  const last = net.reduce((k, v, i) => (v > 0 ? i : k), -1);
+  let left = unallowed;
+  return rows.map((r, i) => {
+    const ratio = total ? net[i] / total : 0;
+    const u = i === last ? R(left) : R(unallowed * ratio);
+    left = R(left - u);
+    return { ...r, net: net[i], ratio, unallowed: u, allowed: R(net[i] - u) };
+  });
+}
+
 const memo = new WeakMap<FakeTaxpayer, ReturnLines>();
 
 /** W-2 box 12 codes whose amounts are uncollected tax owed on Schedule 2 line 13. */
@@ -386,23 +407,26 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const wages = sum(w2s.map((w) => w.wages));
   const capitalGainDistributions = sum(t.dividend1099s.map((d) => d.totalCapitalGain));
   // K-1 capital gains: Schedule D line 5 (short-term) and line 12 (long-term).
-  // K-1 § 1231 gain (a building the entity sold): Form 4797 Part I line 2, then Schedule D line 11; its
-  // unrecaptured § 1250 gain, Schedule D line 19.
-  const capital = computeCapital(t, capitalGainDistributions, R, {
+  // K-1 § 1231 gain or loss (a building the entity sold): Form 4797 Part I line 2; a net gain goes to Schedule
+  // D line 11 (its unrecaptured § 1250 gain to line 19), a net loss to Schedule 1 line 4. A passive loss enters
+  // Form 4797 at the amount Form 8582 allows, so losses are left out until Form 8582 is figured (its modified
+  // AGI leaves passive losses out anyway), then Schedule D and Form 4797 are figured again with them.
+  const s1231Of = (k: (typeof k1s)[number]) => R(k.section1231Gain ?? 0);
+  const capitalWith = (allowed4797?: number[]) => computeCapital(t, capitalGainDistributions, R, {
     shortTerm: k1Sum((k) => k.shortTermGain), longTerm: k1Sum((k) => k.longTermGain),
-    section1231: k1s.flatMap((k, i) => (k.section1231Gain ? [{ k1: i, description: `${k.entityName} K-1`, gain: R(k.section1231Gain) }] : [])),
+    section1231: k1s.flatMap((k, i) => {
+      const g = s1231Of(k);
+      const amount = g > 0 ? g : g < 0 && allowed4797 ? -allowed4797[i] : 0;
+      return amount ? [{ k1: i, description: `${k.entityName} K-1`, gain: amount }] : [];
+    }),
     unrecaptured1250: k1Sum((k) => k.unrecaptured1250Gain ?? 0),
   });
-  unsupported.push(...capital.unsupported);
+  const capitalBefore8582 = capitalWith();
   // Recognized accrued market discount on sales is interest income (§ 1276). K-1 interest and
   // dividends go on Schedule B with the entity's name.
-  const taxableInterest = round2(t.totalInterest + capital.marketDiscountInterest + k1Interest);
+  const taxableInterest = round2(t.totalInterest + capitalBefore8582.marketDiscountInterest + k1Interest);
   const ordinaryDividends = round2(t.totalDividends + k1OrdinaryDividends);
   const qualifiedDividends = round2(t.totalQualifiedDividends + k1QualifiedDividends);
-
-  const capitalGain = capital.capitalGain;
-  const netCapitalGain = capital.netCapitalGain;
-  const scheduleDRequired = !!capital.scheduleD;
   if (t.capitalGains != null && !t.capitalSales?.length) {
     unsupported.push("capital gain given only as a net figure (no Form 8949 / Schedule D detail)");
   }
@@ -472,6 +496,8 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const reProMp = (p: NonNullable<FakeTaxpayer["rentals"]>[number]) => !!t.realEstateProfessional && !!p.materialParticipation && !isRoyalty(p);
   // K-1 activities follow the rental columns on Form 8582 (nonpassive ones are allowed in full).
   let k1Allowed: number[] = k1Acts.map((a) => (a.net < 0 ? -a.net : 0));
+  // Each K-1's § 1231 loss allowed on Form 4797 (by K-1 index): all of it unless Form 8582 limits it.
+  const allowed4797: number[] = k1s.map((k) => Math.max(0, -s1231Of(k)));
   if (schEBase || k1Acts.length) {
     const columns = schEBase?.columns ?? [];
     rentalClasses = columns.map((c) => passiveClass(t, c.property, c.net));
@@ -488,18 +514,33 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       k1GuaranteedPayments,
     ]);
     const modifiedAgi = round2(
-      line1z + taxableInterest + ordinaryDividends + retirementIncome + capitalGain + businessIncome + unemployment + otherIncome + Math.max(0, passiveNet) + nonpassiveNet
+      line1z + taxableInterest + ordinaryDividends + retirementIncome + capitalBefore8582.capitalGain + businessIncome + unemployment + otherIncome + Math.max(0, passiveNet) + nonpassiveNet
       - (educatorExpenses + hsaDeduction + healthInsurance + earlyWithdrawalPenalty),
     );
-    // A K-1's § 1231 gain from selling a building of its rental activity is that activity's income on
-    // Form 8582 (Worksheet 1 counts Form 4797 gains), though it's reported on Form 4797 and Schedule D: so
-    // the activity's loss on Schedule E is allowed up to the gain, and the 8582 figures the rest.
-    const gainOf = (a: (typeof k1Acts)[number]) => (a.kind === "rental" && a.cls !== "nonpassive" ? R(k1s[a.k1].section1231Gain ?? 0) : 0);
+    // A K-1's § 1231 gain or loss from selling a building of its rental activity is part of that activity on
+    // Form 8582, though it's reported on Form 4797. The activity's unallowed loss is shared among the forms
+    // its losses are on (Part IX): each form's net loss over their total, so income on one form frees the
+    // loss on the other first.
+    const s1231OfAct = (a: (typeof k1Acts)[number]) => (a.kind === "rental" && a.cls !== "nonpassive" ? s1231Of(k1s[a.k1]) : 0);
     f8582 = form8582(t, [
       ...columns.map((c, i) => ({ net: c.net, cls: rentalClasses[i] })),
-      ...k1Acts.map((a) => ({ net: R(a.net + gainOf(a)), cls: a.cls })),
+      ...k1Acts.map((a) => ({ net: R(a.net + s1231OfAct(a)), cls: a.cls })),
     ], modifiedAgi, R);
-    k1Allowed = f8582.activities.slice(columns.length).map((a, j) => (k1Acts[j].net < 0 ? R(a.allowed + Math.min(gainOf(k1Acts[j]), -k1Acts[j].net)) : a.allowed));
+    const partIX: NonNullable<Form8582Lines["partIX"]> = [];
+    k1Allowed = f8582.activities.slice(columns.length).map((a, j) => {
+      const act = k1Acts[j], s = s1231OfAct(act);
+      if (!s) return a.allowed;
+      const split = splitAcrossForms([
+        { form: k1s[act.k1].type === "trust" ? "Sch E, line 33" : "Sch E, line 28", net: act.net },
+        { form: "Form 4797, line 2", net: s },
+      ], a.unallowed, R);
+      // Part IX only when both forms have a loss (with a gain on one, the other's loss is the activity's).
+      if (a.unallowed > 0 && act.net < 0 && s < 0) partIX.push({ activity: columns.length + j, rows: split });
+      if (s < 0) allowed4797[act.k1] = split[1].allowed;
+      return act.net < 0 ? split[0].allowed : 0;
+    });
+    if (partIX.length) f8582 = { ...f8582, partIX };
+    if (partIX.length > 1) unsupported.push("more than one Form 8582 activity with losses on two forms (Part IX holds one)");
     if (schEBase) {
       schE = scheduleE(t.rentals!, R, f8582.activities.slice(0, columns.length).map((a) => a.allowed));
       if (t.realEstateProfessional) schE = { ...schE, line43: sum(schE.columns.filter((c) => reProMp(c.property)).map((c) => c.net)) };
@@ -508,6 +549,13 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   }
   const k1 = k1s.length ? k1Lines(t, k1s, k1Acts, k1Allowed, R) : undefined;
   if (k1) unsupported.push(...k1.unsupported);
+  const capital = k1s.some((k) => s1231Of(k) < 0) ? capitalWith(allowed4797) : capitalBefore8582;
+  unsupported.push(...capital.unsupported);
+  const capitalGain = capital.capitalGain;
+  const netCapitalGain = capital.netCapitalGain;
+  const scheduleDRequired = !!capital.scheduleD;
+  // Schedule 1 line 4: a net § 1231 loss (Form 4797 line 18b).
+  const otherGains = capital.form4797?.line18b ?? 0;
   /** A K-1 activity's result on the return: income, or the loss allowed after Form 8582. */
   const k1Result = (j: number) => (k1Acts[j].net > 0 ? k1Acts[j].net : -k1Allowed[j]);
   const k1PassiveResult = sum(k1Acts.map((a, j) => (a.cls !== "nonpassive" ? k1Result(j) : 0)));
@@ -523,7 +571,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     (isSelfRental(c.property) && rentalClasses[i] === "nonpassive") || reProMp(c.property) ? 0 : rentalResult(i))) : 0) + k1PassiveResult);
   // Schedule 1 line 5 = Schedule E line 41: Part I (26) + Part II (32) + Part III (37).
   const rentalIncome = round2((schE?.line26 ?? 0) + (k1?.line32 ?? 0) + (k1?.line37 ?? 0));
-  const additionalIncome = round2(businessIncome + rentalIncome + unemployment + otherIncome);
+  const additionalIncome = round2(otherGains + businessIncome + rentalIncome + unemployment + otherIncome);
   // Lines 6a/6b: the worksheet uses every other income line and the adjustments other than
   // student loan interest (whose own worksheet uses line 9, so it comes after). The IRA
   // deduction is one of those adjustments, but its own worksheet needs line 9: figure line 9
@@ -558,7 +606,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   }
   const adjustments = sum([educatorExpenses, hsaDeduction, seTaxDeduction, healthInsurance, earlyWithdrawalPenalty, iraDeductionAmount, studentLoanInterest]);
   const schedule1: Schedule1Lines = {
-    businessIncome, rentalIncome, unemployment, unemploymentRepaid, alaskaPfd, gamblingWinnings, hsaDistributions, otherIncome8z, otherIncome8zType, hsaDeduction, hsa, otherIncome, additionalIncome, educatorExpenses, seTaxDeduction,
+    otherGains, businessIncome, rentalIncome, unemployment, unemploymentRepaid, alaskaPfd, gamblingWinnings, hsaDistributions, otherIncome8z, otherIncome8zType, hsaDeduction, hsa, otherIncome, additionalIncome, educatorExpenses, seTaxDeduction,
     healthInsurance, earlyWithdrawalPenalty, iraDeduction: iraDeductionAmount, iraWorksheet: ira, studentLoanInterest, adjustments,
     required: additionalIncome !== 0 || adjustments !== 0 || scheduleCs.length > 0 || g1099s.length > 0 || !!schE || k1s.length > 0,
   };
@@ -801,7 +849,8 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
 
   // ── Schedule 2 Part II ────────────────────────────────────────────────────
   const f8959 = form8959(t.filingStatus, w2s, scheduleSEs, R);
-  const f8960 = form8960(t.filingStatus, agi, taxableInterest, ordinaryDividends, capitalGain, R, rentalIncome, f4952?.line8 ?? 0, round2(niiRental - rentalIncome), t.niitAdditionalModifications ?? 0, t.niitStateIncomeTax ?? 0);
+  // Line 5a: gains and losses from dispositions, Form 4797's ordinary loss (a passive rental's) included.
+  const f8960 = form8960(t.filingStatus, agi, taxableInterest, ordinaryDividends, round2(capitalGain + otherGains), R, rentalIncome, f4952?.line8 ?? 0, round2(niiRental - rentalIncome), t.niitAdditionalModifications ?? 0, t.niitStateIncomeTax ?? 0);
   const seTax = sum(scheduleSEs.map((s) => s.seTax));
   const earlyDistributionTax = retirement.additionalTax;
   // Line 13 (Schedule 2 instructions): "box 12 of Form W-2 with codes A and B or M and N".

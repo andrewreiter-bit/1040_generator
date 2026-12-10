@@ -88,6 +88,9 @@ export interface Form8825 {
  * 10 (Form 1120-S line 9); the building's depreciation, all within its gain, is the unrecaptured § 1250 gain
  * (Form 1065 line 9c, Form 1120-S line 8c). The figures are the entity's, matching the household's K-1 ÷ its
  * share to the cent: the depreciation is the K-1's box 9c total, and the land's price takes up the rest.
+ * Sold at a loss (`gain` < 0), the building and land each sold below their adjusted basis: both go on Part I
+ * line 2 (src/fieldmaps/f4797.ts), there is no unrecaptured § 1250 gain, and the land's price again takes up
+ * the cents.
  */
 export interface BuildingSale4797 {
   /** Index into Form8825.properties. */
@@ -271,7 +274,7 @@ export function buildRentals(
 /** The sale's figures for Form 4797, matching the entity's totals (see BuildingSale4797). */
 function soldOf(bs: { draw: BuildingSaleDraw; gain: number; unrecaptured: number }, property: number): BuildingSale4797 {
   const d = bs.draw;
-  const depreciation = bs.unrecaptured;
+  const depreciation = bs.gain < 0 ? d.depreciation : bs.unrecaptured;
   const buildingGain = round2(d.buildingPrice - (d.building - depreciation));
   const landGain = round2(bs.gain - buildingGain);
   return {

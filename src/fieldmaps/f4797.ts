@@ -8,11 +8,14 @@
  *   - A rental building sold, with its land (BuildingSale4797): the building in Part III (the next column, B
  *     when furnishings take A), § 1250 property depreciated straight line, so lines 26a, 26b and 26g are zero
  *     and the gain goes through line 32 to Part I line 6; the land on Part I line 2. Line 7 is Schedule K's
- *     net § 1231 gain; line 1a the gross proceeds reported on Form 1099-S (the building and land).
+ *     net § 1231 gain; line 1a the gross proceeds reported on Form 1099-S (the building and land). A building
+ *     sold at a loss isn't Part III property: it goes on Part I line 2 beside its land, with the depreciation
+ *     in column (e), and line 7 is the net § 1231 loss.
  *
- * For an individual (src/tax/capital.ts, Form4797Individual): each Schedule K-1 with a net § 1231 gain on
- * Part I line 2, columns (a) and (g), and line 7, entered on Schedule D line 11 (no prior-year § 1231
- * losses, so lines 8 and 9 are skipped).
+ * For an individual (src/tax/capital.ts, Form4797Individual): each Schedule K-1 with a net § 1231 gain or
+ * loss on Part I line 2, columns (a) and (g), and line 7. A net gain goes on Schedule D line 11 (no prior-year
+ * § 1231 losses, so lines 8 and 9 are skipped); a net loss on line 11, then lines 17 and 18b to Schedule 1
+ * line 4 (line 18a, casualty losses on income-producing property, stays blank).
  *
  * Everything else, Parts II and III lines 27 to 29 and Part IV stay blank. The template's formula fields are
  * mapped (blank where unused) so it doesn't compute them.
@@ -36,8 +39,10 @@ interface Filing {
   /** The building's type (Form 8825 line 1 column (b)): 4 is commercial (nonresidential). */
   buildingType?: number;
   /** Part I line 2 rows: (a), (b), (c), (d), (e), (f), (g). */
-  line2: Array<{ a: string; b?: string; c?: string; d?: number; f?: number; g: number }>;
+  line2: Array<{ a: string; b?: string; c?: string; d?: number; e?: number; f?: number; g: number }>;
   line1a?: number;
+  /** An individual's net loss: line 11 (positive), lines 17 and 18b. */
+  line11?: number; line17?: number; line18b?: number;
 }
 
 function filingOf(t: FakeTaxpayer): Filing | undefined {
@@ -47,10 +52,14 @@ function filingOf(t: FakeTaxpayer): Filing | undefined {
     if (!f?.sale && !f?.buildingSale) return undefined;
     const bs = f.buildingSale;
     const label = bs ? propertyLabel(bs.property) : "";
+    const loss = !!bs && bs.gain < 0;
+    const land = bs ? [{ a: `Land, property ${label}`, b: bs.acquired, c: bs.sold, d: bs.landPrice, f: bs.land, g: bs.landGain }] : [];
+    const building = bs && loss
+      ? [{ a: `Rental building, property ${label}`, b: bs.acquired, c: bs.sold, d: bs.buildingPrice, e: bs.depreciation, f: bs.building, g: bs.buildingGain }] : [];
     return {
-      name: c.name, tin: c.ein, furnishings: f.sale, building: bs, buildingType: bs && f.properties[bs.property].type,
-      line2: bs ? [{ a: `Land, property ${label}`, b: bs.acquired, c: bs.sold, d: bs.landPrice, f: bs.land, g: bs.landGain }] : [],
-      ...(bs ? { line1a: bs.buildingPrice + bs.landPrice } : {}),
+      name: c.name, tin: c.ein, furnishings: f.sale, building: loss ? undefined : bs, buildingType: bs && f.properties[bs.property].type,
+      line2: [...building, ...land],
+      ...(bs ? { line1a: money0(bs.buildingPrice + bs.landPrice) } : {}),
     };
   }
   const x: Form4797Individual | undefined = computeReturn(t).capital.form4797;
@@ -59,6 +68,7 @@ function filingOf(t: FakeTaxpayer): Filing | undefined {
   return {
     name: joint ? `${t.firstName} ${t.middleInitial ? `${t.middleInitial} ` : ""}${t.lastName} & ${t.spouseFirstName} ${t.spouseLastName ?? t.lastName}` : `${t.firstName} ${t.lastName}`,
     tin: t.ssn, line2: x.rows.map((r) => ({ a: r.description, g: r.gain })),
+    ...(x.line18b !== undefined ? { line11: x.line11, line17: x.line17, line18b: x.line18b } : {}),
   };
 }
 
@@ -108,7 +118,7 @@ function f4797(): FieldMap {
     add(`${p}.f1_${base + 1}`, `line2.${r + 1}.b`, (x) => row(x)?.b ?? BLANK, true);
     add(`${p}.f1_${base + 2}`, `line2.${r + 1}.c`, (x) => row(x)?.c ?? BLANK, true);
     add(`${p}.f1_${base + 3}`, `line2.${r + 1}.d`, (x) => m(row(x)?.d));
-    add(`${p}.f1_${base + 4}`, `line2.${r + 1}.e`, () => BLANK);
+    add(`${p}.f1_${base + 4}`, `line2.${r + 1}.e`, (x) => m(row(x)?.e));
     add(`${p}.f1_${base + 5}`, `line2.${r + 1}.f`, (x) => m(row(x)?.f));
     add(`${p}.f1_${base + 6}`, `line2.${r + 1}.g`, (x) => m(row(x)?.g));
   });
@@ -153,9 +163,12 @@ function f4797(): FieldMap {
   add("Page2.f2_97", "line30", (x) => (has3(x) ? money(line30(x)) : BLANK));
   add("Page2.f2_98", "line31", (x) => (has3(x) ? money(furnishings(x)) : BLANK));
   add("Page2.f2_99", "line32", (x) => (has3(x) ? money(line32(x)) : BLANK));
-  // Part II: line 13 from line 31, and line 17, to Form 8825 line 21.
+  // Part II: line 13 from line 31, and line 17, to Form 8825 line 21; or an individual's net § 1231 loss on
+  // line 11 (printed in parentheses), then lines 17 and 18b.
+  add("Page1.f1_69", "line11", (x) => m(x.line11));
   add("Page1.f1_71", "line13", (x) => (x.furnishings ? money(x.furnishings.price) : BLANK));
-  add("Page1.f1_75", "line17", (x) => (x.furnishings ? money(x.furnishings.price) : BLANK));
+  add("Page1.f1_75", "line17", (x) => (x.furnishings ? money(x.furnishings.price) : m(x.line17)));
+  add("Page1.f1_77", "line18b", (x) => m(x.line18b));
   return { formId: "f4797", taxYear: 2025, strict: true, appliesTo: (t) => !!filingOf(t), fields };
 }
 

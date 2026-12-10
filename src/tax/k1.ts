@@ -14,8 +14,7 @@
  *     are totalled here and added by computeReturn to the lines they belong on.
  *
  * Not modelled: basis- or at-risk-suspended losses carried to later years (draws keep losses inside
- * basis; a limited loss is reported as unsupported), debt basis (Form 7203 Part II), § 179, § 1231 losses
- * (§ 1231 gains go to Form 4797 and Schedule D, src/tax/capital.ts), sales of an interest, and 1041 final-year deductions.
+ * basis; a limited loss is reported as unsupported), debt basis (Form 7203 Part II), § 179, sales of an interest, and 1041 final-year deductions.
  */
 import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
 import { PassiveClass } from "./passive";
@@ -138,6 +137,7 @@ export function form7203(k: ScheduleK1, index: number, R: Rounder): Form7203Line
     [35, "Ordinary business loss", Math.max(0, -R(k.ordinaryIncome))],
     [36, "Net rental real estate loss", Math.max(0, -R(k.rentalRealEstate))],
     [38, "Net capital loss", sum([Math.max(0, -k.shortTermGain), Math.max(0, -k.longTermGain)])],
+    [39, "Net section 1231 loss", Math.max(0, -R(k.section1231Gain ?? 0))],
     [42, "Charitable contributions", R(k.charitableCash)],
     [43, "Investment interest expense", R(k.investmentInterest)],
     [46, "Foreign taxes paid or accrued", R(k.foreignTaxPaid)],
@@ -181,7 +181,7 @@ export function k1Lines(t: FakeTaxpayer, k1s: ScheduleK1[], activities: K1Activi
         nonpassiveLoss: nonpassiveLoss(i), otherIncome: nonpassiveIncome(i) });
       return;
     }
-    const hasLoss = k.ordinaryIncome < 0 || k.rentalRealEstate < 0;
+    const hasLoss = k.ordinaryIncome < 0 || k.rentalRealEstate < 0 || (k.section1231Gain ?? 0) < 0;
     if (k.type === "sCorp" && (hasLoss || k.distributions > 0 || k.charitableCash > 0 || k.investmentInterest > 0 || k.foreignTaxPaid > 0)) {
       const f = form7203(k, i, R);
       if (f.lossLimited) unsupported.push(`S corporation loss limited by stock basis (Form 7203 carryover): ${k.entityName}`);

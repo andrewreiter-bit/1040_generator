@@ -84,7 +84,7 @@ const SHORT: Record<string, ((line: string | null, key: string) => boolean) | nu
   // of Net Income, and the totals of Schedules L, M-1 and M-2.
   f1065: (_, k) => /^(F\.totalAssets|line(1a|1c|2|8|9|10|22|23)|K\w+|analysis\.line1|L(14|21|22)\.[bd]|M1\.line[159]|M2\.line[139])$/.test(k),
   f8825: (_, k) => /^line(19\.[A-D5-8]|20a|20b|21|23)$/.test(k),
-  f4797: (_, k) => k === "line17" || k === "line7",
+  f4797: (_, k) => k === "line17" || k === "line7" || k === "line18b",
   f4562: (_, k) => /^line(14|17|22)$/.test(k),
   f1125a: (_, k) => /^line[178]$/.test(k),
   f8825sa: (_, k) => /^line31\.[A-D]$/.test(k),
@@ -193,6 +193,7 @@ const NAMES: Record<string, Record<string, string>> = {
     "1a": "Wages from Form(s) W-2, box 1", "16": "Tax", "24": "Total tax", "33": "Total payments", "34": "Overpaid",
     "35a": "Refund", "36": "Applied to next year's estimated tax", "37": "Amount you owe", "38": "Estimated tax penalty",
   },
+  f1040s1: { "4": "Other gains or (losses) from Form 4797" },
   f1041sk1: { "1": "Interest income" },
   f1040sse: { "2": "Net profit or (loss) from Schedule C and Schedule K-1 (Form 1065), box 14, code A" },
   f1065sk1: { "1": "Ordinary business income (loss)" },
@@ -227,6 +228,7 @@ const F8825: Record<string, string> = {
  */
 const F4797: Record<string, string> = {
   "1a": "Gross proceeds reported on Form 1099-B or 1099-S", "6": "Gain from line 32", "7": "Net section 1231 gain or (loss)",
+  "11": "Loss from line 7", "18b": "Ordinary gain or (loss), redetermined",
   "30": "Total gains for all properties", "31": "Total ordinary income from recapture",
   "32": "Section 1231 gain from Part III", "13": "Gain from Part III", "17": "Ordinary gains and losses, combined",
 };
@@ -238,7 +240,7 @@ const F4797_III: Record<string, string> = {
   "26e": "Smaller of line 26c or 26d", "26g": "Section 1250 gain (recapture)",
 };
 /** Form 4797 Part I line 2, by column. */
-const F4797_LINE2: Record<string, string> = { d: "Gross sales price", f: "Cost or other basis", g: "Gain or (loss)" };
+const F4797_LINE2: Record<string, string> = { d: "Gross sales price", e: "Depreciation allowed or allowable", f: "Cost or other basis", g: "Gain or (loss)" };
 /** Schedule A (Form 8825): the lines used here (line 30 holds only guaranteed payments), and line 31 (each property's Form 8825 line 17). */
 const F8825SA: Record<string, string> = {
   "4": "Common charges", "9": "Homeowner association fee", "11": "Landscaping", "13": "Management fee", "14": "Other taxes",
@@ -280,7 +282,7 @@ const K2_PART2: Record<string, string> = {
   "6": "Interest income", "7": "Ordinary dividends", "8": "Qualified dividends", "11": "Net short-term capital gain",
   "12": "Net long-term capital gain", "15": "Net section 1231 gain", "24": "Total gross income", "25": "Expenses allocable to sales income",
   "26": "Expenses allocable to gross income from performance of services", "27": "Net short-term capital loss",
-  "28": "Net long-term capital loss", "33": "Allocable rental expenses—depreciation, depletion, and amortization",
+  "28": "Net long-term capital loss", "30": "Net section 1231 loss", "33": "Allocable rental expenses—depreciation, depletion, and amortization",
   "34": "Allocable rental expenses—other than depreciation, depletion, and amortization", "37": "Depreciation not included on line 33 or line 35",
   "38": "Charitable contributions", "41": "Other interest expense—business", "42": "Other interest expense—investment",
   "43": "Other interest expense—passive activity", "54": "Total deductions", "55": "Net income (loss)",
@@ -328,6 +330,11 @@ const SCH_M1_1065: Record<string, string> = {
 const SCH_M2_1065: Record<string, string> = {
   "1": "Balance at beginning of year", "2a": "Capital contributed, cash", "3": "Net income (loss)", "5": "Add lines 1 through 4",
   "6a": "Distributions, cash", "8": "Add lines 6 and 7", "9": "Balance at end of year",
+};
+/** Form 8582 Part IX, by map key: [line, name]. */
+const F8582_IX: Record<string, [string, string]> = {
+  "1a": ["1a", "Net loss plus prior year unallowed loss"], "1b": ["1b", "Net income"], "1c": ["1c", "Net loss, column (b)"],
+  unallowed: ["1c", "Unallowed loss, column (d)"], allowed: ["1c", "Allowed loss, column (e)"],
 };
 /** The Analysis of Net Income (Loss) per Return is a part of Form 1065 without a schedule letter. */
 const ANALYSIS = "Analysis of Net Income (Loss)";
@@ -447,6 +454,18 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     const x = F1065SM3[key];
     return x ? { schedule: null, line: x[0], item: x[1] } : null;   // name, EIN and the checkboxes
   }
+  if (formId === "f8582") {
+    // Part IX: three blocks of the same lines, each named by the form or schedule its block is for.
+    const m = key.match(/^partIX\.(\d)\.(1a|1b|1c|unallowed|allowed)$/);
+    if (m) {
+      const form = fields.find((f) => f.key === `partIX.${m[1]}.form`)?.value ?? `form ${m[1]}`;
+      const [line, name] = F8582_IX[m[2]];
+      return { schedule: "Part IX", line, item: `${name} (${form})`, anchor: ["part ix", norm(line), norm(String(form))], only: true };
+    }
+    const t = key.match(/^partIX\.total\.(1c|unallowed|allowed)$/);
+    if (t) return { schedule: "Part IX", line: "1c", item: `Total, ${F8582_IX[t[1]][1]}`, anchor: ["part ix", "total"], only: true };
+    return undefined;
+  }
   if (formId === "f1125a") {
     const m = key.match(/^line(\d)$/);
     if (m) return { schedule: null, line: m[1], item: F1125A[m[1]], anchor: [norm(F1125A[m[1]])] };
@@ -460,7 +479,7 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
       if (!F4797_III[m[1]]) return null;
       return { schedule: null, line: m[1], item: `${F4797_III[m[1]]}, property ${m[2]}`, anchor: ["form 4797", `line ${norm(m[1])}`, `property ${m[2].toLowerCase()}`], only: true };
     }
-    if ((m = key.match(/^line2\.(\d)\.([dfg])$/))) {
+    if ((m = key.match(/^line2\.(\d)\.([defg])$/))) {
       return { schedule: null, line: "2", item: `${F4797_LINE2[m[2]]}, line 2 row ${m[1]}`, anchor: ["form 4797", "line 2", `row ${m[1]}`, norm(F4797_LINE2[m[2]])], phrase: "", only: true };
     }
     m = key.match(/^line(\w+)$/);

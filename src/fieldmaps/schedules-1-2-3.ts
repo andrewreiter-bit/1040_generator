@@ -36,6 +36,8 @@ interface Schedule1Layout {
   line3: string; line5: string; line7: string; line8b: string; line8f: string; line8g: string; line8zType: string; line8z: string; line9: string; line10: string; line13: string;
   /** 2025 only: "repaid" checkbox and amount beside line 7. */
   repaidBox?: string; repaidAmount?: string;
+  /** 2025 only (K-1s are 2025 and later): line 4 and its Form 4797 box. */
+  line4?: string; line4Box4797?: string;
   line11: string; line15: string; line17: string; line18: string; line20: string; line21: string; line25: string; line26: string;
 }
 
@@ -45,7 +47,7 @@ const S1: Record<number, Schedule1Layout> = {
   2024: { root: "form1[0]", line3: "P1.f1_07", line5: "P1.f1_09", line7: "P1.f1_11", line8b: "P1.f1_13", line8f: "P1.f1_17", line8g: "P1.f1_18", line8zType: "P1.Line8z_ReadOrder[0].f1_34", line8z: "P1.f1_36", line13: "P2.f2_03", line9: "P1.f1_37", line10: "P1.f1_38",
     line11: "P2.f2_01", line15: "P2.f2_05", line17: "P2.f2_07", line18: "P2.f2_08", line20: "P2.f2_12", line21: "P2.f2_13", line25: "P2.f2_30", line26: "P2.f2_31" },
   2025: { root: "topmostSubform[0]", line3: "P1.f1_07", line5: "P1.f1_09", line7: "P1.f1_12", line8b: "P1.f1_14", line8f: "P1.f1_18", line8g: "P1.f1_19", line8zType: "P1.Line8z_ReadOrder[0].f1_35", line8z: "P1.f1_36", line13: "P2.f2_03", line9: "P1.f1_37", line10: "P1.f1_38",
-    repaidBox: "P1.Line7_ReadOrder[0].c1_3", repaidAmount: "P1.Line7_ReadOrder[0].f1_11",
+    repaidBox: "P1.Line7_ReadOrder[0].c1_3", repaidAmount: "P1.Line7_ReadOrder[0].f1_11", line4: "P1.f1_08", line4Box4797: "P1.c1_1",
     line11: "P2.f2_01", line15: "P2.f2_05", line17: "P2.f2_07", line18: "P2.f2_08", line20: "P2.f2_12", line21: "P2.f2_13", line25: "P2.f2_29", line26: "P2.f2_30" },
 };
 
@@ -60,6 +62,9 @@ function schedule1(taxYear: number): FieldMap {
   add(F("P1.f1_01"), "names", names);
   add(F("P1.f1_02"), "ssn", ssn);
   add(F(L.line3), "line3", (x) => moneyOrBlank(x.schedule1.businessIncome));
+  // Line 4: a net § 1231 loss from Form 4797 (line 18b), with the Form 4797 box checked.
+  if (L.line4) add(F(L.line4), "line4", (x) => moneyOrBlank(x.schedule1.otherGains));
+  if (L.line4Box4797) add(F(L.line4Box4797), "line4.f4797", (x) => checkIf(x.schedule1.otherGains !== 0));
   add(F(L.line5), "line5", (x) => moneyOrBlank(x.schedule1.rentalIncome));
   if (L.repaidBox && L.repaidAmount) {
     add(F(L.repaidBox), "line7.repaid", (x) => checkIf(x.schedule1.unemploymentRepaid > 0));
@@ -252,13 +257,15 @@ function form8960(taxYear: number): FieldMap {
   add(f(6), "line4a", (x) => moneyOrBlank(m(x).rentalIncome));             // rental real estate (Schedule E)
   add(f(7), "line4b", (x) => moneyOrBlank(m(x).rentalAdjustment));      // non-section 1411 trade or business
   add(f(8), "line4c", (x) => moneyOrBlank(m(x).line4c));
-  add(f(9), "line5a", (x) => moneyOrBlank(x.capitalGain));
+  // Line 5a: Form 1040 line 7 plus Schedule 1 line 4 (a net § 1231 loss from Form 4797).
+  const line5a = (x: ReturnLines) => Math.round((x.capitalGain + x.schedule1.otherGains) * 100) / 100;
+  add(f(9), "line5a", (x) => moneyOrBlank(line5a(x)));
   add(f(10), "line5b", () => BLANK);
   add(f(11), "line5c", () => BLANK);
-  add(f(12), "line5d", (x) => moneyOrBlank(x.capitalGain));
+  add(f(12), "line5d", (x) => moneyOrBlank(line5a(x)));
   add(f(13), "line6", () => BLANK);
   add(f(14), "line7", () => BLANK);
-  add(f(15), "line8", (x) => money(x.taxableInterest + x.ordinaryDividends + m(x).line4c + x.capitalGain));
+  add(f(15), "line8", (x) => money(x.taxableInterest + x.ordinaryDividends + m(x).line4c + line5a(x)));
   add(f(16), "line9a", (x) => moneyOrBlank(m(x).investmentInterest));       // Form 4952 line 8
   add(f(17), "line9b", (x) => moneyOrBlank(m(x).stateIncomeTax));          // state/local income tax
   add(f(18), "partII.f1_18", () => BLANK);                                 // 9c misc. investment expenses

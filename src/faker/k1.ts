@@ -18,6 +18,7 @@ import { fakeEin } from "./tin";
 import { cityStateZip } from "./zip";
 import { taxesWages } from "./state-tax";
 import { ssWageBase } from "./tax-year";
+import { form7203 } from "../tax/k1";
 
 /** First tax year with K-1s (forward years only). */
 export const K1_FIRST_YEAR = 2025;
@@ -150,7 +151,7 @@ function oneK1(f: Faker, t: FakeTaxpayer): ScheduleK1 {
  * all of that depreciation is unrecaptured § 1250 gain (taxed at up to 25%). The rest of the gain, and the
  * land's, is plain § 1231 gain.
  */
-export function drawBuildingSale(t: FakeTaxpayer, k1Index: number) {
+export function drawBuildingSale(t: FakeTaxpayer, k1Index: number, gainOnly = false) {
   const g = new Faker({ locale: [en] });
   g.seed(t.seed * 7919 + 307 + 13 * k1Index);
   const go = g.datatype.boolean({ probability: 0.12 });
@@ -164,7 +165,13 @@ export function drawBuildingSale(t: FakeTaxpayer, k1Index: number) {
   const soldDay = g.number.int({ min: 1, max: 28 });
   const appreciation = g.number.float({ min: 1.05, max: 1.45, fractionDigits: 3 });
   const which = g.number.float({ min: 0, max: 0.9999, fractionDigits: 4 });
+  // Drawn after the rest, so a sale at a gain keeps the figures it had before losses were added.
+  const lossDraw = g.number.float({ min: 0, max: 0.9999, fractionDigits: 4 });
+  const lossFactor = g.number.float({ min: 0.7, max: 0.95, fractionDigits: 3 });
   if (!go) return undefined;
+  // A building bought within the last ten years may sell for less than its adjusted basis (building and land
+  // each at the same fraction of it): a net § 1231 loss, with no unrecaptured § 1250 gain.
+  const loss = !gainOnly && yearsAgo <= 10 && lossDraw < 0.4;
   const life = type === 4 ? 39 : 27.5;
   const land = round2((building * landShare) / (1 - landShare));
   const date = (y: number, m: number, d: number) => `${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}/${y}`;
@@ -172,13 +179,14 @@ export function drawBuildingSale(t: FakeTaxpayer, k1Index: number) {
   const months = 12 * yearsAgo - acquiredMonth + soldMonth;
   const depreciation = round2((building * months) / (12 * life));
   const currentDepreciation = round2((building * (soldMonth - 0.5)) / (12 * life));
-  const buildingPrice = round2(building * appreciation), landPrice = round2(land * appreciation);
+  const buildingPrice = round2(loss ? (building - depreciation) * lossFactor : building * appreciation);
+  const landPrice = round2(land * (loss ? lossFactor : appreciation));
   const buildingGain = round2(buildingPrice - (building - depreciation)), landGain = round2(landPrice - land);
   return {
-    type, life, building, land, which, soldMonth,
+    type, life, building, land, which, soldMonth, loss,
     acquired: date(t.taxYear - yearsAgo, acquiredMonth, acquiredDay), sold: date(t.taxYear, soldMonth, soldDay),
     buildingPrice, landPrice, depreciation, currentDepreciation, buildingGain, landGain,
-    gain: round2(buildingGain + landGain), unrecaptured: depreciation,
+    gain: round2(buildingGain + landGain), unrecaptured: loss ? 0 : depreciation,
   };
 }
 export type BuildingSaleDraw = NonNullable<ReturnType<typeof drawBuildingSale>>;
@@ -188,14 +196,22 @@ export function drawK1s(t: FakeTaxpayer, n: number): ScheduleK1[] {
   const f = new Faker({ locale: [en] });
   f.seed(t.seed * 7919 + 29);
   const k1s = Array.from({ length: n }, () => oneK1(f, t));
-  // A rental partnership or S corporation may have sold a building: the household's share of the gain
-  // (boxes 10 and 9c, or 9 and 8c), also in item L's current-year increase.
+  // A rental partnership or S corporation may have sold a building: the household's share of the gain or loss
+  // (boxes 10 and 9c, or 9 and 8c), also in item L's current-year increase. A loss the household's capital
+  // account or stock basis couldn't absorb is drawn again as a gain (the entity return reads the same choice
+  // from the K-1's sign), so no loss is limited by basis.
   k1s.forEach((k, i) => {
-    const s = k.type !== "trust" && k.rentalRealEstate !== 0 ? drawBuildingSale(t, i) : undefined;
+    let s = k.type !== "trust" && k.rentalRealEstate !== 0 ? drawBuildingSale(t, i) : undefined;
     if (!s) return;
     const p = k.ownershipPct / 100;
+    if (s.loss) {
+      const share = round2(s.gain * p);
+      const absorbs = k.type === "sCorp" ? !form7203({ ...k, section1231Gain: share }, i, round2).lossLimited
+        : (k.capitalAccount?.ending ?? 0) + share >= 0;
+      if (!absorbs) s = drawBuildingSale(t, i, true)!;
+    }
     k.section1231Gain = round2(s.gain * p);
-    k.unrecaptured1250Gain = round2(s.unrecaptured * p);
+    if (s.unrecaptured) k.unrecaptured1250Gain = round2(s.unrecaptured * p);
     const ca = k.capitalAccount;
     if (ca) { ca.currentYear = round2(ca.currentYear + k.section1231Gain); ca.ending = round2(ca.ending + k.section1231Gain); }
   });

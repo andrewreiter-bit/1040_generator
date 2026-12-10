@@ -337,7 +337,8 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
     if (k.qbi) out.statement = { style: "software", sec199a: [{ activity: k.entityName, ordinary: k.qbi.qbi, w2_wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb }] };
     return out;
   });
-  if ((t.k1s ?? []).some((k) => k.section1231Gain)) notCarried.push("K-1 net section 1231 gain (1065 box 10, 1120-S box 9): printed, but the skill leaves it out of Form 4797 and Schedule D (line 11, and line 19's unrecaptured section 1250 gain)");
+  if ((t.k1s ?? []).some((k) => (k.section1231Gain ?? 0) > 0)) notCarried.push("K-1 net section 1231 gain (1065 box 10, 1120-S box 9): printed, but the skill leaves it out of Form 4797 and Schedule D (line 11, and line 19's unrecaptured section 1250 gain)");
+  if ((t.k1s ?? []).some((k) => (k.section1231Gain ?? 0) < 0)) notCarried.push("K-1 net section 1231 loss (1065 box 10, 1120-S box 9): printed, but the skill leaves it out of Form 4797 (lines 11, 17 and 18b), Schedule 1 line 4 and Form 8582 (Part IX)");
   if ((t.k1s ?? []).some((k) => k.guaranteedPayments)) notCarried.push("K-1 guaranteed payments (1065 box 4c): printed, but the skill leaves them out of Schedule E");
   if ((t.k1s ?? []).some((k) => k.type === "trust" && k.rentalRealEstate)) notCarried.push("Estate/trust K-1 rental income (1041 box 7): the skill leaves it out of Schedule E");
 
