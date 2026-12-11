@@ -208,7 +208,7 @@ export const aggregationsOf = (r: ReturnLines) => (r.form8995?.rows ?? []).filte
 
 /**
  * Schedule B (Form 8995-A), Aggregation of Business Operations (Rev. December 2022): one copy per aggregation, here an
- * entity's (its K-1's Statement A-1 is attached behind it). Line 1 describes it and the factors; line 2 (changes) is
+ * entity's (its K-1's Statement A-1 is attached behind it) or a self-rental with its lessee's business. Line 1 describes it and the factors; line 2 (changes) is
  * left blank when there are none; line 3 lists the trades or businesses, line 4 their totals (Form 8995 / 8995-A line
  * 1's row). Attached with Form 8995 as well as 8995-A.
  */
@@ -225,8 +225,12 @@ function scheduleB8995A(taxYear: number): FieldMap {
   add(`${P1}f1_03[0]`, "number", (r) => (ag(r) ? String(ag(r)!.a.number) : BLANK), true);
   const line1 = (r: ReturnLines) => {
     const x = ag(r);
-    return x ? wrapLines(`Residential and commercial rental real estate enterprises of ${x.a.entity}, aggregated by that RPE (Reg. 1.199A-4): common ownership all year, `
-      + `same tax year, no SSTB, shared centralized management and accounting, operated in coordination. RPE's aggregation statement attached.`, 112, 3) : ["", "", ""];
+    if (!x) return ["", "", ""];
+    return wrapLines(x.a.kind === "self-rental"
+      ? `${x.a.entity} and the building at ${x.a.property?.split(",")[0]} the taxpayer rents to it (Reg. 1.199A-4): 50% or more common ownership all year, same tax `
+        + `year, no SSTB; the building is used by the business, with shared management and accounting, and they're operated in coordination.`
+      : `Residential and commercial rental real estate enterprises of ${x.a.entity}, aggregated by that RPE (Reg. 1.199A-4): common ownership all year, `
+        + `same tax year, no SSTB, shared centralized management and accounting, operated in coordination. RPE's aggregation statement attached.`, 112, 3);
   };
   for (let i = 0; i < 3; i++) add(`${P1}f1_${pad(4 + i)}[0]`, `line1.${i + 1}`, (r) => line1(r)[i] || BLANK, true);
   for (let i = 0; i < 3; i++) add(`${P1}f1_${pad(7 + i)}[0]`, `line2.${i + 1}`, () => BLANK, true);

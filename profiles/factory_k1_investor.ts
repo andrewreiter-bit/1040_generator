@@ -11,6 +11,7 @@ import { FakeTaxpayer } from "./taxpayer";
 import { createTaxpayer as createRandom } from "./factory_original_random";
 import { K1_FIRST_YEAR, addOwnerW2s, addRealEstateProfessional, addSection1231Lookback, drawK1s } from "./k1";
 import { addSection199aDividends } from "./reit-dividends";
+import { addSelfRental } from "./self-rental";
 import { addRentalQbi } from "./rental-qbi";
 import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 
@@ -21,6 +22,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   f.seed(t.seed * 7919 + 53);
   t.w2Records = t.w2Records.filter((w) => !(t.k1s ?? []).some((k) => k.ein === w.employerEin));   // drop any owner W-2s from the random draw
   t.k1s = drawK1s(t, f.number.int({ min: 10, max: 25 }));
+  addSelfRental(t);   // before anything that reads a K-1's ownership
   addSection1231Lookback(t);
   addOwnerW2s(t);
   addRealEstateProfessional(t);
