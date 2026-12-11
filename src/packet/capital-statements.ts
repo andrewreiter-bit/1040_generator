@@ -82,6 +82,7 @@ export function consolidatedStatement(t: FakeTaxpayer, broker: string): { header
     L("1b", "Qualified dividends", div.qualifiedDividends, "Form 1040 line 3a"),
     L("2a", "Total capital gain distributions", div.totalCapitalGain, div.totalCapitalGain ? "Schedule D line 13" : undefined),
     L("4", "Federal income tax withheld", div.federalWithheld ?? 0),
+    ...(div.section199aDividends ? [L("5", "Section 199A dividends", div.section199aDividends, "Form 8995 line 6 / Form 8995-A line 28")] : []),
   ] });
   if (int) sections.push({ id: "1099INT", title: "Form 1099-INT — Interest Income", lines: [
     L("1", "Interest income (money market and cash sweep)", int.interestIncome, "Schedule B line 1"),

@@ -108,6 +108,8 @@ export interface Dividend1099 {
   totalCapitalGain: number;
   /** Box 4. Omitted = none. */
   federalWithheld?: number;
+  /** Box 5: section 199A dividends (qualified REIT dividends; part of box 1a, none of 1b). Omitted = none. */
+  section199aDividends?: number;
   /** Reported on the broker's consolidated statement instead of its own Form 1099-DIV. */
   consolidated?: boolean;
 }
@@ -805,6 +807,8 @@ export interface FakeTaxpayer {
 
   /** Prior-year qualified business loss carryforward, as a positive amount (Form 8995 line 3). */
   priorYearQbiLoss?: number;
+  /** Prior-year qualified REIT dividends and PTP (loss) carryforward, as a positive amount (Form 8995 line 7). */
+  priorYearReitPtpLoss?: number;
   /** Federal income tax withheld on 1099-NEC / 1099-MISC / 1099-K (part of 1040 line 25b). */
   otherForm1099Withholding?: number;
 

@@ -345,6 +345,7 @@ function resolveDollar(label: string, t: FakeTaxpayer, formId: string, payer?: F
   }
   if (/qualified dividend/.test(label))                return fmt(t.totalQualifiedDividends);
   if (/ordinary dividend/.test(label))                 return fmt(t.totalDividends);
+  if (/section 199a dividend/.test(label))             return fmt(sum(t.dividend1099s, (d) => d.section199aDividends ?? 0) || null);
   if (/capital gain distr/.test(label))                return fmt(sum(t.dividend1099s, (d) => d.totalCapitalGain) || null);
   if (/interest income/.test(label))                   return fmt(t.totalInterest);
   if (/social security benefits/.test(label))          return fmt(t.socialSecurityBenefits);

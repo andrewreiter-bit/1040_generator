@@ -30,6 +30,7 @@ import { K1_FIRST_YEAR, addOwnerW2s, addRealEstateProfessional, addSection1231Lo
 import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 import { computeReturn } from "../tax/compute";
 import { addRentalQbi } from "../entity/rental-qbi";
+import { addSection199aDividends } from "./reit-dividends";
 import { documentsFor } from "../tax/documents";
 import { getForm } from "../registry/forms";
 
@@ -233,6 +234,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     addRealEstateProfessional(t);
     addRentalQbi(t);
   }
+  addSection199aDividends(t);   // box 5 for any brokerage accounts added here
 }
 
 /**

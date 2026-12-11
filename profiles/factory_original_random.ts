@@ -11,6 +11,7 @@ import { ALASKA_PFD, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, IRA_CONTRIBUTION_LIM
 import { addBusinessPayrollAndProperty, addVehicleCosts, buildScheduleC } from "./schedule-c";
 import { addRetirementSavings, addTraditionalIra, buildRetirement1099Rs } from "./retirement";
 import { buildDependentCare } from "./dependent-care";
+import { addSection199aDividends } from "./reit-dividends";
 import { buildEducation, addStudentLoanInterest } from "./education";
 import { buildMarketplace } from "./marketplace";
 import { buildIsoExercises } from "./iso";
@@ -294,6 +295,8 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   addRentalQbi(taxpayer);
   // Student loan interest (Schedule 1 line 21, Form 1098-E). Own seeded stream.
   addStudentLoanInterest(taxpayer);
+  // Section 199A dividends (1099-DIV box 5). Own seeded streams.
+  addSection199aDividends(taxpayer);
   return taxpayer;
 }
 

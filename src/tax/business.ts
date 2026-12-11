@@ -201,15 +201,30 @@ export interface Form8995Lines {
   priorYearLoss: number;        // 3 (≤ 0)
   netQbi: number;               // 4
   qbiComponent: number;         // 5
-  combinedComponent: number;    // 10 (no REIT/PTP)
+  reitPtp: number;              // 6: qualified REIT dividends (1099-DIV box 5); no PTP income is modelled
+  reitPtpCarryforward: number;  // 7 (≤ 0)
+  reitPtpTotal: number;         // 8
+  reitPtpComponent: number;     // 9
+  combinedComponent: number;    // 10
   taxableIncomeBeforeQbi: number; // 11
   netCapitalGain: number;       // 12
   reducedTaxableIncome: number; // 13
   incomeLimitation: number;     // 14
   deduction: number;            // 15
   lossCarryforward: number;     // 16 (≤ 0)
+  reitPtpLossCarryforward: number; // 17 (≤ 0)
   /** Taxable income before QBI is over the § 199A threshold: Form 8995-A applies instead. */
   overThreshold: boolean;
+}
+
+/** Qualified REIT dividends (1099-DIV box 5) and PTP income, with the prior-year (loss) carryforward: Form 8995
+ * lines 6–9 and 17, Form 8995-A lines 28–31 and 40. Not limited by W-2 wages or UBIA. */
+export function reitPtpOf(t: FakeTaxpayer, R: Rounder) {
+  const reitPtp = sumWith(R, t.dividend1099s.map((d) => d.section199aDividends ?? 0));
+  const reitPtpCarryforward = -R(t.priorYearReitPtpLoss ?? 0) + 0;   // + 0: no "-0"
+  const reitPtpCombined = R(reitPtp + reitPtpCarryforward);
+  const reitPtpTotal = Math.max(0, reitPtpCombined);
+  return { reitPtp, reitPtpCarryforward, reitPtpCombined, reitPtpTotal, reitPtpComponent: R(reitPtpTotal * QBI_RATE) };
 }
 
 export function form8995(
@@ -224,14 +239,16 @@ export function form8995(
   const combined = R(totalQbi + priorYearLoss);
   const netQbi = Math.max(0, combined);
   const qbiComponent = R(netQbi * QBI_RATE);
-  const combinedComponent = qbiComponent;
+  const { reitPtp, reitPtpCarryforward, reitPtpCombined, reitPtpTotal, reitPtpComponent } = reitPtpOf(t, R);
+  const combinedComponent = R(qbiComponent + reitPtpComponent);
   const reducedTaxableIncome = Math.max(0, R(taxableIncomeBeforeQbi - netCapitalGain));
   const incomeLimitation = R(reducedTaxableIncome * QBI_RATE);
   const deduction = Math.min(combinedComponent, incomeLimitation);
   return {
-    rows, qbiByBusiness, totalQbi, priorYearLoss, netQbi, qbiComponent, combinedComponent,
+    rows, qbiByBusiness, totalQbi, priorYearLoss, netQbi, qbiComponent,
+    reitPtp, reitPtpCarryforward, reitPtpTotal, reitPtpComponent, combinedComponent,
     taxableIncomeBeforeQbi, netCapitalGain, reducedTaxableIncome, incomeLimitation, deduction,
-    lossCarryforward: Math.min(0, combined),
+    lossCarryforward: Math.min(0, combined), reitPtpLossCarryforward: Math.min(0, reitPtpCombined),
     overThreshold: taxableIncomeBeforeQbi > threshold,
   };
 }
@@ -266,14 +283,17 @@ export interface Form8995ALines {
   scheduleC?: { line2: number; line3: number; line4: number; line5: number; line6: number };
   /** Schedule A is needed: an SSTB inside the phase-in range. */
   scheduleANeeded: boolean;
-  line16: number; line27: number; line32: number; line33: number; line34: number; line35: number;
+  line16: number; line27: number;
+  line28: number; line29: number; line30: number; line31: number;   // REIT/PTP: 29 ≤ 0
+  line32: number; line33: number; line34: number; line35: number;
   line36: number; line37: number; line39: number;
+  line40: number;              // REIT/PTP (loss) carryforward, ≤ 0
   lossCarryforward: number;    // ≤ 0
 }
 
 /**
- * Form 8995-A with Schedules A (SSTBs) and C (loss netting), 2023–2025 layout.
- * No REIT/PTP income, aggregation (Schedule B) or cooperative patronage (Schedule D).
+ * Form 8995-A with Schedules A (SSTBs) and C (loss netting), 2023–2025 layout, and qualified REIT dividends
+ * (Part IV). No PTP income or cooperative patronage (Schedule D); aggregations are rows (Schedule B).
  */
 export function form8995A(
   rows: QbiRow[], taxableIncomeBeforeQbi: number, netCapitalGain: number, t: FakeTaxpayer, R: Rounder,
@@ -334,7 +354,9 @@ export function form8995A(
   });
 
   const line16 = sum(businesses.map((b) => b.line15));
-  const line27 = line16, line32 = line27, line33 = ti, line34 = R(netCapitalGain);
+  const rp = reitPtpOf(t, R);
+  const line27 = line16, line28 = rp.reitPtp, line29 = rp.reitPtpCarryforward, line30 = rp.reitPtpTotal, line31 = rp.reitPtpComponent;
+  const line32 = R(line27 + line31), line33 = ti, line34 = R(netCapitalGain);
   const line35 = Math.max(0, R(line33 - line34));
   const line36 = R(line35 * QBI_RATE);
   const line37 = Math.min(line32, line36);
@@ -342,7 +364,8 @@ export function form8995A(
     taxableIncomeBeforeQbi: ti, threshold, range, businesses,
     scheduleC: needC ? { line2: carry, line3, line4, line5: -netted, line6: Math.min(0, R(line3 + netted)) } : undefined,
     scheduleANeeded: inRange && base.some((b) => b.sstb),
-    line16, line27, line32, line33, line34, line35, line36, line37, line39: line37,
+    line16, line27, line28, line29, line30, line31, line32, line33, line34, line35, line36, line37, line39: line37,
+    line40: Math.min(0, rp.reitPtpCombined),
     lossCarryforward: needC ? Math.min(0, R(line3 + netted)) : 0,
   };
 }
