@@ -92,7 +92,6 @@ function scheduleA(taxYear: number): FieldMap {
 
 // ── Schedule E ────────────────────────────────────────────────────────────────
 
-/** Schedule E copies: Part II holds 4 K-1s (rows A–D) and Part III 2 (rows A–B) per copy. */
 /** Form 8582 copies: each worksheet part (IV–VIII) holds five activities per copy. */
 export function form8582Copies(r: ReturnLines): number {
   const x = r.form8582;
@@ -102,19 +101,29 @@ export function form8582Copies(r: ReturnLines): number {
   return Math.max(1, n((a) => a.cls === "line1"), n((a) => a.cls === "line2"), n((a) => a.cls !== "nonpassive" && a.loss > 0));
 }
 
+/** Schedule E copies: Part I holds 3 properties (columns A–C), Part II 4 K-1s (rows A–D) and Part III 2 (rows A–B) per copy. */
 export function scheduleECopies(r: ReturnLines): number {
-  return Math.max(1, Math.ceil((r.k1?.partII.length ?? 0) / 4), Math.ceil((r.k1?.partIII.length ?? 0) / 2));
+  return Math.max(1, Math.ceil((r.scheduleE?.columns.length ?? 0) / 3), Math.ceil((r.k1?.partII.length ?? 0) / 4), Math.ceil((r.k1?.partIII.length ?? 0) / 2));
+}
+
+/** A Schedule E property's letter, with its copy past the first ("A", or "D (Schedule E #2)", that copy's column A). */
+export function scheduleEPropertyLabel(i: number, count: number): string {
+  const letter = String.fromCharCode(65 + i);
+  return count <= 3 || i < 3 ? letter : `${letter} (Schedule E #${Math.floor(i / 3) + 1})`;
 }
 const copyOf = (view: FakeTaxpayer) => view.document?.scheduleECopy ?? 0;
 
 function scheduleE(taxYear: number): FieldMap {
   const P1 = "topmostSubform[0].Page1[0].";
   const { add: addAny, build } = builder("f1040se", taxYear);
-  // Part I and every total go on the first copy only; later copies continue Parts II and III.
+  // Lines A–B and every total (23a–26, page 2's) go on the first copy only. Part I's property columns continue on
+  // later copies (properties D–F on the second, and so on: the instructions' "as many Schedules E as you need"),
+  // as do Parts II and III.
   const add = (name: string, key: string, value: Value, text = false) =>
     addAny(name, key, (r, t, view) => { const v = value(r, t, view); return copyOf(view) === 0 ? v : v === "Yes" || v === OFF ? OFF : BLANK; }, text);
+  const addCol: Adder = addAny;
   const f = (n: number) => `f1_${n}[0]`;
-  const col = (r: ReturnLines, c: number): RentalColumn | undefined => r.scheduleE?.columns[c];
+  const col = (r: ReturnLines, c: number, view: FakeTaxpayer): RentalColumn | undefined => r.scheduleE?.columns[copyOf(view) * 3 + c];
   const COL = ["A", "B", "C"];
 
   addAny(`${P1}f1_1[0]`, "names", (_r, t) => namesOnReturn(t));
@@ -128,24 +137,24 @@ function scheduleE(taxYear: number): FieldMap {
   add(`${P1}c1_2[1]`, "B.no", (r, t) => checkIf(!!r.scheduleE && req(t) && t.scheduleE1099?.filed !== true));
   for (let c = 0; c < 3; c++) {
     const k = COL[c];
-    add(`${P1}Table_Line1a[0].Row${k}[0].${f(3 + c)}`, `line1a.${k}`, (r) => col(r, c)?.property.address ?? BLANK, true);
-    add(`${P1}Table_Line1b[0].Row${k}[0].${f(6 + c)}`, `line1b.${k}`, (r) => (col(r, c) ? String(col(r, c)!.property.propertyType) : BLANK), true);
+    addCol(`${P1}Table_Line1a[0].Row${k}[0].${f(3 + c)}`, `line1a.${k}`, (r, _t, v) => col(r, c, v)?.property.address ?? BLANK, true);
+    addCol(`${P1}Table_Line1b[0].Row${k}[0].${f(6 + c)}`, `line1b.${k}`, (r, _t, v) => (col(r, c, v) ? String(col(r, c, v)!.property.propertyType) : BLANK), true);
     const row2 = `${P1}Table_Line2[0].Row${k}[0].`;
     // Line 2 is left blank for royalty property (code 6).
-    const rental = (r: ReturnLines) => (col(r, c) && col(r, c)!.property.propertyType !== 6 ? col(r, c) : undefined);
-    add(`${row2}${f(9 + c * 2)}`, `line2.${k}.fairRentalDays`, (r) => (rental(r) ? String(rental(r)!.property.fairRentalDays) : BLANK), true);
-    add(`${row2}${f(10 + c * 2)}`, `line2.${k}.personalUseDays`, (r) => (rental(r) ? String(rental(r)!.property.personalUseDays) : BLANK), true);
-    add(`${row2}c1_${3 + c}[0]`, `line2.${k}.qjv`, (r) => checkIf(!!col(r, c)?.property.qualifiedJointVenture));
-    add(`${P1}Table_Income[0].Line3[0].${f(16 + c)}`, `line3.${k}`, (r) => (rental(r) ? money(rental(r)!.rents) : col(r, c)?.rents ? money(col(r, c)!.rents) : BLANK));
-    add(`${P1}Table_Income[0].Line4[0].${f(19 + c)}`, `line4.${k}`, (r) => moneyOrBlank(col(r, c)?.royalties));
+    const rental = (r: ReturnLines, v: FakeTaxpayer) => (col(r, c, v) && col(r, c, v)!.property.propertyType !== 6 ? col(r, c, v) : undefined);
+    addCol(`${row2}${f(9 + c * 2)}`, `line2.${k}.fairRentalDays`, (r, _t, v) => (rental(r, v) ? String(rental(r, v)!.property.fairRentalDays) : BLANK), true);
+    addCol(`${row2}${f(10 + c * 2)}`, `line2.${k}.personalUseDays`, (r, _t, v) => (rental(r, v) ? String(rental(r, v)!.property.personalUseDays) : BLANK), true);
+    addCol(`${row2}c1_${3 + c}[0]`, `line2.${k}.qjv`, (r, _t, v) => checkIf(!!col(r, c, v)?.property.qualifiedJointVenture));
+    addCol(`${P1}Table_Income[0].Line3[0].${f(16 + c)}`, `line3.${k}`, (r, _t, v) => (rental(r, v) ? money(rental(r, v)!.rents) : col(r, c, v)?.rents ? money(col(r, c, v)!.rents) : BLANK));
+    addCol(`${P1}Table_Income[0].Line4[0].${f(19 + c)}`, `line4.${k}`, (r, _t, v) => moneyOrBlank(col(r, c, v)?.royalties));
     for (const [line] of RENTAL_EXPENSE_LINES) {
       const L = Number(line);
       const n = L <= 18 ? 22 + 3 * (L - 5) + c : 65 + c;
-      add(`${P1}Table_Expenses[0].Line${L}[0].${f(n)}`, `line${L}.${k}`, (r) => moneyOrBlank(col(r, c)?.expenseLines[line]));
+      addCol(`${P1}Table_Expenses[0].Line${L}[0].${f(n)}`, `line${L}.${k}`, (r, _t, v) => moneyOrBlank(col(r, c, v)?.expenseLines[line]));
     }
-    add(`${P1}Table_Expenses[0].Line20[0].${f(68 + c)}`, `line20.${k}`, (r) => (col(r, c) ? money(col(r, c)!.totalExpenses) : BLANK));
-    add(`${P1}Table_Expenses[0].Line21[0].${f(71 + c)}`, `line21.${k}`, (r) => (col(r, c) ? money(col(r, c)!.net) : BLANK));
-    add(`${P1}Table_Expenses[0].Line22[0].${f(74 + c)}`, `line22.${k}`, (r) => (rental(r)?.deductibleLoss ? money(-rental(r)!.deductibleLoss) : BLANK));   // printed in parentheses; not for royalties
+    addCol(`${P1}Table_Expenses[0].Line20[0].${f(68 + c)}`, `line20.${k}`, (r, _t, v) => (col(r, c, v) ? money(col(r, c, v)!.totalExpenses) : BLANK));
+    addCol(`${P1}Table_Expenses[0].Line21[0].${f(71 + c)}`, `line21.${k}`, (r, _t, v) => (col(r, c, v) ? money(col(r, c, v)!.net) : BLANK));
+    addCol(`${P1}Table_Expenses[0].Line22[0].${f(74 + c)}`, `line22.${k}`, (r, _t, v) => (rental(r, v)?.deductibleLoss ? money(-rental(r, v)!.deductibleLoss) : BLANK));   // printed in parentheses; not for royalties
   }
   add(`${P1}f1_15[0]`, "type8.describe", () => BLANK, true);
   add(`${P1}Table_Expenses[0].Line19[0].${f(64)}`, "line19.describe", () => BLANK, true);

@@ -88,7 +88,7 @@ test("depreciation reports add up to Schedule E line 18 and Schedule C line 13",
     });
     for (const st of scheduleEDepreciation(t)) {
       e++;
-      const i = "ABC".indexOf(st.id.slice(-1));
+      const i = st.id.charCodeAt(st.id.length - 1) - 65;   // DEPR-E-A, -B, … (column letters run on past C across copies)
       near(Number(st.table!.totals!.current), r.scheduleE!.columns[i].expenseLines["18"], `seed ${seed} Schedule E ${st.id}`);
       for (const a of st.table!.rows) assert.ok(Number(a.accum) <= Number(a.cost) + 0.01, `seed ${seed} ${a.description}`);
     }

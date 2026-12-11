@@ -210,7 +210,8 @@ const opts = program.opts();
   if (worksheetsOn) {
     for (const r of result.results) {
       if (!["f1040", "f1040s1", "f1040s8", "f1040sd", "f8949", "f1040se", "f1040sc", "f4797"].includes(r.formId)) continue;
-      if (r.formId !== "f1040sc" && r.docIndex !== 1) continue;
+      // Schedule E's attachments go behind its last copy (Part I can run to more than one).
+      if (r.formId === "f1040se" ? r.docIndex !== (r.docCount ?? 1) : r.formId !== "f1040sc" && r.docIndex !== 1) continue;
       const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
       if (!h) continue;
       // Behind Form 8949 in summary form: the transaction statement. Behind Schedule E and each Schedule C:
@@ -248,10 +249,10 @@ const opts = program.opts();
   }
 
   // ── Rev. Proc. 2019-38 statement ──────────────────────────────────────────
-  // Part of the return (not a worksheet): behind Schedule E, after any depreciation report.
+  // Part of the return (not a worksheet): behind the last Schedule E, after any depreciation report.
   let safeHarborPages = 0;
   for (const r of result.results) {
-    if (r.formId !== "f1040se" || r.docIndex !== 1) continue;
+    if (r.formId !== "f1040se" || r.docIndex !== (r.docCount ?? 1)) continue;   // behind the last copy
     const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
     const sh = h ? scheduleESafeHarbor(h) : [];
     if (!h || !sh.length) continue;

@@ -9,6 +9,7 @@
  *   Businesses   5- and 7-year MACRS property (200% declining balance, half-year convention), using the
  *                IRS percentage tables (Pub 946, Table A-1).
  */
+import { scheduleEPropertyLabel } from "../fieldmaps/schedules-ae";
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer } from "../faker/taxpayer";
 import { computeReturn } from "../tax/compute";
@@ -105,8 +106,8 @@ export function scheduleEDepreciation(t: FakeTaxpayer): Statement[] {
   return cols.flatMap((c, i) => {
     const total = c.expenseLines["18"] ?? 0;
     if (!total) return [];
-    const letter = "ABC"[i];
-    return [{ id: `DEPR-E-${letter}`, title: `Depreciation and Amortization Report — Schedule E, Property ${letter} (${c.property.address.split(",")[0]})`, lines: [], table: table(rentalAssets(t, i, total, c.property.address, c.property.propertyType === 4), `Schedule E line 18, property ${letter}`) }];
+    const letter = scheduleEPropertyLabel(i, cols.length);
+    return [{ id: `DEPR-E-${String.fromCharCode(65 + i)}`, title: `Depreciation and Amortization Report — Schedule E, Property ${letter} (${c.property.address.split(",")[0]})`, lines: [], table: table(rentalAssets(t, i, total, c.property.address, c.property.propertyType === 4), `Schedule E line 18, property ${letter}`) }];
   });
 }
 

@@ -2,8 +2,8 @@
  * The household's own rentals as a § 199A trade or business, drawn AFTER every other draw (each from its own seeded
  * stream, so seeds keep their earlier values):
  *
- * - addRentalPortfolio: about a third of households with a rental own 1–2 more properties (Schedule E Part I has
- *   three columns): single family 40%, multi-family 25%, commercial 35%. About 35% of commercial properties are
+ * - addRentalPortfolio: about a third of households with a rental own 1–4 more properties (past three, Schedule E
+ *   Part I continues on another copy): single family 40%, multi-family 25%, commercial 35%. About 35% of commercial properties are
  *   leased triple net: the tenant pays the taxes, insurance, maintenance and utilities, so those lines are empty.
  *   Each new property is owned and managed like the first one; most make money (rents 100–145% of expenses), about
  *   one in five runs at a loss. `rentalIncome` is updated to the new Schedule E total.
@@ -71,7 +71,7 @@ export function addRentalPortfolio(t: FakeTaxpayer): void {
   const f = new Faker({ locale: [en] });
   f.seed(t.seed * 7919 + 563);
   if (!f.datatype.boolean({ probability: 0.35 })) return;
-  const n = f.number.int({ min: 1, max: 2 });
+  const n = f.number.int({ min: 1, max: 4 });
   for (let i = 0; i < n; i++) t.rentals!.push(drawProperty(f, first));
   t.rentalIncome = round2(scheduleE(t.rentals!, cents).columns.reduce((a, c) => a + c.net, 0));
 }
