@@ -372,6 +372,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const made = made0.map((x) => ({ ...x, k1: { ...x.k1, capitalAccount: { ...x.k1.capitalAccount! } } }));
   const partners = [household, ...made];
   const accrual = accrual0 || !!cogs;
+  let ubiaTotal = totals.ubia;
   let form1125A: Form1125A | undefined;
 
   const sum = (fn: (x: ScheduleK1) => number) => round2(partners.reduce((a, x) => a + fn(x.k1), 0));
@@ -397,6 +398,12 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     // At year end: the properties still owned (a building sold is on the books at January 1 only).
     const kept = props.filter((x) => !x.sold);
     depreciable = round2(kept.reduce((a, x) => a + x.building, 0));
+    // § 199A UBIA: the cost of the buildings held at year end, shared like the other items.
+    if (k.qbi) {
+      ubiaTotal = depreciable;
+      const u = split(depreciable, k.qbi.ubia, w);
+      made.forEach((x, j) => { x.k1.qbi = { ...x.k1.qbi!, ubia: u[j] }; });
+    }
     accEnd = round2(kept.reduce((a, x) => a + Math.min(x.building, round2(x.depreciation * (x.yearsHeld + 1))), 0));
     land = round2(kept.reduce((a, x) => a + x.land, 0));
     const i = props.findIndex((x) => x.bought);
@@ -462,7 +469,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     line13a: totals.charitableCash, line13c: totals.investmentInterest, line14a: sum((x) => x.selfEmploymentEarnings),
     line19a: totals.distributions, line21: totals.foreignTaxPaid,
     ...(totals.section1231Gain ? { line9c: totals.unrecaptured1250Gain, line10: totals.section1231Gain } : {}),
-    ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: totals.ubia, sstb: k.qbi.sstb } } : {}),
+    ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: ubiaTotal, sstb: k.qbi.sstb } } : {}),
   };
   const totalReceipts = round2(receiptsBase + kk.line5 + kk.line6a + Math.max(0, kk.line8) + Math.max(0, kk.line9a) + Math.max(0, kk.line10 ?? 0));
   if (page1.grossReceipts > 31_000_000 && page1.interest > 0) return skip(`gross receipts of ${page1.grossReceipts} with business interest need Form 8990, which isn't built`);

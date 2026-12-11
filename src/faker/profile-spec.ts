@@ -29,6 +29,7 @@ import { forceItemized } from "./extras";
 import { K1_FIRST_YEAR, addOwnerW2s, addSection1231Lookback, drawK1s } from "./k1";
 import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 import { computeReturn } from "../tax/compute";
+import { addRentalQbi } from "../entity/rental-qbi";
 import { documentsFor } from "../tax/documents";
 import { getForm } from "../registry/forms";
 
@@ -229,6 +230,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     t.k1s = n ? drawK1s(t, n) : undefined;
     addSection1231Lookback(t);
     addOwnerW2s(t);
+    addRentalQbi(t);
   }
 }
 
