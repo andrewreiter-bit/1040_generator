@@ -84,6 +84,8 @@ export function neededSchedules(t: FakeTaxpayer): string[] {
   if (r.form8995 && !r.form8995.overThreshold) out.push("f8995");
   if (r.form8995A) out.push("f8995a");
   if (r.form8995A?.scheduleANeeded) out.push("f8995aa");
+  // Schedule B (Form 8995-A) for an aggregation, with Form 8995 as well as 8995-A.
+  if ((r.form8995?.rows ?? []).some((x) => x.aggregation) && getFieldMap("f8995ab", t.taxYear)) out.push("f8995ab");
   if (r.form8995A?.scheduleC) out.push("f8995ac");
   if (r.form8959.required) out.push("f8959");
   if (r.form8960.tax > 0) out.push("f8960");
@@ -125,6 +127,8 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
     case "f8995a":  return copies(formId, t, "Form 8995-A", (r) => Math.ceil((r.form8995A?.businesses.length ?? 0) / 3), "qbiCopy");
     case "f8995aa": return copies(formId, t, "Schedule A (Form 8995-A)", (r) => Math.ceil((r.form8995A?.businesses.filter((b) => b.sstb).length ?? 0) / 3), "qbiCopy");
     case "f8995ac": return copies(formId, t, "Schedule C (Form 8995-A)", (r) => Math.ceil((r.form8995A?.businesses.length ?? 0) / 3), "qbiCopy");
+    // One Schedule B per aggregation.
+    case "f8995ab": return copies(formId, t, "Schedule B (Form 8995-A)", (r) => (r.form8995?.rows ?? []).filter((x) => x.aggregation).length, "qbiCopy");
     case "f1040sd": return single(formId, t, "Schedule D");
     case "f1040sa": return single(formId, t, "Schedule A");
     case "f1040se": {

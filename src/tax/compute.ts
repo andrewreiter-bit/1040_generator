@@ -52,7 +52,7 @@ import { Form8962Lines, form8962 } from "./premium-tax-credit";
 import { IraDeductionLines, iraDeduction } from "./ira";
 import { Form6251Lines, form6251 } from "./amt";
 import { HsaLines, form8889 } from "./hsa";
-import { K1Lines, includedK1s, k1Activities, k1Lines } from "./k1";
+import { K1Lines, includedK1s, k1Activities, k1Lines, k1QbiBusinesses } from "./k1";
 
 export interface Schedule1Lines {
   /** 4: other gains or (losses): Form 4797 line 18b, a net § 1231 loss or the gain prior-year § 1231 losses recapture. */
@@ -768,14 +768,17 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     });
   });
   // A K-1 whose only activity is rental real estate, with a § 199A statement (a rental trade or business): its
-  // result as allowed this year, as for Schedule E rentals. (With a business activity too, the business row's
-  // statement amount already includes it.)
+  // statement's QBI, as allowed this year (a loss Form 8582 suspends in part, in that part). (With a business
+  // activity too, the business row's statement amount already includes it.) Two trades or businesses the entity
+  // aggregated are one row, an aggregation.
   k1Acts.forEach((a, j) => {
     const k = k1s[a.k1];
     if (a.kind !== "rental" || !k.qbi || k1Acts.some((b) => b.k1 === a.k1 && b.kind === "business")) return;
+    const bs = k1QbiBusinesses(k);
     qbiRows.push({
-      name: k.entityName, tin: k.ein, qbi: a.net > 0 ? k.qbi.qbi : k1Result(j), w2Wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb,
+      name: k.entityName, tin: k.ein, qbi: a.net >= 0 ? k.qbi.qbi : R(k.qbi.qbi * k1Result(j) / a.net) + 0, w2Wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb,
       source: { kind: "k1", index: a.k1 },
+      ...(bs.length > 1 ? { aggregation: { number: 0, entity: k.entityName, ein: k.ein, businesses: bs.map((b) => ({ ...b, name: `${k.entityName}: ${b.name.toLowerCase()}`, tin: k.ein })) } } : {}),
     });
   });
   // § 1231 amounts that are ordinary income are QBI of the K-1's trade or business (Reg. 1.199A-3(b)(2)(ii)(A)
@@ -783,8 +786,26 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   // amount; in a net-gain year the part line 8 recaptures, shared over the K-1s with a gain by their gains.
   ordinary1231(capital.form4797, R).forEach((amount, k1Index) => {
     const row = qbiRows.find((x) => x.source.kind === "k1" && x.source.index === k1Index);
-    if (row && amount) row.qbi = R(row.qbi + amount);
+    // A building leased triple net wasn't part of a trade or business, so neither is its sale.
+    if (row && amount && !k1s[k1Index]?.qbi?.rental?.saleNotQbi) row.qbi = R(row.qbi + amount);
   });
+  // Aggregations, numbered in order: "Aggregation n" on line 1, no TIN. Schedule B's rows add up to the row: what the
+  // row adds to the statement's QBI (a suspended loss, ordinary § 1231 income) is shared by the size of each's QBI.
+  let aggregations = 0;
+  for (const row of qbiRows) {
+    if (!row.aggregation) continue;
+    row.aggregation.number = ++aggregations;
+    row.name = `Aggregation ${aggregations}`;
+    row.tin = "";
+    const bs = row.aggregation.businesses, weight = bs.reduce((a, b) => a + Math.abs(b.qbi), 0);
+    let left = R(row.qbi - bs.reduce((a, b) => a + b.qbi, 0));
+    const extra = left;
+    bs.forEach((b, i) => {
+      const v = i === bs.length - 1 ? left : weight ? R(extra * Math.abs(b.qbi) / weight) : 0;
+      left = R(left - v);
+      b.qbi = R(b.qbi + v);
+    });
+  }
   if (qbiRows.length || t.priorYearQbiLoss) {
     // Form 8995 line 11: taxable income before the QBI deduction (2025: after line 13b).
     qbi = form8995(qbiRows, Math.max(0, round2(agi - deduction - charitableDeduction - additionalDeductions)), round2(qualifiedDividends + netCapitalGain), t, R);

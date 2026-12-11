@@ -2,8 +2,8 @@
  * Form 8995-A field map (2023–2025 share field names). Filed when taxable income
  * before the QBI deduction is above the § 199A threshold. Three business columns
  * (A–C); lines 2–15 in column c are f1_(9 + 3·(L−2) + c), Part III lines 17–26
- * are f2_(1 + 3·(L−17) + c). REIT/PTP lines, aggregation and patron boxes stay
- * blank (not modelled).
+ * are f2_(1 + 3·(L−17) + c). REIT/PTP lines and the patron box stay blank (not modelled); line 1(c) is
+ * checked for an aggregation (Schedule B).
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
 import { Form8995ABusiness } from "../tax/business";
@@ -43,7 +43,7 @@ function form8995A(taxYear: number): FieldMap {
     const biz = (r: ReturnLines) => col(r, c)?.row;
     add(`${row}f1_${pad(3 + 2 * c)}[0]`, `line1.${ROW[c]}.name`, (r) => biz(r)?.name ?? BLANK, true);
     add(`${row}c1_${1 + 3 * c}[0]`, `line1.${ROW[c]}.sstb`, (r) => checkIf(!!col(r, c)?.sstb));
-    add(`${row}c1_${2 + 3 * c}[0]`, `line1.${ROW[c]}.aggregation`, () => OFF);
+    add(`${row}c1_${2 + 3 * c}[0]`, `line1.${ROW[c]}.aggregation`, (r) => checkIf(!!biz(r)?.aggregation));
     add(`${row}f1_${pad(4 + 2 * c)}[0]`, `line1.${ROW[c]}.tin`, (r) => biz(r)?.tin ?? BLANK, true);
     add(`${row}c1_${3 + 3 * c}[0]`, `line1.${ROW[c]}.patron`, () => OFF);
 
@@ -188,6 +188,60 @@ function scheduleC8995A(taxYear: number): FieldMap {
   return { formId: "f8995ac", taxYear, strict: true, fields };
 }
 
+/** Words wrapped into `n` lines of at most `width` characters (the rest dropped). */
+function wrapLines(text: string, width: number, n: number): string[] {
+  const out: string[] = [""];
+  for (const w of text.split(" ")) {
+    const cur = out[out.length - 1];
+    if (!cur) out[out.length - 1] = w;
+    else if (cur.length + 1 + w.length <= width) out[out.length - 1] = `${cur} ${w}`;
+    else out.push(w);
+  }
+  return Array.from({ length: n }, (_, i) => out[i] ?? "");
+}
+
+/** The aggregations behind Form 8995 / 8995-A line 1, in order (Schedule B (Form 8995-A), one copy each). */
+export const aggregationsOf = (r: ReturnLines) => (r.form8995?.rows ?? []).filter((x) => x.aggregation).map((x) => ({ row: x, a: x.aggregation! }));
+
+/**
+ * Schedule B (Form 8995-A), Aggregation of Business Operations (Rev. December 2022): one copy per aggregation, here an
+ * entity's (its K-1's Statement A-1 is attached behind it). Line 1 describes it and the factors; line 2 (changes) is
+ * left blank when there are none; line 3 lists the trades or businesses, line 4 their totals (Form 8995 / 8995-A line
+ * 1's row). Attached with Form 8995 as well as 8995-A.
+ */
+function scheduleB8995A(taxYear: number): FieldMap {
+  const P1 = "topmostSubform[0].Page1[0].";
+  const fields: Record<string, MappedField> = {};
+  const add = (name: string, key: string, value: Value, text = false) => {
+    fields[name] = { key, value: (t) => { VIEW = t; return value(computeReturn(source(t)), source(t)); }, ...(text ? { text } : {}) };
+  };
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const ag = (r: ReturnLines) => aggregationsOf(r)[VIEW?.document?.qbiCopy ?? 0];
+  add(`${P1}f1_01[0]`, "names", (r, t) => (ag(r) ? namesOnReturn(t) : BLANK), true);
+  add(`${P1}f1_02[0]`, "ssn", (r, t) => (ag(r) ? t.ssn : BLANK), true);
+  add(`${P1}f1_03[0]`, "number", (r) => (ag(r) ? String(ag(r)!.a.number) : BLANK), true);
+  const line1 = (r: ReturnLines) => {
+    const x = ag(r);
+    return x ? wrapLines(`Residential and commercial rental real estate enterprises of ${x.a.entity}, aggregated by that RPE (Reg. 1.199A-4): common ownership all year, `
+      + `same tax year, no SSTB, shared centralized management and accounting, operated in coordination. RPE's aggregation statement attached.`, 112, 3) : ["", "", ""];
+  };
+  for (let i = 0; i < 3; i++) add(`${P1}f1_${pad(4 + i)}[0]`, `line1.${i + 1}`, (r) => line1(r)[i] || BLANK, true);
+  for (let i = 0; i < 3; i++) add(`${P1}f1_${pad(7 + i)}[0]`, `line2.${i + 1}`, () => BLANK, true);
+  for (let i = 0; i < 3; i++) {
+    const row = `${P1}Table_Line3[0].Row${i + 1}[0].`, n = 10 + 5 * i;
+    const b = (r: ReturnLines) => ag(r)?.a.businesses[i];
+    add(`${row}f1_${pad(n)}[0]`, `line3.${i + 1}.a`, (r) => b(r)?.name ?? BLANK, true);
+    add(`${row}f1_${pad(n + 1)}[0]`, `line3.${i + 1}.b`, (r) => b(r)?.tin ?? BLANK, true);
+    add(`${row}f1_${pad(n + 2)}[0]`, `line3.${i + 1}.c`, (r) => (b(r) ? money(b(r)!.qbi) : BLANK));
+    add(`${row}f1_${pad(n + 3)}[0]`, `line3.${i + 1}.d`, (r) => (b(r) ? money(b(r)!.w2Wages) : BLANK));
+    add(`${row}f1_${pad(n + 4)}[0]`, `line3.${i + 1}.e`, (r) => (b(r) ? money(b(r)!.ubia) : BLANK));
+  }
+  add(`${P1}f1_25[0]`, "line4.c", (r) => (ag(r) ? money(ag(r)!.row.qbi) : BLANK));
+  add(`${P1}f1_26[0]`, "line4.d", (r) => (ag(r) ? money(ag(r)!.row.w2Wages) : BLANK));
+  add(`${P1}f1_27[0]`, "line4.e", (r) => (ag(r) ? money(ag(r)!.row.ubia) : BLANK));
+  return { formId: "f8995ab", taxYear, strict: true, fields };
+}
+
 /**
  * Years whose folder holds that year's own Form 8995-A. The 2023/2024 PDFs share
  * the 2025 field names; add their years once they're installed in forms_<year>/.
@@ -197,4 +251,6 @@ export const QBI_MAPS: FieldMap[] = [
   ...FORM_8995A_YEARS.map(form8995A),
   ...[2023, 2024, 2025].map(scheduleA8995A),
   ...[2023, 2024, 2025].map(scheduleC8995A),
+  // Schedule B is Rev. December 2022, the same file every year; mapped for the forward years.
+  ...[2025].map(scheduleB8995A),
 ];

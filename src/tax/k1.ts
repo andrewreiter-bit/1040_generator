@@ -21,6 +21,26 @@ import { PassiveClass } from "./passive";
 import { Rounder, sumWith } from "./rounding";
 
 /** K-1s on this return: a spouse's count only on a joint return. */
+/**
+ * A rental K-1's trades or businesses in the owner's share (its § 199A statement): each of the entity's, by the
+ * owner's percentage, the last taking what makes them add up to the statement's totals. One, or the two an entity
+ * aggregated. Empty for a K-1 without a rental § 199A record.
+ */
+export function k1QbiBusinesses(k: ScheduleK1): Array<{ name: string; qbi: number; w2Wages: number; ubia: number }> {
+  const bs = k.qbi?.rental?.businesses ?? [];
+  const r2 = (x: number) => Math.round(x * 100) / 100 + 0;
+  const share = (key: "qbi" | "w2Wages" | "ubia") => {
+    let left = k.qbi![key];
+    return bs.map((b, i) => {
+      const v = i === bs.length - 1 ? r2(left) : r2(b[key] * k.ownershipPct / 100);
+      left = r2(left - v);
+      return v;
+    });
+  };
+  const q = share("qbi"), w = share("w2Wages"), u = share("ubia");
+  return bs.map((b, i) => ({ name: b.name, qbi: q[i], w2Wages: w[i], ubia: u[i] }));
+}
+
 export function includedK1s(t: FakeTaxpayer): ScheduleK1[] {
   return (t.k1s ?? []).filter((k) => k.owner !== "spouse" || t.filingStatus === "MFJ");
 }

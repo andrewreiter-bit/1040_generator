@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
+import { rentalEnterprises } from "../../src/entity/common";
 import { includedK1s } from "../../src/tax/k1";
 import { PartnershipReturn, partnerships } from "../../src/entity/partnership";
 import { getFieldMap } from "../../src/fieldmaps";
@@ -84,22 +85,43 @@ test("partnerships: page 1 adds up; a rental partnership's Form 8825 reaches Sch
   }
 });
 
-test("partnerships: a rental partnership's § 199A statement goes to every partner, UBIA from the year-end buildings", () => {
+test("partnerships: a rental partnership's § 199A statement goes to every partner, from its trades or businesses", () => {
   const rentals = ALL.filter((x) => x.c.form8825);
   const withQbi = rentals.filter((x) => x.c.k.qbi);
-  // About 60% of rental K-1s get one.
+  // About 60% of rental K-1s get one (fewer: a partnership whose properties are all leased triple net has none).
   assert.ok(withQbi.length > 0.4 * rentals.length && withQbi.length < 0.8 * rentals.length, `${withQbi.length} of ${rentals.length}`);
+  const safe = withQbi.filter((x) => x.c.k.qbi!.rental!.safeHarbor).length;
+  assert.ok(safe > 0.6 * withQbi.length && safe < 0.9 * withQbi.length, `${safe} of ${withQbi.length} on the safe harbor`);
   for (const { c, seed } of rentals) {
     const at = `seed ${seed} ${c.name}`, hh = c.partners.find((x) => x.household)!.k1;
     assert.ok(c.partners.every((x) => !!x.k1.qbi === !!hh.qbi), at);
+    const F = c.form8825!;
     if (!hh.qbi) continue;
+    const rq = hh.qbi.rental!;
+    const ents = rentalEnterprises(F, rq.safeHarbor);
+    assert.equal(rq.businesses.length, ents.length, at);
+    // Under the safe harbor, residential and commercial properties are separate enterprises; under § 162, one.
+    const cats = new Set(F.properties.filter((p) => !p.tripleNet).map((p) => (p.type === 4 ? "C" : "R")));
+    assert.equal(rq.businesses.length, rq.safeHarbor ? cats.size : 1, at);
     const all = (key: "qbi" | "w2Wages" | "ubia") => sum(c.partners.map((x) => x.k1.qbi![key]));
-    const held = sum(c.form8825!.properties.filter((p) => !p.sold).map((p) => p.building));
-    assert.equal(all("ubia"), held, `${at}: UBIA`);
-    assert.equal(c.k.qbi!.ubia, held, `${at}: Schedule K UBIA`);
+    for (const key of ["qbi", "w2Wages", "ubia"] as const) {
+      assert.equal(all(key), sum(ents.map((e) => e[key])), `${at}: ${key}`);
+      assert.equal(c.k.qbi![key], all(key), `${at}: Schedule K ${key}`);
+    }
+    assert.equal(all("ubia"), sum(F.properties.filter((p) => !p.sold && !p.tripleNet).map((p) => p.building)), `${at}: UBIA`);
     assert.equal(all("w2Wages"), 0, `${at}: no payroll`);
-    assert.ok(Math.abs(all("qbi") - c.k.line2) <= 0.05, `${at}: QBI is line 2`);
-    assert.equal(hh.qbi.qbi, hh.rentalRealEstate, at);
+    if (!F.properties.some((p) => p.tripleNet)) assert.ok(Math.abs(all("qbi") - c.k.line2) <= 0.05, `${at}: QBI is line 2`);
+  }
+});
+
+test("partnerships: a commercial property leased triple net has no taxes, insurance, maintenance or utilities", () => {
+  const props = ALL.flatMap((x) => x.c.form8825?.properties ?? []);
+  const commercial = props.filter((p) => p.type === 4), nnn = commercial.filter((p) => p.tripleNet);
+  assert.ok(nnn.length > 0.2 * commercial.length && nnn.length < 0.5 * commercial.length, `${nnn.length} of ${commercial.length}`);
+  assert.ok(props.every((p) => !p.tripleNet || p.type === 4));
+  for (const p of nnn) {
+    assert.deepEqual([p.taxes, p.insurance, p.repairs, p.cleaning, p.utilities], [0, 0, 0, 0, 0], p.address);
+    assert.ok(!p.scheduleA?.["4"] && !p.scheduleA?.["11"], p.address);
   }
 });
 

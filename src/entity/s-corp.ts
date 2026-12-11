@@ -46,12 +46,12 @@
  * cost of goods sold on Form 1125-A (see below); page 1 avoids other deductions, which need a statement.
  */
 import { Faker, en } from "@faker-js/faker";
-import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
+import { FakeTaxpayer, K1Qbi, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
 import { BuildingSaleDraw, drawBuildingSale } from "../faker/k1";
-import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, SaleDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, drawSale, money, propertyLabel, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, SaleDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, bookOnAdditions, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, drawSale, money, propertyLabel, productOf, rentalQbiOf, rentalQbiTotals, round2, split } from "./common";
 
 export type { Form1125A, Form4562, Form8825, RentalProperty } from "./common";
 
@@ -100,7 +100,7 @@ export interface ScheduleK {
   /** Lines 8c (unrecaptured § 1250 gain) and 9 (net § 1231 gain): a rental building sold (Form 4797). */
   line8c?: number; line9?: number;
   /** § 199A totals behind code V (box 17 statement). */
-  qbi?: { qbi: number; w2Wages: number; ubia: number; sstb: boolean };
+  qbi?: K1Qbi;
   /** Line 18: income (loss) reconciliation. */
   line18: number;
 }
@@ -249,8 +249,6 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     section1231Gain: k.section1231Gain ?? 0, unrecaptured1250Gain: k.unrecaptured1250Gain ?? 0,
   };
   const totals = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, total(v)])) as typeof items;
-  // A rental corporation's § 199A W-2 wages are its payroll exactly (the working owner's pay), not a total implied by the K-1.
-  if (rental && k.qbi) totals.w2Wages = w2Total;
   const shares = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, split(totals[key as keyof typeof items], v, w)])) as Record<keyof typeof items, number[]>;
 
   const household: Shareholder = {
@@ -428,16 +426,18 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     disposed?: number; disposedDepreciation?: number;
     activity: readonly [string, string, string];
   }): SCorpResult {
-    // A rental corporation's § 199A UBIA is the cost of the buildings it holds at year end, shared by stock.
-    const rentalUbia = x.form8825 && k.qbi ? round2(x.form8825.properties.filter((p) => !p.sold).reduce((a, p) => a + p.building, 0)) : undefined;
-    const holders = rentalUbia === undefined ? shareholders : ((u: number[]) => shareholders.map((s, i) => (i === 0 ? s
-      : { ...s, k1: { ...s.k1, qbi: { ...s.k1.qbi!, ubia: u[i - 1] } } })))(split(rentalUbia, k.qbi!.ubia, w));
+    // A rental corporation's § 199A figures are its trades or businesses' exactly (src/entity/rental-qbi.ts), shared by stock.
+    const rq = x.form8825 && k.qbi?.rental ? rentalQbiOf(x.form8825, k.qbi.rental.safeHarbor) : undefined;
+    const rt = rq && rentalQbiTotals(rq);
+    const holders = !rq || !rt ? shareholders : ((q: number[], wg: number[], u: number[]) => shareholders.map((s, i) => (i === 0 ? s
+      : { ...s, k1: { ...s.k1, qbi: { ...s.k1.qbi!, qbi: q[i - 1], w2Wages: wg[i - 1], ubia: u[i - 1], rental: rq } } })))(
+      split(rt.qbi, k.qbi!.qbi, w), split(rt.w2Wages, k.qbi!.w2Wages, w), split(rt.ubia, k.qbi!.ubia, w));
     const kk: ScheduleK = {
       line1: x.page1.ordinary, line2: totals.rentalRealEstate, line4: totals.interest, line5a: totals.ordinaryDividends, line5b: totals.qualifiedDividends,
       line7: totals.shortTermGain, line8a: totals.longTermGain, line12a: totals.charitableCash, line12c: totals.investmentInterest,
       line16d: totals.distributions,
       ...(totals.section1231Gain ? { line8c: totals.unrecaptured1250Gain, line9: totals.section1231Gain } : {}),
-      ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: rentalUbia ?? totals.ubia, sstb: k.qbi.sstb } } : {}),
+      ...(k.qbi ? { qbi: rt ? { ...rt, sstb: false, rental: rq } : { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: totals.ubia, sstb: k.qbi.sstb } } : {}),
       line18: 0,
     };
     kk.line18 = round2(kk.line1 + kk.line2 + kk.line4 + kk.line5a + kk.line7 + kk.line8a + (kk.line9 ?? 0) - kk.line12a - kk.line12c);

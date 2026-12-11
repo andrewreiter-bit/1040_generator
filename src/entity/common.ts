@@ -2,7 +2,7 @@
  * Pieces shared by the entity returns built from a household's K-1s (Form 1120-S, Form 1065).
  */
 import { Faker, en } from "@faker-js/faker";
-import { FakeTaxpayer } from "../faker/taxpayer";
+import { FakeTaxpayer, K1RentalQbi } from "../faker/taxpayer";
 import { zipInState } from "../faker/zip";
 import type { BuildingSaleDraw } from "../faker/k1";
 
@@ -32,6 +32,12 @@ export interface RentalProperty {
   bought?: Purchase;
   /** Sold during the year (Form8825.buildingSale): rented and depreciated until then, and gone at year end. */
   sold?: boolean;
+  /**
+   * A commercial property leased triple net: the tenant pays the taxes, insurance, maintenance (repairs, cleaning,
+   * common charges) and utilities, so those lines are empty. Not a § 199A trade or business (nor in a Rev. Proc.
+   * 2019-38 enterprise).
+   */
+  tripleNet?: true;
   /** Line 17, other deductions, and their Schedule A (Form 8825) lines (by line number); absent when none. */
   other?: number;
   scheduleA?: ScheduleA;
@@ -172,6 +178,40 @@ export function otherInformationStatement(f: Form8825): import("../packet/statem
   };
 }
 
+const CATEGORY: Record<number, string> = { 1: "residential (single family)", 2: "residential (multi-family)", 4: "commercial" };
+
+/**
+ * The Rev. Proc. 2019-38 § 3.03(D) statement, behind Form 8825 of an entity relying on the safe harbor: each rental
+ * real estate enterprise's properties (address and rental category), the properties acquired and disposed of during
+ * the year, and the representation that the requirements were met. Properties leased triple net are excluded from
+ * the safe harbor (§ 3.05(B)) and listed as such.
+ */
+export function safeHarborStatement(f: Form8825, taxYear: number, kind: "partnership" | "corporation"): import("../packet/statement-pages").Statement {
+  const p = f.properties;
+  const name = (i: number) => `Property ${propertyLabel(i)}, ${p[i].address} (${CATEGORY[p[i].type] ?? "residential"})`;
+  const ents = rentalEnterprises(f, true);
+  const bought = p.map((x, i) => i).filter((i) => p[i].bought), sold = p.map((x, i) => i).filter((i) => p[i].sold);
+  const nnn = p.map((x, i) => i).filter((i) => p[i].tripleNet);
+  const line = (label: string) => ({ label, informational: true as const });
+  return {
+    id: "Rev. Proc. 2019-38", title: "Statement — Rental Real Estate Enterprise Safe Harbor (Rev. Proc. 2019-38)",
+    lines: [
+      line(`The ${kind} relies on the safe harbor of Rev. Proc. 2019-38 for ${taxYear}. It treats all its similar properties as a single rental real estate enterprise; `
+        + `each enterprise below is a separate trade or business for section 199A.`),
+      ...ents.flatMap((e, j) => [
+        line(`Enterprise ${j + 1}: ${e.category} rental real estate. Properties included:`),
+        ...e.properties.map((i) => line(`    ${name(i)}`)),
+      ]),
+      line(`Acquired during ${taxYear}: ${bought.length ? bought.map((i) => `${name(i)}, placed in service ${String(p[i].bought!.month).padStart(2, "0")}/${p[i].bought!.year}`).join("; ") : "none"}.`),
+      line(`Disposed of during ${taxYear}: ${sold.length ? sold.map((i) => `${name(i)}, sold${f.buildingSale ? ` ${f.buildingSale.sold}` : ""}`).join("; ") : "none"}.`),
+      ...(nnn.length ? [line(`Not included (leased under a triple net lease, Rev. Proc. 2019-38 section 3.05(B)): ${nnn.map(name).join("; ")}.`)] : []),
+      line(`Representation: the requirements of Rev. Proc. 2019-38 have been satisfied for each enterprise. Separate books and records are kept for each; `
+        + `250 or more hours of rental services were performed for each, in at least three of the five years ending with ${taxYear} for an enterprise in existence four years or more; `
+        + `and contemporaneous records of those services (hours, description, dates and who performed them) are kept.`),
+    ],
+  };
+}
+
 /** A day of the year (1–365) as MM/DD/YYYY. */
 const dayOf = (year: number, day: number) => {
   const d = new Date(Date.UTC(year, 0, day, 12));
@@ -197,6 +237,15 @@ export const dateIn = (f: Faker, from: number, to: number) => {
 
 /** The books' draws, from their own stream (so page 1's draws don't move), in a fixed order. */
 export function drawBooks(t: FakeTaxpayer, k1Index: number) {
+  // Triple-net leases, one draw per property slot from a stream of their own (so the rest are as they were); only a
+  // commercial property's counts. About 35% of commercial properties.
+  const nn = new Faker({ locale: [en] });
+  nn.seed(t.seed * 7919 + 443 + 13 * k1Index);
+  const tripleNet = Array.from({ length: 8 }, () => nn.datatype.boolean({ probability: 0.35 }));
+  return { ...drawBooksOf(t, k1Index), tripleNet };
+}
+
+function drawBooksOf(t: FakeTaxpayer, k1Index: number) {
   const g = new Faker({ locale: [en] });
   g.seed(t.seed * 7919 + 211 + 13 * k1Index);
   const fl = (min: number, max: number, fractionDigits = 3) => g.number.float({ min, max, fractionDigits });
@@ -222,6 +271,53 @@ export function drawBooks(t: FakeTaxpayer, k1Index: number) {
       vacancy: g.number.int({ min: 0, max: 45 }), weight: fl(0.5, 2),
     })),
   };
+}
+
+/**
+ * The § 199A trades or businesses in a rental entity's Form 8825, in the entity's totals. Under the Rev. Proc. 2019-38
+ * safe harbor, residential and commercial properties are separate rental real estate enterprises (the entity treats
+ * all similar properties as one); relying on § 162 instead, its rentals are one trade or business. A triple-net
+ * property is in neither. Each property's QBI is its line 19 net plus a share, by rents, of what line 23 adds to the
+ * properties' nets (line 21's ordinary gain, other income and deductions); W-2 wages are its line 13 wages; UBIA is
+ * its building's cost if held at year end.
+ */
+export interface RentalEnterprise {
+  category: "residential" | "commercial" | "all";
+  /** Indices into Form8825.properties. */
+  properties: number[];
+  qbi: number; w2Wages: number; ubia: number;
+}
+
+export function rentalEnterprises(f: Form8825, safeHarbor: boolean): RentalEnterprise[] {
+  const props = f.properties;
+  const rents = props.reduce((a, p) => a + p.rents, 0);
+  const rest = f.net - props.reduce((a, p) => a + p.net, 0);
+  const of = (category: RentalEnterprise["category"], keep: (p: RentalProperty) => boolean): RentalEnterprise[] => {
+    const idx = props.map((p, i) => i).filter((i) => !props[i].tripleNet && keep(props[i]));
+    if (!idx.length) return [];
+    const add = (fn: (p: RentalProperty) => number) => round2(idx.reduce((a, i) => a + fn(props[i]), 0));
+    return [{ category, properties: idx, qbi: add((p) => p.net + (rents ? (rest * p.rents) / rents : 0)), w2Wages: add((p) => p.wages), ubia: add((p) => (p.sold ? 0 : p.building)) }];
+  };
+  return safeHarbor ? [...of("residential", (p) => p.type !== 4), ...of("commercial", (p) => p.type === 4)] : of("all", () => true);
+}
+
+const NAME: Record<RentalEnterprise["category"], string> = {
+  residential: "Residential rental real estate enterprise",
+  commercial: "Commercial rental real estate enterprise",
+  all: "Rental real estate",
+};
+
+/** The § 199A record of a rental entity (its totals), from its Form 8825; undefined when nothing is a trade or business. */
+export function rentalQbiOf(f: Form8825, safeHarbor: boolean): K1RentalQbi | undefined {
+  const businesses = rentalEnterprises(f, safeHarbor).map((e) => ({ name: NAME[e.category], qbi: e.qbi, w2Wages: e.w2Wages, ubia: e.ubia }));
+  return businesses.length ? { safeHarbor, businesses, ...(f.properties.some((p) => p.sold && p.tripleNet) ? { saleNotQbi: true as const } : {}) } : undefined;
+}
+
+
+/** A rental entity's § 199A totals and the owners' shares: the household's share as its K-1 has it, the rest split. */
+export function rentalQbiTotals(rq: K1RentalQbi) {
+  const add = (fn: (b: K1RentalQbi["businesses"][number]) => number) => round2(rq.businesses.reduce((a, b) => a + fn(b), 0));
+  return { qbi: add((b) => b.qbi), w2Wages: add((b) => b.w2Wages), ubia: add((b) => b.ubia) };
 }
 
 /** Above this average value (land and building), four properties become five to eight (Form 8825 page 2). */
@@ -297,7 +393,10 @@ function buildRentalsOf(
 ): Form8825 {
   // A property sold during the year takes the sale's building, land and type (its value isn't scaled).
   const soldIndex = soldDraw ? soldIndexOf(b, n, bought, soldDraw) : -1;
-  const draws = b.rental.slice(0, n).map((d, i) => (i === soldIndex ? { ...d, type: soldDraw!.type, landShare: soldDraw!.land / (soldDraw!.building + soldDraw!.land) } : d));
+  const draws0 = b.rental.slice(0, n).map((d, i) => (i === soldIndex ? { ...d, type: soldDraw!.type, landShare: soldDraw!.land / (soldDraw!.building + soldDraw!.land) } : d));
+  // A commercial property leased triple net: the tenant pays its taxes, insurance, maintenance and utilities.
+  const nnn = draws0.map((d, i) => d.type === 4 && b.tripleNet[i]);
+  const draws = draws0.map((d, i) => (nnn[i] ? { ...d, insurance: 0, taxes: 0, repairs: 0, cleaning: 0, utilities: 0 } : d));
   // The last property, when bought during the year: held from the middle of its month (the mid-month
   // convention), so its costs are that part of a year's; bought for cash, so no mortgage or interest.
   // A property sold during the year: held until the middle of the month it was sold, its mortgage paid off then.
@@ -331,14 +430,14 @@ function buildRentalsOf(
     const o = od(i), h = held(i);
     if (!o) return {};
     const v: ScheduleA = {};
-    if (o.landscapingGo) v["11"] = round2(o.landscaping * h);
+    if (o.landscapingGo && !nnn[i]) v["11"] = round2(o.landscaping * h);
     if (o.hoaGo && d.type === 1) v["9"] = round2(o.hoa * h);
     if (o.turnoverGo && residential(d)) v["20"] = round2(o.turnover * h);
     return v;
   });
   const rateA = draws.map((d, i) => {
     const o = od(i);
-    return o?.commonGo && !residential(d) ? o.common : 0;
+    return o?.commonGo && !residential(d) && !nnn[i] ? o.common : 0;
   });
   const payrollSplit = extra?.payrollTax ? split(extra.payrollTax, 0, draws.map((d) => d.weight)) : [];
   const gpSplit = extra?.guaranteedPayments ? split(extra.guaranteedPayments, 0, draws.map((d) => d.weight)) : [];
@@ -375,7 +474,7 @@ function buildRentalsOf(
     };
     const o = od(i);
     const scheduleA: ScheduleA = { ...fixedA[i] };
-    if (o?.commonGo && !residential(d)) scheduleA["4"] = round2(value * o.common * h);
+    if (o?.commonGo && !residential(d) && !nnn[i]) scheduleA["4"] = round2(value * o.common * h);
     if (payrollSplit[i]) scheduleA["14"] = payrollSplit[i];
     if (gpSplit[i]) scheduleA["30"] = gpSplit[i];
     // The management fee is a share of rents, which are the expenses (the fee among them) plus the net:
@@ -395,6 +494,7 @@ function buildRentalsOf(
     return {
       address: `${d.street}, ${d.city}, ${state} ${zipInState(state, d.zipDraw)}`, type: d.type, fairRentalDays: Math.min(365 - d.vacancy, owned),
       rents, ...e, expenses, net: netSplit[i], building, land, mortgage, yearsHeld, ...(isNew ? { bought } : {}), ...(isSold ? { sold: true } : {}),
+      ...(nnn[i] ? { tripleNet: true as const } : {}),
       ...(other ? { other, scheduleA: sortLines(scheduleA) } : {}),
     };
   });

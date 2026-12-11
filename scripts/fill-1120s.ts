@@ -25,6 +25,8 @@ import { SCorpReturn, sCorporations, shareholderView } from "../src/entity/s-cor
 import { SCORP_ERROR_TYPES, SCorpErrorSpec, injectSCorpErrors, parseSCorpErrors } from "../src/entity/s-corp-errors";
 import { InjectedError, flattenPdf } from "../src/packet/errors";
 import { keepPages } from "../src/packet/copies";
+import { safeHarborStatement } from "../src/entity/common";
+import { addStatementPages } from "../src/packet/statement-pages";
 
 const program = new Command()
   .option("-p, --profile <name>", "Household profile (default: the built-in random households)")
@@ -83,6 +85,12 @@ async function packet(t: FakeTaxpayer, c: SCorpReturn, n: number, profile: strin
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
   // Form 8825 page 2 only for properties 5–8.
   if (f8825) { const keep = c.form8825!.properties.length > 4 ? [0, 1] : [0]; await keepPages(f8825.outputPath, keep); f8825.keptPages = keep; }
+  // Relying on the Rev. Proc. 2019-38 safe harbor, the corporation's statement for it follows Form 8825.
+  if (f8825 && c.k.qbi?.rental?.safeHarbor) {
+    const sections = [safeHarborStatement(c.form8825!, taxYear, "corporation")];
+    const added = await addStatementPages(f8825.outputPath, { title: c.name, titleRight: `EIN ${c.ein}`, subtitle: `Form 8825 ${taxYear} — Statement` }, sections);
+    f8825.generatedStatements = { statements: sections, ...added };
+  }
   // Schedule D's page 2 is Part III, the built-in gains tax, which none of these corporations owes.
   if (sd) { await keepPages(sd.outputPath, [0]); sd.keptPages = [0]; }
   const name = `${profile ?? "random"}_${taxYear}_seed${t.seed}_1120s_${slug(c.name)}.pdf`;
