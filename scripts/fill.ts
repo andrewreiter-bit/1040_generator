@@ -32,6 +32,7 @@ import { parseScan, scanPdf, ScanInfo } from "../src/packet/scan";
 import { appendK1Statements, k1Statements, prependK1Letter } from "../src/packet/k1-statements";
 import { includedK1s } from "../src/tax/k1";
 import { addStatementPages } from "../src/packet/statement-pages";
+import { scheduleESafeHarbor } from "../src/packet/rental-safe-harbor";
 import { partnershipFor } from "../src/entity/partnership";
 import { reportsForeign, translationStatement } from "../src/entity/k2";
 import { returnSummary, worksheetHeader, worksheetsFor } from "../src/packet/worksheets";
@@ -245,6 +246,20 @@ const opts = program.opts();
       worksheetPages += added.pagesAdded;
     }
   }
+
+  // ── Rev. Proc. 2019-38 statement ──────────────────────────────────────────
+  // Part of the return (not a worksheet): behind Schedule E, after any depreciation report.
+  let safeHarborPages = 0;
+  for (const r of result.results) {
+    if (r.formId !== "f1040se" || r.docIndex !== 1) continue;
+    const h = result.households.find((x) => x.submission === r.submission)?.taxpayer;
+    const sh = h ? scheduleESafeHarbor(h) : [];
+    if (!h || !sh.length) continue;
+    const added = await addStatementPages(r.outputPath, worksheetHeader(h, `Schedule E ${taxYear} — Attached Statement`), sh);
+    r.generatedStatements = { statements: sh, ...added };
+    safeHarborPages += added.pagesAdded;
+  }
+  if (safeHarborPages) console.log(chalk.green(`  ✓ Rev. Proc. 2019-38 statements: ${safeHarborPages} page(s) attached`));
 
   // ── Copies ─────────────────────────────────────────────────────────────────
   // W-2/1099/1098 PDFs carry every copy (A, 1, B, C, 2, D) plus instructions; keep only the requested ones.

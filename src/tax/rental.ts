@@ -5,7 +5,7 @@
  * a loss needs the passive activity rules (Form 8582), which computeReturn
  * reports as unsupported.
  */
-import { RentalProperty } from "../faker/taxpayer";
+import { FakeTaxpayer, RentalProperty } from "../faker/taxpayer";
 import { Rounder, sumWith } from "./rounding";
 
 /** Expense lines 5–19 in form order. */
@@ -60,4 +60,19 @@ export function scheduleE(rentals: RentalProperty[], R: Rounder, allowedLosses?:
   const line25 = sum(columns.map((c) => c.deductibleLoss));
   const line26 = R(line24 + line25);
   return { columns, line23a, line23b, line23c, line23d, line23e, line24, line25, line26 };
+}
+
+/**
+ * Rev. Proc. 2019-38 rental real estate enterprises of the household's own § 199A rentals (Schedule E columns,
+ * by index): the residential properties (single and multi-family) are one, the commercial properties another.
+ * Triple-net properties, royalties and other types aren't in any.
+ */
+export function scheduleEEnterprises(t: FakeTaxpayer): Array<{ category: "residential" | "commercial"; name: string; properties: number[] }> {
+  const rentals = t.rentals ?? [];
+  const inIt = (i: number) => !!rentals[i].qbi && !rentals[i].tripleNet && [1, 2, 4].includes(rentals[i].propertyType);
+  const idx = rentals.map((_, i) => i).filter(inIt);
+  return (["residential", "commercial"] as const)
+    .map((category) => ({ category, name: `${category === "residential" ? "Residential" : "Commercial"} rental real estate enterprise`,
+      properties: idx.filter((i) => (rentals[i].propertyType === 4) === (category === "commercial")) }))
+    .filter((e) => e.properties.length);
 }

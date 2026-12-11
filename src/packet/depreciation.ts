@@ -44,20 +44,23 @@ const COLUMNS: TableColumn[] = [
 const dateOf = (y: number, m: number, d: number) => `${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}/${y}`;
 
 /** Residential rental assets whose current depreciation totals `total`. */
-export function rentalAssets(t: FakeTaxpayer, index: number, total: number, address: string): Asset[] {
+export function rentalAssets(t: FakeTaxpayer, index: number, total: number, address: string, commercial = false): Asset[] {
   const f = new Faker({ locale: [en] });
   f.seed(t.seed * 7919 + 83 + index * 17);
   const y = t.taxYear;
+  // Nonresidential real property (commercial) is 39-year; its improvements here are ones that stay 39-year property
+  // (not interior qualified improvement property, which is 15-year).
+  const life = commercial ? 39 : 27.5;
   const improve = f.datatype.boolean({ probability: 0.4 });
   const share = improve ? f.number.float({ min: 0.82, max: 0.95, fractionDigits: 3 }) : 1;
-  const parts: Array<[string, number, number]> = [["Residential rental building", round2(total * share), f.number.int({ min: 3, max: 20 })]];
-  if (improve) parts.push([f.helpers.arrayElement(["Roof replacement", "Kitchen remodel", "HVAC system", "Bathroom renovation"]), round2(total - parts[0][1]), f.number.int({ min: 1, max: Math.max(1, parts[0][2] - 1) })]);
+  const parts: Array<[string, number, number]> = [[commercial ? "Nonresidential rental building" : "Residential rental building", round2(total * share), f.number.int({ min: 3, max: 20 })]];
+  if (improve) parts.push([f.helpers.arrayElement(commercial ? ["Roof replacement", "Exterior facade renovation", "Building enlargement", "Elevator modernization"] : ["Roof replacement", "Kitchen remodel", "HVAC system", "Bathroom renovation"]), round2(total - parts[0][1]), f.number.int({ min: 1, max: Math.max(1, parts[0][2] - 1) })]);
   const assets: Asset[] = parts.map(([description, current, yearsAgo]) => {
     const month = f.number.int({ min: 1, max: 12 });
-    const cost = round2(current * 27.5);
+    const cost = round2(current * life);
     // Mid-month: the first year gets (12 − month + 0.5) / 12 of a full year's depreciation.
     const prior = Math.min(round2(current * ((12 - month + 0.5) / 12) + current * (yearsAgo - 1)), round2(cost - current));
-    return { description, placedInService: dateOf(y - yearsAgo, month, f.number.int({ min: 1, max: 28 })), cost, method: "SL / MM", life: "27.5", prior, current };
+    return { description, placedInService: dateOf(y - yearsAgo, month, f.number.int({ min: 1, max: 28 })), cost, method: "SL / MM", life: String(life), prior, current };
   });
   const landCost = round2(assets[0].cost * f.number.float({ min: 0.15, max: 0.3, fractionDigits: 3 }));
   assets.push({ description: `Land — ${address.split(",")[0]}`, placedInService: assets[0].placedInService, cost: landCost, method: "Land", life: "—", prior: 0, current: 0 });
@@ -103,7 +106,7 @@ export function scheduleEDepreciation(t: FakeTaxpayer): Statement[] {
     const total = c.expenseLines["18"] ?? 0;
     if (!total) return [];
     const letter = "ABC"[i];
-    return [{ id: `DEPR-E-${letter}`, title: `Depreciation and Amortization Report — Schedule E, Property ${letter} (${c.property.address.split(",")[0]})`, lines: [], table: table(rentalAssets(t, i, total, c.property.address), `Schedule E line 18, property ${letter}`) }];
+    return [{ id: `DEPR-E-${letter}`, title: `Depreciation and Amortization Report — Schedule E, Property ${letter} (${c.property.address.split(",")[0]})`, lines: [], table: table(rentalAssets(t, i, total, c.property.address, c.property.propertyType === 4), `Schedule E line 18, property ${letter}`) }];
   });
 }
 

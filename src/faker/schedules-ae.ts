@@ -13,7 +13,8 @@
  *   medical expenses are generated. Whether the household then itemizes is
  *   computeReturn's call (larger of standard or itemized).
  * - Schedule E: one rental (single- or multi-family) whose line 21 equals the
- *   drawn `rentalIncome` exactly: expenses are drawn, rents are solved for.
+ *   drawn `rentalIncome` exactly: expenses are drawn, rents are solved for. (Some
+ *   households get more properties later: src/faker/landlord.ts.)
  *   Depreciation is 27.5-year straight line on a building placed in service in an
  *   earlier year (no Form 4562). Addresses are synthetic.
  */
@@ -79,6 +80,7 @@ export function buildRental(faker: Faker, targetNet: number): RentalProperty {
     rents: round2(targetNet + total),
     royalties: 0,
     expenses,
+    ubia: round2(expenses.depreciation! * 27.5),   // the depreciation report's building and improvements
   };
   // Reconcile to the cent against the engine's own Schedule E arithmetic.
   const drift = round2(targetNet - scheduleE([property], cents).columns[0].net);

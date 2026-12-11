@@ -11,6 +11,7 @@ import { ALASKA_PFD, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, IRA_CONTRIBUTION_LIM
 import { addBusinessPayrollAndProperty, addVehicleCosts, buildScheduleC } from "./schedule-c";
 import { addRetirementSavings, addTraditionalIra, buildRetirement1099Rs } from "./retirement";
 import { buildDependentCare } from "./dependent-care";
+import { addRentalPortfolio, addScheduleEQbi } from "./landlord";
 import { addSection199aDividends } from "./reit-dividends";
 import { buildEducation, addStudentLoanInterest } from "./education";
 import { buildMarketplace } from "./marketplace";
@@ -297,6 +298,9 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   addStudentLoanInterest(taxpayer);
   // Section 199A dividends (1099-DIV box 5). Own seeded streams.
   addSection199aDividends(taxpayer);
+  // More rental properties, and the rentals as a § 199A trade or business. Own seeded streams.
+  addRentalPortfolio(taxpayer);
+  addScheduleEQbi(taxpayer);
   return taxpayer;
 }
 
