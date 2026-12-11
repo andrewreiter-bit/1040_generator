@@ -280,6 +280,10 @@ export interface RentalProperty {
   royaltyPassive?: boolean;
   /** Treated as a § 199A trade or business: its allowed result is QBI (Form 8995 / 8995-A row). */
   qbi?: boolean;
+  /** Leased triple net (the tenant pays the taxes, insurance, maintenance and utilities): not a § 199A trade or business here. */
+  tripleNet?: true;
+  /** § 199A UBIA: the depreciable cost of the building and improvements (land left out). Omitted = none. */
+  ubia?: number;
   /** Whose property it is (joint: both spouses). Omitted = primary. */
   owner?: "primary" | "spouse" | "joint";
   /** Prior-year unallowed passive loss carried forward (Form 8582 line 1c), as a positive amount. */
@@ -807,6 +811,9 @@ export interface FakeTaxpayer {
 
   /** Prior-year qualified business loss carryforward, as a positive amount (Form 8995 line 3). */
   priorYearQbiLoss?: number;
+  /** The household's § 199A rentals rely on the Rev. Proc. 2019-38 safe harbor: residential and commercial
+   *  enterprises are one Form 8995 / 8995-A row each, and the statement goes behind Schedule E. */
+  rentalSafeHarbor?: boolean;
   /** Prior-year qualified REIT dividends and PTP (loss) carryforward, as a positive amount (Form 8995 line 7). */
   priorYearReitPtpLoss?: number;
   /** Federal income tax withheld on 1099-NEC / 1099-MISC / 1099-K (part of 1040 line 25b). */

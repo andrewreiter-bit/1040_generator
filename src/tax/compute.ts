@@ -12,7 +12,7 @@
  * detail, Schedule 8812 Part II, EIC, …) is listed in `unsupported` instead of being
  * silently dropped from the totals.
  */
-import { FakeTaxpayer } from "../faker/taxpayer";
+import { FakeTaxpayer, RentalProperty } from "../faker/taxpayer";
 import {
   CREDIT_FOR_OTHER_DEPENDENTS,
   CTC_PHASEOUT_THRESHOLD,
@@ -41,7 +41,7 @@ import { CapitalResult, computeCapital } from "./capital";
 import { ScheduleALines, scheduleA } from "./itemized";
 import { Form4952Lines, form4952 } from "./investment-interest";
 import { ScheduleRLines, scheduleR } from "./elderly";
-import { ScheduleELines, scheduleE } from "./rental";
+import { ScheduleELines, scheduleE, scheduleEEnterprises } from "./rental";
 import { Form8582Lines, Form8582PartIXRow, PassiveClass, form8582, isRoyalty, isSelfRental, passiveClass } from "./passive";
 import { SocialSecurityLines, socialSecurityWorksheet } from "./social-security";
 import { RetirementLines, retirementDistributions } from "./retirement";
@@ -601,7 +601,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     : [];
   const scheduleELine43 = reProMpRentals.length ? sum(reProMpRentals) : undefined;
   /** Each column's result on the return: income, or the loss allowed after Form 8582. */
-  const rentalResult = (i: number) => { const c = schE!.columns[i]; return c.net > 0 ? c.net : c.deductibleLoss; };
+  const rentalResult = (i: number) => { const c = schE!.columns[i]; return (c.net > 0 ? c.net : c.deductibleLoss) + 0; };   // + 0: no "-0"
   // Net investment income from Schedule E (Form 8960 line 4a). Excluded as derived in the ordinary
   // course of a trade or business: self-rental income recharacterized as nonpassive (Reg.
   // 1.1411-4(g)(6)) and a real estate professional's materially participated rentals (the
@@ -742,16 +742,29 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     qbi: bizDed.qbiByBusiness[i], w2Wages: c.business.w2WagesPaid ?? 0, ubia: c.business.ubia ?? 0, sstb: !!c.business.sstb,
     source: { kind: "scheduleC", index: i },
   }));
-  // Rentals treated as § 199A trades or businesses: the allowed result is QBI (a loss suspended
-  // by Form 8582 isn't QBI this year). No W-2 wages or UBIA are modelled for rentals.
-  (schE?.columns ?? []).forEach((c, i) => {
-    if (!c.property.qbi || isRoyalty(c.property)) return;
-    const who = c.property.owner === "spouse" ? "spouse" : "primary";
-    qbiRows.push({
-      name: `Rental: ${c.property.address.split(",")[0]}`, tin: who === "spouse" ? t.spouseSSN ?? "" : t.ssn,
-      qbi: rentalResult(i), w2Wages: 0, ubia: 0, sstb: false, source: { kind: "rental", index: i },
+  // Rentals treated as § 199A trades or businesses: the allowed result is QBI (a loss suspended by Form 8582 isn't
+  // QBI this year); UBIA is the buildings' depreciable cost; no W-2 wages. Each property is its own trade or
+  // business, except under the Rev. Proc. 2019-38 safe harbor, where the residential properties are one enterprise
+  // and the commercial ones another (scheduleEEnterprises). A triple-net property isn't a trade or business here.
+  const tinOf = (p: RentalProperty) => (p.owner === "spouse" ? t.spouseSSN ?? "" : t.ssn);
+  if (t.rentalSafeHarbor) {
+    for (const e of scheduleEEnterprises(t)) {
+      const ps = e.properties.map((i) => schE!.columns[i].property);
+      qbiRows.push({
+        name: e.name, tin: ps.every((p) => p.owner === "spouse") ? t.spouseSSN ?? "" : t.ssn,
+        qbi: round2(e.properties.reduce((a, i) => a + rentalResult(i), 0)) + 0, w2Wages: 0,
+        ubia: round2(ps.reduce((a, p) => a + (p.ubia ?? 0), 0)), sstb: false, source: { kind: "rental", index: e.properties[0] },
+      });
+    }
+  } else {
+    (schE?.columns ?? []).forEach((c, i) => {
+      if (!c.property.qbi || isRoyalty(c.property) || c.property.tripleNet) return;
+      qbiRows.push({
+        name: `Rental: ${c.property.address.split(",")[0]}`, tin: tinOf(c.property),
+        qbi: rentalResult(i), w2Wages: 0, ubia: c.property.ubia ?? 0, sstb: false, source: { kind: "rental", index: i },
+      });
     });
-  });
+  }
   // K-1 § 199A statements (1065 box 20 code Z, 1120-S box 17 code V, 1041 box 14 code I): the
   // business result as allowed this year, less the owner's share of the SE-tax deduction on it.
   k1Acts.forEach((a, j) => {

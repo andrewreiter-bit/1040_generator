@@ -31,6 +31,7 @@ import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trad
 import { computeReturn } from "../tax/compute";
 import { addRentalQbi } from "../entity/rental-qbi";
 import { addSection199aDividends } from "./reit-dividends";
+import { addScheduleEQbi } from "./landlord";
 import { documentsFor } from "../tax/documents";
 import { getForm } from "../registry/forms";
 
@@ -235,6 +236,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     addRentalQbi(t);
   }
   addSection199aDividends(t);   // box 5 for any brokerage accounts added here
+  addScheduleEQbi(t);           // a no-op once the base profile drew it
 }
 
 /**
