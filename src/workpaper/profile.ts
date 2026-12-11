@@ -139,7 +139,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
 
   const f1099_div: any[] = [];
   for (const d of t.dividend1099s) {
-    const boxes = { box1a: r2(d.ordinaryDividends), box1b: r2(d.qualifiedDividends), box2a: r2(d.totalCapitalGain), ...(d.federalWithheld ? { box4: r2(d.federalWithheld) } : {}) };
+    const boxes = { box1a: r2(d.ordinaryDividends), box1b: r2(d.qualifiedDividends), box2a: r2(d.totalCapitalGain), ...(d.federalWithheld ? { box4: r2(d.federalWithheld) } : {}), ...(d.section199aDividends ? { box5: r2(d.section199aDividends) } : {}) };
     if (d.consolidated) { broker(d.payerName, d.payerTin, jointOwner).div = boxes; continue; }
     f1099_div.push({ id: id("DIV", f1099_div.length), owner: jointOwner, payer: { name: d.payerName, tin: d.payerTin, ...poBox(d.payerName, t) },
       account: `xxxxxx${String(6000 + f1099_div.length * 613 + t.seed).slice(-4)}`, ...boxes });

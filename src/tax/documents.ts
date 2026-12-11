@@ -124,7 +124,7 @@ export function documentsFor(formId: string, t: FakeTaxpayer): DocumentSpec[] {
     case "f1040s1a": return single(formId, t, "Schedule 1-A");
     case "f8995":   return single(formId, t, "Form 8995");
     // Three businesses per Form 8995-A (and its Schedules A and C); more need continuation copies.
-    case "f8995a":  return copies(formId, t, "Form 8995-A", (r) => Math.ceil((r.form8995A?.businesses.length ?? 0) / 3), "qbiCopy");
+    case "f8995a":  return copies(formId, t, "Form 8995-A", (r) => (r.form8995A ? Math.max(1, Math.ceil(r.form8995A.businesses.length / 3)) : 0), "qbiCopy");
     case "f8995aa": return copies(formId, t, "Schedule A (Form 8995-A)", (r) => Math.ceil((r.form8995A?.businesses.filter((b) => b.sstb).length ?? 0) / 3), "qbiCopy");
     case "f8995ac": return copies(formId, t, "Schedule C (Form 8995-A)", (r) => Math.ceil((r.form8995A?.businesses.length ?? 0) / 3), "qbiCopy");
     // One Schedule B per aggregation.

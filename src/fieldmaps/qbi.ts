@@ -2,7 +2,7 @@
  * Form 8995-A field map (2023–2025 share field names). Filed when taxable income
  * before the QBI deduction is above the § 199A threshold. Three business columns
  * (A–C); lines 2–15 in column c are f1_(9 + 3·(L−2) + c), Part III lines 17–26
- * are f2_(1 + 3·(L−17) + c). REIT/PTP lines and the patron box stay blank (not modelled); line 1(c) is
+ * are f2_(1 + 3·(L−17) + c). Lines 28–31 and 40 hold qualified REIT dividends (no PTPs); the patron box stays blank; line 1(c) is
  * checked for an aggregation (Schedule B).
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
@@ -88,10 +88,13 @@ function form8995A(taxYear: number): FieldMap {
   add(`${P1}Table_PartII[0].Row16[0].f1_53[0]`, "line16", (r) => (a(r) && firstCopy() ? money(a(r)!.line16) : BLANK));
 
   const iv: Array<[number, number, (x: NonNullable<ReturnLines["form8995A"]>) => string]> = [
-    [27, 36, (x) => money(x.line27)], [28, 37, () => BLANK], [29, 38, () => BLANK], [30, 39, () => BLANK], [31, 40, () => BLANK],
+    [27, 36, (x) => money(x.line27)],
+    // Lines 28–31: qualified REIT dividends (no PTPs); 29 and 40 are in parentheses, entered as positive numbers.
+    [28, 37, (x) => (x.line28 || x.line29 ? money(x.line28) : BLANK)], [29, 38, (x) => (x.line29 ? money(-x.line29) : BLANK)],
+    [30, 39, (x) => (x.line28 || x.line29 ? money(x.line30) : BLANK)], [31, 40, (x) => (x.line28 || x.line29 ? money(x.line31) : BLANK)],
     [32, 41, (x) => money(x.line32)], [33, 42, (x) => money(x.line33)], [34, 43, (x) => money(x.line34)],
     [35, 44, (x) => money(x.line35)], [36, 45, (x) => money(x.line36)], [37, 46, (x) => money(x.line37)],
-    [38, 47, () => BLANK], [39, 48, (x) => money(x.line39)], [40, 49, () => BLANK],
+    [38, 47, () => BLANK], [39, 48, (x) => money(x.line39)], [40, 49, (x) => (x.line40 ? money(-x.line40) : BLANK)],
   ];
   for (const [L, n, v] of iv) add(`${P2}f2_${n}[0]`, `line${L}`, (r) => (a(r) && firstCopy() ? v(a(r)!) : BLANK));
   return { formId: "f8995a", taxYear, strict: true, fields };

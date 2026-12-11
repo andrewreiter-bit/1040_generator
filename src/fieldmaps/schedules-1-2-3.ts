@@ -194,10 +194,12 @@ function form8995(taxYear: number): FieldMap {
   add(`${P1}f1_19[0]`, "line3", (x) => moneyOrBlank(q(x)!.priorYearLoss), true);
   add(`${P1}f1_20[0]`, "line4", (x) => money(q(x)!.netQbi));
   add(`${P1}f1_21[0]`, "line5", (x) => money(q(x)!.qbiComponent));
-  add(`${P1}Line6_ReadOrder[0].f1_22[0]`, "line6", () => BLANK);
-  add(`${P1}f1_23[0]`, "line7", () => BLANK, true);
-  add(`${P1}f1_24[0]`, "line8", () => BLANK);
-  add(`${P1}f1_25[0]`, "line9", () => BLANK);
+  // Lines 6–9: qualified REIT dividends (no PTPs), blank when there are none.
+  const rp = (x: ReturnLines) => !!(q(x)!.reitPtp || q(x)!.reitPtpCarryforward);
+  add(`${P1}Line6_ReadOrder[0].f1_22[0]`, "line6", (x) => (rp(x) ? money(q(x)!.reitPtp) : BLANK));
+  add(`${P1}f1_23[0]`, "line7", (x) => moneyOrBlank(q(x)!.reitPtpCarryforward), true);
+  add(`${P1}f1_24[0]`, "line8", (x) => (rp(x) ? money(q(x)!.reitPtpTotal) : BLANK));
+  add(`${P1}f1_25[0]`, "line9", (x) => (rp(x) ? money(q(x)!.reitPtpComponent) : BLANK));
   add(`${P1}f1_26[0]`, "line10", (x) => money(q(x)!.combinedComponent));
   add(`${P1}f1_27[0]`, "line11", (x) => money(q(x)!.taxableIncomeBeforeQbi));
   add(`${P1}f1_28[0]`, "line12", (x) => money(q(x)!.netCapitalGain));
@@ -205,7 +207,7 @@ function form8995(taxYear: number): FieldMap {
   add(`${P1}f1_30[0]`, "line14", (x) => money(q(x)!.incomeLimitation));
   add(`${P1}f1_31[0]`, "line15", (x) => money(q(x)!.deduction));
   add(`${P1}f1_32[0]`, "line16", (x) => moneyOrBlank(q(x)!.lossCarryforward));
-  add(`${P1}f1_33[0]`, "line17", () => BLANK);
+  add(`${P1}f1_33[0]`, "line17", (x) => moneyOrBlank(q(x)!.reitPtpLossCarryforward), true);
   return build();
 }
 

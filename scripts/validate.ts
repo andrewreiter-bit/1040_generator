@@ -960,6 +960,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     checks.push({ phase: 2, id: "8995a-businesses-fit", ok: aRuns.length === Math.max(1, Math.ceil(biz.length / 3)) && names.join("|") === biz.map((b) => b.row.name).join("|"),
       detail: `${biz.length} qualified business(es) on ${aRuns.length} Form(s) 8995-A (3 columns each)` });
     tie(2, "8995a-16-equals-sum-of-15", n0(qa("line16")), round2(biz.reduce((a, b) => a + b.line15, 0)), "Form 8995-A line 16 vs Σ line 15 across copies");
+    tie(2, "8995a-28-equals-1099div-box5", n0(qa("line28")), round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)), "Form 8995-A line 28 vs Σ 1099-DIV box 5");
+    tie(2, "8995a-32-equals-27-plus-31", n0(qa("line32")), round2(n0(qa("line27")) + n0(qa("line31"))), "Form 8995-A line 32 vs lines 27 + 31");
     if (docs.f8995aa?.length) {
       const sstbs = biz.filter((b) => b.sstb);
       const bad = sstbs.filter((b, j) => {
@@ -990,6 +992,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   const q = keyed(docs.f8995?.[0], "f8995");
   if (docs.f8995?.length) {
     tie(2, "8995-15-equals-1040-13", n0(q("line15")), n0(line("line13")), "Form 8995 line 15 vs 1040 line 13");
+    tie(2, "8995-6-equals-1099div-box5", n0(q("line6")), round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)), "Form 8995 line 6 vs Σ 1099-DIV box 5");
+    tie(2, "8995-10-equals-5-plus-9", n0(q("line10")), round2(n0(q("line5")) + n0(q("line9"))), "Form 8995 line 10 vs lines 5 + 9");
     const n8 = r.form8995?.rows.length ?? 0;
     checks.push({ phase: 2, id: "8995-businesses-fit", ok: n8 <= 5, detail: `${n8} qualified business(es); Form 8995 has 5 rows` });
   }

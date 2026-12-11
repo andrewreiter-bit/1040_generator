@@ -806,7 +806,8 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       b.qbi = R(b.qbi + v);
     });
   }
-  if (qbiRows.length || t.priorYearQbiLoss) {
+  // Qualified REIT dividends (1099-DIV box 5) bring Form 8995 / 8995-A even with no trade or business.
+  if (qbiRows.length || t.priorYearQbiLoss || t.priorYearReitPtpLoss || t.dividend1099s.some((d) => d.section199aDividends)) {
     // Form 8995 line 11: taxable income before the QBI deduction (2025: after line 13b).
     qbi = form8995(qbiRows, Math.max(0, round2(agi - deduction - charitableDeduction - additionalDeductions)), round2(qualifiedDividends + netCapitalGain), t, R);
   }
