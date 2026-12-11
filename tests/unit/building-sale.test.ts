@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
-import { computeReturn, scheduleDTaxWorksheet, splitAcrossForms } from "../../src/tax/compute";
+import { computeReturn, ordinary1231, scheduleDTaxWorksheet, splitAcrossForms } from "../../src/tax/compute";
 import { form6251 } from "../../src/tax/amt";
 import { cents } from "../../src/tax/rounding";
 import { computeCapital, section1231Lookback } from "../../src/tax/capital";
@@ -307,4 +307,25 @@ test("§ 1231 lookback by year: oldest first, the oldest year's rest expires, th
   assert.equal(c.carryforwardTotal, 23_000);
   // No prior losses and a gain: nothing.
   assert.equal(section1231Lookback(2025, [], 5_000, cents), undefined);
+});
+
+test("QBI: ordinary § 1231 amounts are the K-1 trade or business's (recaptured gain, or a net loss)", () => {
+  // Shares of line 8 over the gains: $30,000 and $10,000 gains, a $5,000 loss; line 7 $35,000, line 8 $7,000.
+  const f = { rows: [{ k1: 0, description: "A", gain: 30_000 }, { k1: 1, description: "B", gain: 10_000 }, { k1: 2, description: "C", gain: -5_000 }], line7: 35_000, line8: 7_000 };
+  assert.deepEqual([...ordinary1231(f, cents)], [[0, 5_250], [1, 1_750]]);
+  assert.deepEqual([...ordinary1231({ ...f, line8: undefined }, cents)], [], "no line 8: all capital");
+  assert.deepEqual([...ordinary1231({ ...f, line7: -2_000, rows: f.rows.map((x) => ({ ...x, gain: -x.gain })) }, cents)], [[0, -30_000], [1, -10_000], [2, 5_000]], "a net loss: every row");
+
+  // A real estate professional's rental K-1 with a § 199A statement (box 2 $20,000), so nothing is passive.
+  const withQbi = (s: number, lookback?: number) => {
+    const k = { ...REPRO_BASE.k1s!.find((x) => x.section1231Gain && x.rentalRealEstate)!, ordinaryIncome: 0, rentalRealEstate: 20_000, section1231Gain: s,
+      unrecaptured1250Gain: undefined, materialParticipation: true, qbi: { qbi: 20_000, w2Wages: 0, ubia: 0, sstb: false } };
+    const t = { ...REPRO_BASE, k1s: [k], rentals: [], realEstateProfessional: true,
+      nonrecaptured1231Losses: lookback ? [{ year: REPRO_BASE.taxYear - 1, loss: lookback }] : undefined } as FakeTaxpayer;
+    const r = computeReturn(t);
+    return (r.form8995?.rows ?? []).find((x) => x.source.kind === "k1")?.qbi;
+  };
+  assert.equal(withQbi(50_000), 20_000, "a gain that's all capital isn't QBI");
+  assert.equal(withQbi(50_000, 30_000), 50_000, "the $30,000 line 8 recaptures is");
+  assert.equal(withQbi(-8_000), 12_000, "a net § 1231 loss reduces it");
 });

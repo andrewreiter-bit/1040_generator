@@ -370,6 +370,26 @@ export function splitAcrossForms(forms: Array<{ form: string; net: number }>, un
   });
 }
 
+/**
+ * Each K-1's § 1231 amount that is ordinary income (by K-1 index): all of each Form 4797 line 2 row in a net-loss
+ * year (line 11); in a net-gain year, line 8's recaptured amount shared over the rows with a gain by their gains
+ * (the last takes the rounding). Nothing when the net gain is all capital.
+ */
+export function ordinary1231(f: CapitalResult["form4797"], R: Rounder): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!f) return out;
+  if (f.line7 < 0) { for (const x of f.rows) out.set(x.k1, R((out.get(x.k1) ?? 0) + x.gain)); return out; }
+  const gains = f.rows.filter((x) => x.gain > 0), total = gains.reduce((a, x) => a + x.gain, 0);
+  let left = f.line8 ?? 0;
+  if (!left || !total) return out;
+  gains.forEach((x, i) => {
+    const share = i === gains.length - 1 ? R(left) : R((f.line8 ?? 0) * x.gain / total);
+    left = R(left - share);
+    out.set(x.k1, R((out.get(x.k1) ?? 0) + share));
+  });
+  return out;
+}
+
 const memo = new WeakMap<FakeTaxpayer, ReturnLines>();
 
 /** W-2 box 12 codes whose amounts are uncollected tax owed on Schedule 2 line 13. */
@@ -739,6 +759,24 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       name: k.entityName, tin: k.ein, qbi: R(result - seShare), w2Wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb,
       source: { kind: "k1", index: a.k1 },
     });
+  });
+  // A K-1 whose only activity is rental real estate, with a § 199A statement (a rental trade or business): its
+  // result as allowed this year, as for Schedule E rentals. (With a business activity too, the business row's
+  // statement amount already includes it.)
+  k1Acts.forEach((a, j) => {
+    const k = k1s[a.k1];
+    if (a.kind !== "rental" || !k.qbi || k1Acts.some((b) => b.k1 === a.k1 && b.kind === "business")) return;
+    qbiRows.push({
+      name: k.entityName, tin: k.ein, qbi: a.net > 0 ? k.qbi.qbi : k1Result(j), w2Wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb,
+      source: { kind: "k1", index: a.k1 },
+    });
+  });
+  // § 1231 amounts that are ordinary income are QBI of the K-1's trade or business (Reg. 1.199A-3(b)(2)(ii)(A)
+  // leaves out only what is treated as capital gain or loss): in a net-loss year each K-1's Form 4797 line 2
+  // amount; in a net-gain year the part line 8 recaptures, shared over the K-1s with a gain by their gains.
+  ordinary1231(capital.form4797, R).forEach((amount, k1Index) => {
+    const row = qbiRows.find((x) => x.source.kind === "k1" && x.source.index === k1Index);
+    if (row && amount) row.qbi = R(row.qbi + amount);
   });
   if (qbiRows.length || t.priorYearQbiLoss) {
     // Form 8995 line 11: taxable income before the QBI deduction (2025: after line 13b).
