@@ -43,13 +43,13 @@
  * corporation does; page 1 avoids other deductions, which need a statement.
  */
 import { Faker, en } from "@faker-js/faker";
-import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
+import { FakeTaxpayer, K1Qbi, K1RentalQbi, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
 import { drawBuildingSale } from "../faker/k1";
 import { ForeignReporting, foreignReporting } from "./k2";
-import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, SaleDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, drawSale, money, propertyLabel, productOf, round2, split } from "./common";
+import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, SaleDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, drawSale, money, propertyLabel, productOf, rentalQbiOf, rentalQbiTotals, round2, split } from "./common";
 
 export interface Partner {
   firstName: string;
@@ -88,7 +88,7 @@ export interface ScheduleK {
   /** Lines 9c (unrecaptured § 1250 gain) and 10 (net § 1231 gain): a rental building sold (Form 4797). */
   line9c?: number; line10?: number;
   /** § 199A totals behind the box 20 code Z statements. */
-  qbi?: { qbi: number; w2Wages: number; ubia: number; sstb: boolean };
+  qbi?: K1Qbi;
 }
 
 /** Schedule L at one date. */
@@ -372,7 +372,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   const made = made0.map((x) => ({ ...x, k1: { ...x.k1, capitalAccount: { ...x.k1.capitalAccount! } } }));
   const partners = [household, ...made];
   const accrual = accrual0 || !!cogs;
-  let ubiaTotal = totals.ubia;
+  let rentalQbi: (K1Qbi & { rental: K1RentalQbi }) | undefined;
   let form1125A: Form1125A | undefined;
 
   const sum = (fn: (x: ScheduleK1) => number) => round2(partners.reduce((a, x) => a + fn(x.k1), 0));
@@ -398,11 +398,13 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     // At year end: the properties still owned (a building sold is on the books at January 1 only).
     const kept = props.filter((x) => !x.sold);
     depreciable = round2(kept.reduce((a, x) => a + x.building, 0));
-    // § 199A UBIA: the cost of the buildings held at year end, shared like the other items.
-    if (k.qbi) {
-      ubiaTotal = depreciable;
-      const u = split(depreciable, k.qbi.ubia, w);
-      made.forEach((x, j) => { x.k1.qbi = { ...x.k1.qbi!, ubia: u[j] }; });
+    // § 199A: the partnership's trades or businesses exactly (src/entity/rental-qbi.ts), shared like the other items.
+    const rq = k.qbi?.rental && rentalQbiOf(form8825, k.qbi.rental.safeHarbor);
+    if (rq) {
+      const rt = rentalQbiTotals(rq);
+      rentalQbi = { ...rt, sstb: false, rental: rq };
+      const q = split(rt.qbi, k.qbi!.qbi, w), wg = split(rt.w2Wages, k.qbi!.w2Wages, w), u = split(rt.ubia, k.qbi!.ubia, w);
+      made.forEach((x, j) => { x.k1.qbi = { ...x.k1.qbi!, qbi: q[j], w2Wages: wg[j], ubia: u[j], rental: rq }; });
     }
     accEnd = round2(kept.reduce((a, x) => a + Math.min(x.building, round2(x.depreciation * (x.yearsHeld + 1))), 0));
     land = round2(kept.reduce((a, x) => a + x.land, 0));
@@ -469,7 +471,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     line13a: totals.charitableCash, line13c: totals.investmentInterest, line14a: sum((x) => x.selfEmploymentEarnings),
     line19a: totals.distributions, line21: totals.foreignTaxPaid,
     ...(totals.section1231Gain ? { line9c: totals.unrecaptured1250Gain, line10: totals.section1231Gain } : {}),
-    ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: ubiaTotal, sstb: k.qbi.sstb } } : {}),
+    ...(k.qbi ? { qbi: rentalQbi ?? { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: totals.ubia, sstb: k.qbi.sstb } } : {}),
   };
   const totalReceipts = round2(receiptsBase + kk.line5 + kk.line6a + Math.max(0, kk.line8) + Math.max(0, kk.line9a) + Math.max(0, kk.line10 ?? 0));
   if (page1.grossReceipts > 31_000_000 && page1.interest > 0) return skip(`gross receipts of ${page1.grossReceipts} with business interest need Form 8990, which isn't built`);

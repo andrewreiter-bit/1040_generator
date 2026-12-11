@@ -139,6 +139,7 @@ export function formOf(formId: string): { form: string; schedule: string | null;
   if (sch && SCHEDULES[sch[1]]) return { form: "1040", schedule: SCHEDULES[sch[1]], title: `Schedule ${SCHEDULES[sch[1]]}` };
   if (id === "f1099bc") return { form: "1099", schedule: "Consolidated", title: "Consolidated Form 1099" };
   if (id === "f8995ac") return { form: "8995-A", schedule: "C", title: "Form 8995-A, Schedule C" };
+  if (id === "f8995ab") return { form: "8995-A", schedule: "B", title: "Form 8995-A, Schedule B" };
   if (id === "f8825sa") return { form: "8825", schedule: "A", title: "Schedule A (Form 8825)" };
   if (id === "f1065sm3") return { form: "1065", schedule: "M-3", title: "Schedule M-3 (Form 1065)" };
   if (id === "f1065sc") return { form: "1065", schedule: "C", title: "Schedule C (Form 1065)" };

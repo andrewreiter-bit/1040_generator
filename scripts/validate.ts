@@ -45,7 +45,7 @@ import { ADOPTION, AMT, assertFormYear, HSA_CATCH_UP, HSA_LIMIT, IRA_CATCH_UP, I
 
 const COMMON_FORMS = [
   "f1040", "f1040s1", "f1040s1a", "f1040s2", "f1040s3", "f1040sa", "f1040sb", "f1040sc", "f1040sd", "f1040se", "f1040sse", "f8995",
-  "f8959", "f8960", "f8949", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f4797", "f8283", "f8839", "f7203", "fw2g", "f8995a", "f8995aa", "f8995ac", "f1040s8", "f1040sei",
+  "f8959", "f8960", "f8949", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f4797", "f8283", "f8839", "f7203", "fw2g", "f8995a", "f8995aa", "f8995ab", "f8995ac", "f1040s8", "f1040sei",
   "fw2", "f1099int", "f1099div", "f1099b", "f1099r", "f1098t", "f1095a", "f3921", "f1099sa", "f1065sk1", "f1120ssk1", "f1041sk1", "fw4",
 ];
 const DEFAULT_PROFILES = ["jordan_single", "rivera_mfj", "retired_single"];
@@ -973,6 +973,20 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
       checks.push({ phase: 2, id: "8995ac-c-feeds-8995a-2", ok: !bad.length, detail: bad.map((b) => b.row.name).join(", ") || undefined });
     }
   }
+  // Schedule B (Form 8995-A): one per aggregation; line 4 is its line 1 row, and line 3's rows add up to line 4.
+  const aggs = (r.form8995?.rows ?? []).filter((x) => x.aggregation);
+  if (aggs.length && docs.f8995ab?.length) {
+    const bad = aggs.filter((x, i) => {
+      const sb = keyed(docs.f8995ab![i], "f8995ab");
+      return ["c", "d", "e"].some((c, j) => {
+        const total = n0(sb(`line4.${c}`)), want = [x.qbi, x.w2Wages, x.ubia][j];
+        const rows = round2([1, 2, 3].reduce((a, k) => a + n0(sb(`line3.${k}.${c}`)), 0));
+        return !near(total, want) || !near(rows, total);
+      }) || n0(sb("number")) !== x.aggregation!.number;
+    });
+    checks.push({ phase: 2, id: "8995ab-4-feeds-line-1", ok: docs.f8995ab.length === aggs.length && !bad.length,
+      detail: `${aggs.length} aggregation(s) on ${docs.f8995ab.length} Schedule(s) B${bad.length ? `; wrong: ${bad.map((x) => x.name).join(", ")}` : ""}` });
+  }
   const q = keyed(docs.f8995?.[0], "f8995");
   if (docs.f8995?.length) {
     tie(2, "8995-15-equals-1040-13", n0(q("line15")), n0(line("line13")), "Form 8995 line 15 vs 1040 line 13");
@@ -1227,7 +1241,7 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   const included = (id: string) => (docs[id]?.length ?? 0) > 0;
   const needed = neededSchedules(t);
   const needs: Array<[string, boolean]> = [
-    ...["f1040s1", "f1040s1a", "f1040s2", "f1040s3", "f1040sa", "f1040sc", "f1040sd", "f1040se", "f8949", "f1040sse", "f8995", "f8995a", "f8995aa", "f8995ac", "f8959", "f8960", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f4797", "f8283", "f8839", "f7203", "f1040s8", "f1040sei"]
+    ...["f1040s1", "f1040s1a", "f1040s2", "f1040s3", "f1040sa", "f1040sc", "f1040sd", "f1040se", "f8949", "f1040sse", "f8995", "f8995a", "f8995aa", "f8995ab", "f8995ac", "f8959", "f8960", "f8582", "f2441", "f8863", "f8880", "f8962", "f6251", "f8889", "f4952", "f1040sr", "f8606", "f4684", "f4797", "f8283", "f8839", "f7203", "f1040s8", "f1040sei"]
       .filter((id) => !gaps.includes(id))
       .map((id): [string, boolean] => [id, needed.includes(id)]),
   ];

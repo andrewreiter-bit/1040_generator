@@ -626,7 +626,7 @@ export interface ScheduleK1 {
   /** 1065 box 21 / 1120-S box 14 / 1041 box 14 code B: foreign taxes paid (passive category). */
   foreignTaxPaid: number;
   /** 1065 box 20 code Z / 1120-S box 17 code V / 1041 box 14 code I: § 199A information. */
-  qbi?: { qbi: number; w2Wages: number; ubia: number; sstb: boolean };
+  qbi?: K1Qbi;
   /** 1065 item L: partner's capital account. ending = beginning + contributed + currentYear − withdrawals. */
   capitalAccount?: { beginning: number; contributed: number; currentYear: number; withdrawals: number; ending: number };
   /** 1065 item K: share of liabilities at year end. */
@@ -825,4 +825,23 @@ export interface FakeTaxpayer {
 
   // Preparer
   preparerPtin: string | null;
+}
+
+/** A K-1's § 199A information (its statement): QBI, W-2 wages and UBIA in the owner's share. */
+export interface K1Qbi {
+  qbi: number; w2Wages: number; ubia: number; sstb: boolean;
+  /** A rental entity's: how its rentals are a trade or business, and which (src/entity/rental-qbi.ts). */
+  rental?: K1RentalQbi;
+}
+
+export interface K1RentalQbi {
+  /** The Rev. Proc. 2019-38 safe harbor (the entity attaches its statement); otherwise a § 162 trade or business. */
+  safeHarbor: boolean;
+  /**
+   * The entity's trades or businesses, in its totals: one, or a residential and a commercial rental real estate
+   * enterprise, which the entity aggregates (Reg. 1.199A-4) and reports as one.
+   */
+  businesses: Array<{ name: string; qbi: number; w2Wages: number; ubia: number }>;
+  /** The building the entity sold this year (its § 1231 gain or loss) was leased triple net, so it isn't QBI. */
+  saleNotQbi?: true;
 }

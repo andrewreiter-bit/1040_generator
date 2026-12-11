@@ -19,6 +19,7 @@ import fs from "fs-extra";
 import { Faker, en } from "@faker-js/faker";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { FakeTaxpayer, ScheduleK1 } from "../faker/taxpayer";
+import { k1QbiBusinesses } from "../tax/k1";
 
 export type { Statement, StatementLine } from "./statement-pages";
 import { Statement, StatementLine, addStatementPages, wrap } from "./statement-pages";
@@ -76,15 +77,35 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, fore
   const who = recipient(t, k);
   const statements: Statement[] = [];
   if (k.qbi) {
+    const rental = k.qbi.rental, kind = k.type === "sCorp" ? "corporation" : "partnership";
+    const businesses = k1QbiBusinesses(k), aggregated = businesses.length > 1;
     statements.push({
       id: "A", title: `${QBI_BOX[k.type]} — Section 199A Information`,
       lines: [
-        { label: "Trade or business", text: k.entityName, informational: true },
+        { label: "Trade or business", text: aggregated ? `${k.entityName}: aggregation of ${businesses.length} trades or businesses (Statement A-1)`
+          : rental ? `${k.entityName}: ${businesses[0].name.toLowerCase()}` : k.entityName, informational: true },
         { label: "Qualified business income (loss)", amount: k.qbi.qbi, flowsTo: "Form 8995 line 1 / Form 8995-A line 1 (QBI)", informational: false },
         { label: "W-2 wages", amount: k.qbi.w2Wages, flowsTo: "Form 8995-A line 4 (only above the threshold)", informational: false },
         { label: "Unadjusted basis immediately after acquisition (UBIA) of qualified property", amount: k.qbi.ubia, flowsTo: "Form 8995-A line 7 (only above the threshold)", informational: false },
         { label: "Specified service trade or business", text: k.qbi.sstb ? "Yes" : "No", flowsTo: k.qbi.sstb ? "Schedule A (Form 8995-A)" : undefined, informational: !k.qbi.sstb },
-        { label: "Aggregation", text: "None", informational: true },
+        ...(rental ? [{ label: "Rental real estate trade or business", text: rental.safeHarbor ? "Rev. Proc. 2019-38 safe harbor" : "Section 162", informational: true }] : []),
+        { label: "Aggregation", text: aggregated ? `Aggregated by the ${kind} (Reg. 1.199A-4); see Statement A-1` : "None", informational: true },
+      ],
+    });
+    // Reg. 1.199A-4(c)(3): an entity that aggregates trades or businesses identifies them on each owner's K-1, and the
+    // owner reports the aggregation as one (Form 8995 / 8995-A line 1, and Schedule B (Form 8995-A)).
+    if (aggregated) statements.push({
+      id: "A-1", title: "Aggregation of Trades or Businesses (Regulations Section 1.199A-4)",
+      lines: [
+        { label: `The ${kind} aggregates its residential and its commercial rental real estate enterprises (Rev. Proc. 2019-38) into a single trade or business. `
+          + `It owns all of both for the whole year; they have the same tax year; neither is a specified service trade or business; and they share centralized `
+          + `management, accounting and leasing staff and are operated in coordination (Reg. 1.199A-4(b)(1)(v)(B) and (C)). The aggregation is unchanged from the prior year. `
+          + `You may not separate these trades or businesses; attach this statement to your Schedule B (Form 8995-A).`, informational: true },
+        ...businesses.flatMap((b) => [
+          { label: `${b.name} (${k.entityName}, EIN ${k.ein}): qualified business income (loss)`, amount: b.qbi, flowsTo: "Schedule B (Form 8995-A) line 3(c)", informational: false },
+          { label: `${b.name}: W-2 wages`, amount: b.w2Wages, flowsTo: "Schedule B (Form 8995-A) line 3(d)", informational: false },
+          { label: `${b.name}: UBIA of qualified property`, amount: b.ubia, flowsTo: "Schedule B (Form 8995-A) line 3(e)", informational: false },
+        ]),
       ],
     });
   }

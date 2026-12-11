@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
 import { includedK1s } from "../../src/tax/k1";
 import { SCorpReturn, SHARES_OUTSTANDING, sCorporations } from "../../src/entity/s-corp";
+import { rentalEnterprises } from "../../src/entity/common";
 import { getFieldMap } from "../../src/fieldmaps";
 import { SCORP_ERROR_TYPES, parseSCorpErrors } from "../../src/entity/s-corp-errors";
 
@@ -159,15 +160,21 @@ test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2
     assert.equal(c.officersElsewhere, c.shareholders.find((s) => s.household)!.wages, at);
     for (const s of c.shareholders.filter((x) => !x.household)) assert.ok(!s.officer && s.k1.activeParticipation === false, at);
     const kept = F.properties.filter((p) => !p.sold);
-    // A § 199A statement (a rental trade or business) goes to every shareholder or none: QBI is line 2, the W-2
-    // wages the working owner's pay, the UBIA the buildings held at year end (to the cent, by shares).
+    // A § 199A statement (a rental trade or business) goes to every shareholder or none, and they add up to the
+    // corporation's trades or businesses to the cent: the properties not leased triple net.
     const hh = c.shareholders.find((s) => s.household)!.k1;
     assert.ok(c.shareholders.every((s) => !!s.k1.qbi === !!hh.qbi), at);
     if (hh.qbi) {
       const all = (key: "qbi" | "w2Wages" | "ubia") => sum(c.shareholders.map((s) => s.k1.qbi![key]));
-      assert.ok(Math.abs(all("qbi") - c.k.line2) <= 0.05, `${at}: QBI ${all("qbi")} vs line 2 ${c.k.line2}`);
-      assert.ok(Math.abs(all("w2Wages") - c.officersElsewhere) <= 0.05, `${at}: W-2 wages`);
-      assert.ok(Math.abs(all("ubia") - sum(kept.map((p) => p.building))) <= 0.05, `${at}: UBIA ${all("ubia")} vs ${sum(kept.map((p) => p.building))}`);
+      const ents = rentalEnterprises(F, hh.qbi.rental!.safeHarbor);
+      for (const key of ["qbi", "w2Wages", "ubia"] as const) {
+        assert.equal(all(key), sum(ents.map((e) => e[key])), `${at}: ${key}`);
+        assert.equal(c.k.qbi![key], all(key), `${at}: Schedule K ${key}`);
+      }
+      assert.equal(all("ubia"), sum(kept.filter((p) => !p.tripleNet).map((p) => p.building)), at);
+      assert.equal(all("w2Wages"), sum(F.properties.filter((p) => !p.tripleNet).map((p) => p.wages)), at);
+      if (!F.properties.some((p) => p.tripleNet)) assert.ok(Math.abs(all("qbi") - c.k.line2) <= 0.05, `${at}: QBI is line 2`);
+      assert.ok(c.shareholders.every((s) => s.k1.qbi!.rental === c.k.qbi!.rental || JSON.stringify(s.k1.qbi!.rental) === JSON.stringify(c.k.qbi!.rental)), at);
     }
     // Schedule L: the buildings and land, depreciated straight-line (book = tax). A building sold is gone by year end.
     assert.equal(c.books.end.depreciable, sum(kept.map((p) => p.building)), at);

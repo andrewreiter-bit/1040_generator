@@ -185,6 +185,12 @@ export interface QbiRow {
   ubia: number;
   sstb: boolean;
   source: { kind: "scheduleC" | "rental" | "k1"; index: number };
+  /**
+   * An aggregation (Reg. 1.199A-4) the row stands for, here one an entity made and reports on its K-1: the trades or
+   * businesses in it (Schedule B (Form 8995-A) line 3), adding up to the row. The row is named "Aggregation n",
+   * with no TIN, and Form 8995-A line 1(c) is checked.
+   */
+  aggregation?: { number: number; entity: string; ein: string; businesses: Array<{ name: string; tin: string; qbi: number; w2Wages: number; ubia: number }> };
 }
 
 export interface Form8995Lines {
