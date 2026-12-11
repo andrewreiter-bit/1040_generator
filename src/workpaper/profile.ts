@@ -300,7 +300,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
       ...(assets.length ? { assets } : {}),
     };
   });
-  if (rentals.length && (t.realEstateProfessional || (t.rentals ?? []).some((p) => p.materialParticipation)))
+  if (t.realEstateProfessional || (rentals.length && (t.rentals ?? []).some((p) => p.materialParticipation)))
     notCarried.push("Real estate professional / material participation: the skill treats every rental as passive");
 
   // ---- Schedules K-1
