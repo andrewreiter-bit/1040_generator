@@ -190,7 +190,15 @@ export interface QbiRow {
    * businesses in it (Schedule B (Form 8995-A) line 3), adding up to the row. The row is named "Aggregation n",
    * with no TIN, and Form 8995-A line 1(c) is checked.
    */
-  aggregation?: { number: number; entity: string; ein: string; businesses: Array<{ name: string; tin: string; qbi: number; w2Wages: number; ubia: number }> };
+  aggregation?: {
+    number: number;
+    /** Whose: an entity's (its rental enterprises, from the K-1), or the household's own (a self-rental with its lessee). */
+    kind?: "entity" | "self-rental";
+    entity: string; ein: string;
+    /** A self-rental aggregation's building. */
+    property?: string;
+    businesses: Array<{ name: string; tin: string; qbi: number; w2Wages: number; ubia: number }>;
+  };
 }
 
 export interface Form8995Lines {

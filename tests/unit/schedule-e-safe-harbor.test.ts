@@ -14,6 +14,7 @@ import { rentalAssets } from "../../src/packet/depreciation";
 import { documentsFor } from "../../src/tax/documents";
 import { getFieldMap } from "../../src/fieldmaps";
 import { scheduleECopies } from "../../src/fieldmaps/schedules-ae";
+import { sCorporations } from "../../src/entity/s-corp";
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const ALL = ["jordan_single", "rivera_mfj", "k1_investor"].flatMap((p) => Array.from({ length: 120 }, (_, i) => loadProfile(p)(i + 1, 2025)))
@@ -23,10 +24,10 @@ test("portfolio: up to five properties; triple net only on commercial, with the 
   let multi = 0, nnn = 0;
   for (const t of ALL) {
     const r = t.rentals!, at = `seed ${t.seed} ${t.filingStatus}`;
-    assert.ok(r.length <= 5, at);
+    assert.ok(r.filter((p) => p.propertyType !== 7).length <= 5, at);   // plus any self-rental
     if (r.length > 1) multi++;
     for (const p of r) {
-      assert.ok([1, 2, 4].includes(p.propertyType), at);
+      assert.ok([1, 2, 4].includes(p.propertyType) || (p.propertyType === 7 && !!p.lessee), at);
       assert.equal(p.ubia, round2(p.expenses.depreciation! * rentalLife(p)), `${at}: UBIA is the depreciable cost`);
       if (!p.tripleNet) continue;
       nnn++;
@@ -43,7 +44,7 @@ test("QBI: one row per enterprise under the safe harbor, one per property under 
   let safe = 0, s162 = 0;
   for (const t of ALL) {
     const r = computeReturn(t), at = `seed ${t.seed}`;
-    const rows = (r.form8995?.rows ?? []).filter((x) => x.source.kind === "rental");
+    const rows = (r.form8995?.rows ?? []).filter((x) => x.source.kind === "rental" && t.rentals![x.source.index].propertyType !== 7);
     const cols = r.scheduleE!.columns;
     const allowed = (i: number) => (cols[i].net > 0 ? cols[i].net : cols[i].deductibleLoss);
     if (t.rentalSafeHarbor) {
@@ -55,9 +56,9 @@ test("QBI: one row per enterprise under the safe harbor, one per property under 
         assert.equal(rows[j].ubia, round2(e.properties.reduce((a, i) => a + (t.rentals![i].ubia ?? 0), 0)), `${at} ${e.name}`);
         assert.ok(e.properties.every((i) => (t.rentals![i].propertyType === 4) === (e.category === "commercial")), at);
       });
-    } else if (t.rentals!.some((p) => p.qbi)) {
+    } else if (t.rentals!.some((p) => p.qbi && p.propertyType !== 7)) {
       s162++;
-      const qp = t.rentals!.map((p, i) => i).filter((i) => t.rentals![i].qbi);
+      const qp = t.rentals!.map((p, i) => i).filter((i) => t.rentals![i].qbi && t.rentals![i].propertyType !== 7);
       assert.deepEqual(rows.map((x) => x.source.index), qp, at);
       rows.forEach((x) => assert.equal(x.qbi, allowed(x.source.index), at));
     } else assert.equal(rows.length, 0, at);
@@ -86,8 +87,8 @@ test("depreciation report: a commercial building is 39-year, and its costs are t
   for (const t of ALL) t.rentals!.forEach((p, i) => {
     const dep = p.expenses.depreciation ?? 0;
     if (!dep) return;
-    const assets = rentalAssets(t, i, dep, p.address, p.propertyType === 4).filter((a) => a.method !== "Land");
-    if (p.propertyType === 4) { n++; assert.ok(assets.every((a) => a.life === "39"), `seed ${t.seed}`); }
+    const assets = rentalAssets(t, i, dep, p.address, p.propertyType === 4 || p.propertyType === 7).filter((a) => a.method !== "Land");
+    if (p.propertyType === 4 || p.propertyType === 7) { n++; assert.ok(assets.every((a) => a.life === "39"), `seed ${t.seed}`); }
     assert.ok(Math.abs(assets.reduce((a, x) => a + x.cost, 0) - (p.ubia ?? 0)) < 1, `seed ${t.seed} ${p.address}`);
   });
   assert.ok(n >= 5, `${n} commercial properties`);
@@ -108,4 +109,35 @@ test("Schedule E: properties past C continue in Part I of another copy; lines Aโ
     assert.notEqual(val("line26", docs[0].view), "");
   }
   assert.ok(n >= 5, `${n} households with more than three properties`);
+});
+
+test("self-rental: a majority-owned S corporation's building, its own ยง 199A row or aggregated with the corporation", () => {
+  const K = Array.from({ length: 120 }, (_, i) => loadProfile("k1_investor")(i + 1, 2025));
+  let own = 0, agg = 0, sstb = 0;
+  for (const t of K) {
+    const p = t.rentals?.find((x) => x.propertyType === 7);
+    if (!p) continue;
+    const at = `seed ${t.seed}`;
+    const k = t.k1s!.find((x) => x.ein === p.lessee!.ein)!;
+    assert.ok(k.type === "sCorp" && k.materialParticipation && k.ownershipPct > 50, at);
+    assert.equal(p.address, k.entityAddress, at);
+    const e = sCorporations(t).map((x) => ("corp" in x ? x.corp : undefined)).find((c) => c?.ein === k.ein);
+    assert.ok(e && e.page1.rents >= p.rents, `${at}: the corporation's rent covers the self-rental's`);
+    const r = computeReturn(t);
+    const i = t.rentals!.indexOf(p);
+    const rows = r.form8995!.rows;
+    const mine = rows.find((x) => x.source.kind === "rental" && x.source.index === i);
+    const merged = rows.find((x) => x.aggregation?.kind === "self-rental");
+    if (merged) {
+      agg++;
+      assert.ok(!mine && p.aggregateWithLessee && !k.qbi!.sstb, at);
+      assert.deepEqual(merged.aggregation!.businesses.map((b) => b.name), [k.entityName, `Self-rental: ${p.address.split(",")[0]}`], at);
+    } else {
+      assert.ok(mine, at);
+      assert.equal(mine!.sstb, !!k.qbi!.sstb, at);
+      assert.equal(mine!.ubia, p.ubia, at);
+      if (mine!.sstb) sstb++; else own++;
+    }
+  }
+  assert.ok(own >= 3 && agg >= 3 && sstb >= 1, `${own} own rows, ${agg} aggregated, ${sstb} SSTB`);
 });

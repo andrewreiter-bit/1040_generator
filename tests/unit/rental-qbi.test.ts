@@ -29,8 +29,14 @@ test("rental QBI: an aggregation is one line 1 row, with Schedule B's trades or 
       assert.equal(row.tin, "", `${at}: no TIN for an aggregation`);
       assert.equal(a.businesses.length, 2, at);
       for (const key of ["qbi", "w2Wages", "ubia"] as const) assert.equal(sum(a.businesses.map((b) => b[key])), row[key], `${at}: ${key}`);
-      // The aggregation is the entity's: its K-1 says so, on the safe harbor.
       const k = includedK1s(t)[row.source.index];
+      // A self-rental's: the lessee's K-1 row, with the building added.
+      if (a.kind === "self-rental") {
+        assert.equal(k.ein, a.ein, at);
+        assert.ok(t.rentals!.some((p) => p.propertyType === 7 && p.lessee?.ein === a.ein && p.aggregateWithLessee), at);
+        return;
+      }
+      // Otherwise the entity's: its K-1 says so, on the safe harbor.
       assert.ok(k.qbi?.rental?.safeHarbor && k.qbi.rental.businesses.length === 2, at);
     });
     // Form 8995-A line 1(c) is checked for an aggregation, and only for one.

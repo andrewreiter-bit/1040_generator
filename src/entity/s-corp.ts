@@ -45,6 +45,7 @@
  * Schedule K's capital gains (lines 7 and 8a) are behind Schedule D (Form 1120-S). A product business has
  * cost of goods sold on Form 1125-A (see below); page 1 avoids other deductions, which need a statement.
  */
+import { selfRentPaidBy } from "../faker/self-rental";
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, K1Qbi, ScheduleK1 } from "../faker/taxpayer";
 import { validSsn } from "../faker/tin";
@@ -363,7 +364,8 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
   const labor = product?.manufacturing ? round2((w2Total - officers) * cogs!.labor) : 0;
   const salaries = round2(w2Total - officers - labor);
   const scale = (x: number) => round2(w2Total * x);
-  let rents = scale(r.rents), repairs = scale(r.repairs), advertising = scale(r.advertising);
+  // Rent covers at least what the household's self-rental charges (its building).
+  let rents = Math.max(scale(r.rents), selfRentPaidBy(t, k.ein)), repairs = scale(r.repairs), advertising = scale(r.advertising);
   const taxes = round2(w2Total * 0.0765 + r.licenses);
   const pension = r.pensionGo ? scale(r.pension) : 0;
   const benefits = r.benefitsGo ? scale(r.benefits) : 0;
