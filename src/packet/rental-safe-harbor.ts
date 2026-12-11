@@ -7,6 +7,7 @@
 import { FakeTaxpayer } from "../faker/taxpayer";
 import { scheduleEEnterprises } from "../tax/rental";
 import { Statement } from "./statement-pages";
+import { scheduleEPropertyLabel } from "../fieldmaps/schedules-ae";
 
 const CATEGORY: Record<number, string> = { 1: "residential (single family)", 2: "residential (multi-family)", 4: "commercial" };
 
@@ -14,7 +15,7 @@ export function scheduleESafeHarbor(t: FakeTaxpayer): Statement[] {
   const ents = t.rentalSafeHarbor ? scheduleEEnterprises(t) : [];
   if (!ents.length) return [];
   const p = t.rentals!;
-  const name = (i: number) => `Property ${"ABC"[i]}, ${p[i].address} (${CATEGORY[p[i].propertyType] ?? "other"})`;
+  const name = (i: number) => `Property ${scheduleEPropertyLabel(i, p.length)}, ${p[i].address} (${CATEGORY[p[i].propertyType] ?? "other"})`;
   const nnn = p.map((_, i) => i).filter((i) => p[i].tripleNet);
   const line = (label: string) => ({ label, informational: true as const });
   const who = t.filingStatus === "MFJ" ? "The taxpayers rely" : "The taxpayer relies";

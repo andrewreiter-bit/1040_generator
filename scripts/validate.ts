@@ -1081,16 +1081,23 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     // With Parts II–III (K-1s), line 41 (26 + 32 + 37) goes to Schedule 1 line 5 instead of line 26.
     const toSch1 = r.k1 ? "line41" : "line26";
     tie(2, "schE-26-equals-sch1-5", n0(se(toSch1)), n0(s1("line5")), `Schedule E ${toSch1.replace("line", "line ")} vs Schedule 1 line 5`);
-    if (t.rentalIncome != null) tie(2, "schE-21-equals-profile-net", round2(["A", "B", "C"].reduce((a, k) => a + n0(se(`line21.${k}`)), 0)), t.rentalIncome, "Σ Schedule E line 21 vs profile rentalIncome");
-    const colBad = ["A", "B", "C"].filter((k) => {
-      const exp = round2(Array.from({ length: 15 }, (_, i) => n0(se(`line${i + 5}.${k}`))).reduce((a, b) => a + b, 0));
-      return !near(n0(se(`line20.${k}`)), exp) || !near(n0(se(`line21.${k}`)), round2(n0(se(`line3.${k}`)) + n0(se(`line4.${k}`)) - n0(se(`line20.${k}`))));
-    });
+    // Part I's properties run across the copies, three columns each.
+    const seAll = (docs.f1040se ?? []).map((run) => keyed(run, "f1040se"));
+    const sumCols = (key: (k: string) => string) => round2(seAll.reduce((a, e) => a + ["A", "B", "C"].reduce((b, k) => b + n0(e(key(k))), 0), 0));
+    if (t.rentalIncome != null) tie(2, "schE-21-equals-profile-net", sumCols((k) => `line21.${k}`), t.rentalIncome, "Σ Schedule E line 21 (all copies) vs profile rentalIncome");
+    const colBad = seAll.flatMap((e, j) => ["A", "B", "C"].filter((k) => {
+      const exp = round2(Array.from({ length: 15 }, (_, i) => n0(e(`line${i + 5}.${k}`))).reduce((a, b) => a + b, 0));
+      return !near(n0(e(`line20.${k}`)), exp) || !near(n0(e(`line21.${k}`)), round2(n0(e(`line3.${k}`)) + n0(e(`line4.${k}`)) - n0(e(`line20.${k}`))));
+    }).map((k) => `${k}${j ? ` (copy ${j + 1})` : ""}`));
     checks.push({ phase: 2, id: "schE-columns-tie-out", ok: !colBad.length, detail: colBad.length ? `column(s) ${colBad.join(", ")}` : undefined });
+    const props = seAll.flatMap((e) => ["A", "B", "C"].map((k) => e(`line1a.${k}`)).filter(Boolean));
+    checks.push({ phase: 2, id: "schE-one-column-per-property", ok: props.join("|") === r.scheduleE.columns.map((c) => c.property.address).join("|"),
+      detail: `${props.length} of ${r.scheduleE.columns.length} properties on ${seAll.length} Schedule(s) E` });
+    tie(2, "schE-23a-equals-all-rents", n0(se("line23a")), sumCols((k) => `line3.${k}`), "Schedule E line 23a vs Σ line 3 (all copies)");
     if (docs.f8960?.length) tie(2, "8960-4a-equals-schE-26", n0(m60("line4a")), n0(se(toSch1)), `Form 8960 line 4a vs Schedule E ${toSch1.replace("line", "line ")}`);
     // Schedule E line 22 = the loss allowed after the passive limits (Form 8582 Part VIII, or all of it).
     // Line 22 is completed for rental columns only (royalty results stay on line 21).
-    const line22 = round2(["A", "B", "C"].reduce((a, k) => a + n0(se(`line22.${k}`)), 0));
+    const line22 = sumCols((k) => `line22.${k}`);
     // Form 8582 activities after the rental columns are K-1 activities (Schedule E page 2), not line 22.
     const rentalCol = (i: number) => i < r.scheduleE!.columns.length && r.scheduleE!.columns[i].property.propertyType !== 6;
     const allowed = r.form8582 ? round2(r.form8582.activities.reduce((a, x, i) => a + (rentalCol(i) ? x.allowed : 0), 0)) : 0;

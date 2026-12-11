@@ -11,16 +11,19 @@ import { cents } from "../../src/tax/rounding";
 import { rentalLife } from "../../src/faker/landlord";
 import { scheduleESafeHarbor } from "../../src/packet/rental-safe-harbor";
 import { rentalAssets } from "../../src/packet/depreciation";
+import { documentsFor } from "../../src/tax/documents";
+import { getFieldMap } from "../../src/fieldmaps";
+import { scheduleECopies } from "../../src/fieldmaps/schedules-ae";
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const ALL = ["jordan_single", "rivera_mfj", "k1_investor"].flatMap((p) => Array.from({ length: 120 }, (_, i) => loadProfile(p)(i + 1, 2025)))
   .filter((t) => t.rentals?.length);
 
-test("portfolio: up to three properties; triple net only on commercial, with the tenant's lines empty", () => {
+test("portfolio: up to five properties; triple net only on commercial, with the tenant's lines empty", () => {
   let multi = 0, nnn = 0;
   for (const t of ALL) {
     const r = t.rentals!, at = `seed ${t.seed} ${t.filingStatus}`;
-    assert.ok(r.length <= 3, at);
+    assert.ok(r.length <= 5, at);
     if (r.length > 1) multi++;
     for (const p of r) {
       assert.ok([1, 2, 4].includes(p.propertyType), at);
@@ -88,4 +91,21 @@ test("depreciation report: a commercial building is 39-year, and its costs are t
     assert.ok(Math.abs(assets.reduce((a, x) => a + x.cost, 0) - (p.ubia ?? 0)) < 1, `seed ${t.seed} ${p.address}`);
   });
   assert.ok(n >= 5, `${n} commercial properties`);
+});
+
+test("Schedule E: properties past C continue in Part I of another copy; lines A–B and the totals stay on the first", () => {
+  const map = getFieldMap("f1040se", 2025)!;
+  const val = (key: string, view: any) => Object.values(map.fields).find((f) => f.key === key)!.value!(view);
+  let n = 0;
+  for (const t of ALL.filter((x) => x.rentals!.length > 3)) {
+    n++;
+    const docs = documentsFor("f1040se", t);
+    assert.equal(docs.length, scheduleECopies(computeReturn(t)), `seed ${t.seed}`);
+    assert.ok(docs.length >= Math.ceil(t.rentals!.length / 3), `seed ${t.seed}`);
+    const addresses = docs.flatMap((d) => ["A", "B", "C"].map((k) => val(`line1a.${k}`, d.view)).filter((x) => x && x !== ""));
+    assert.deepEqual(addresses, t.rentals!.map((p) => p.address), `seed ${t.seed}`);
+    for (const key of ["line23a", "line26", "A.no"]) assert.ok(["", "Off"].includes(String(val(key, docs[1].view))), `seed ${t.seed} ${key} on copy 2`);
+    assert.notEqual(val("line26", docs[0].view), "");
+  }
+  assert.ok(n >= 5, `${n} households with more than three properties`);
 });
