@@ -84,6 +84,25 @@ test("partnerships: page 1 adds up; a rental partnership's Form 8825 reaches Sch
   }
 });
 
+test("partnerships: a rental partnership's § 199A statement goes to every partner, UBIA from the year-end buildings", () => {
+  const rentals = ALL.filter((x) => x.c.form8825);
+  const withQbi = rentals.filter((x) => x.c.k.qbi);
+  // About 60% of rental K-1s get one.
+  assert.ok(withQbi.length > 0.4 * rentals.length && withQbi.length < 0.8 * rentals.length, `${withQbi.length} of ${rentals.length}`);
+  for (const { c, seed } of rentals) {
+    const at = `seed ${seed} ${c.name}`, hh = c.partners.find((x) => x.household)!.k1;
+    assert.ok(c.partners.every((x) => !!x.k1.qbi === !!hh.qbi), at);
+    if (!hh.qbi) continue;
+    const all = (key: "qbi" | "w2Wages" | "ubia") => sum(c.partners.map((x) => x.k1.qbi![key]));
+    const held = sum(c.form8825!.properties.filter((p) => !p.sold).map((p) => p.building));
+    assert.equal(all("ubia"), held, `${at}: UBIA`);
+    assert.equal(c.k.qbi!.ubia, held, `${at}: Schedule K UBIA`);
+    assert.equal(all("w2Wages"), 0, `${at}: no payroll`);
+    assert.ok(Math.abs(all("qbi") - c.k.line2) <= 0.05, `${at}: QBI is line 2`);
+    assert.equal(hh.qbi.qbi, hh.rentalRealEstate, at);
+  }
+});
+
 test("partnerships: a rental partnership deducts the household's guaranteed payments on Schedule A (Form 8825) line 30", () => {
   const paying = ALL.filter((x) => x.c.form8825 && x.c.k.line4c > 0);
   assert.ok(paying.length >= 3, `${paying.length} rental partnerships with guaranteed payments`);

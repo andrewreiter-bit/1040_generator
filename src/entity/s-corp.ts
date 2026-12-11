@@ -249,6 +249,8 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     section1231Gain: k.section1231Gain ?? 0, unrecaptured1250Gain: k.unrecaptured1250Gain ?? 0,
   };
   const totals = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, total(v)])) as typeof items;
+  // A rental corporation's § 199A W-2 wages are its payroll exactly (the working owner's pay), not a total implied by the K-1.
+  if (rental && k.qbi) totals.w2Wages = w2Total;
   const shares = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, split(totals[key as keyof typeof items], v, w)])) as Record<keyof typeof items, number[]>;
 
   const household: Shareholder = {
@@ -426,12 +428,16 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     disposed?: number; disposedDepreciation?: number;
     activity: readonly [string, string, string];
   }): SCorpResult {
+    // A rental corporation's § 199A UBIA is the cost of the buildings it holds at year end, shared by stock.
+    const rentalUbia = x.form8825 && k.qbi ? round2(x.form8825.properties.filter((p) => !p.sold).reduce((a, p) => a + p.building, 0)) : undefined;
+    const holders = rentalUbia === undefined ? shareholders : ((u: number[]) => shareholders.map((s, i) => (i === 0 ? s
+      : { ...s, k1: { ...s.k1, qbi: { ...s.k1.qbi!, ubia: u[i - 1] } } })))(split(rentalUbia, k.qbi!.ubia, w));
     const kk: ScheduleK = {
       line1: x.page1.ordinary, line2: totals.rentalRealEstate, line4: totals.interest, line5a: totals.ordinaryDividends, line5b: totals.qualifiedDividends,
       line7: totals.shortTermGain, line8a: totals.longTermGain, line12a: totals.charitableCash, line12c: totals.investmentInterest,
       line16d: totals.distributions,
       ...(totals.section1231Gain ? { line8c: totals.unrecaptured1250Gain, line9: totals.section1231Gain } : {}),
-      ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: totals.ubia, sstb: k.qbi.sstb } } : {}),
+      ...(k.qbi ? { qbi: { qbi: totals.qbi, w2Wages: totals.w2Wages, ubia: rentalUbia ?? totals.ubia, sstb: k.qbi.sstb } } : {}),
       line18: 0,
     };
     kk.line18 = round2(kk.line1 + kk.line2 + kk.line4 + kk.line5a + kk.line7 + kk.line8a + (kk.line9 ?? 0) - kk.line12a - kk.line12c);
@@ -456,7 +462,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
         ...(x.form1125A ? { form1125A: x.form1125A } : {}),
         ...((d) => (d ? { scheduleD: d } : {}))(buildScheduleD(t, k1Index, kk.line7, kk.line8a)),
         books, accounting: onAccrual ? "accrual" : "cash",
-        shareholders, page1: x.page1, k: kk,
+        shareholders: holders, page1: x.page1, k: kk,
         smallCorporation: totalReceipts < 250000 && totalAssets < 250000,
         files1099s: r.files1099s,
       },

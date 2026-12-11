@@ -17,6 +17,7 @@ import { buildIsoExercises } from "./iso";
 import { addHsa } from "./hsa";
 import { addExtras } from "./extras";
 import { addK1s } from "./k1";
+import { addRentalQbi } from "./rental-qbi";
 import { buildCapitalSales } from "./capital";
 import { buildItemized, buildRental, buildSsa1099, makeRentalLoss } from "./schedules-ae";
 import { zipInState } from "./zip";
@@ -290,6 +291,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   addExtras(faker, taxpayer);
   // Schedules K-1 (2025 on; K1S=0 turns them off). Own seeded stream.
   addK1s(taxpayer);
+  addRentalQbi(taxpayer);
   // Student loan interest (Schedule 1 line 21, Form 1098-E). Own seeded stream.
   addStudentLoanInterest(taxpayer);
   return taxpayer;

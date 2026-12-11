@@ -154,12 +154,22 @@ test("S corporations: a rental corporation's Form 8825 reaches Schedule K line 2
     }
     assert.equal(F.income, sum(F.properties.map((p) => p.rents)), `${at}: line 20a`);
     assert.equal(F.expenses, sum(F.properties.map((p) => p.expenses)), `${at}: line 20b`);
-    // The working owner's pay is on line 13; the other shareholders are investors, with no § 199A statement.
+    // The working owner's pay is on line 13; the other shareholders are investors.
     assert.equal(sum(F.properties.map((p) => p.wages)), c.officersElsewhere, at);
     assert.equal(c.officersElsewhere, c.shareholders.find((s) => s.household)!.wages, at);
-    for (const s of c.shareholders.filter((x) => !x.household)) assert.ok(!s.officer && !s.k1.qbi && s.k1.activeParticipation === false, at);
-    // Schedule L: the buildings and land, depreciated straight-line (book = tax). A building sold is gone by year end.
+    for (const s of c.shareholders.filter((x) => !x.household)) assert.ok(!s.officer && s.k1.activeParticipation === false, at);
     const kept = F.properties.filter((p) => !p.sold);
+    // A § 199A statement (a rental trade or business) goes to every shareholder or none: QBI is line 2, the W-2
+    // wages the working owner's pay, the UBIA the buildings held at year end (to the cent, by shares).
+    const hh = c.shareholders.find((s) => s.household)!.k1;
+    assert.ok(c.shareholders.every((s) => !!s.k1.qbi === !!hh.qbi), at);
+    if (hh.qbi) {
+      const all = (key: "qbi" | "w2Wages" | "ubia") => sum(c.shareholders.map((s) => s.k1.qbi![key]));
+      assert.ok(Math.abs(all("qbi") - c.k.line2) <= 0.05, `${at}: QBI ${all("qbi")} vs line 2 ${c.k.line2}`);
+      assert.ok(Math.abs(all("w2Wages") - c.officersElsewhere) <= 0.05, `${at}: W-2 wages`);
+      assert.ok(Math.abs(all("ubia") - sum(kept.map((p) => p.building))) <= 0.05, `${at}: UBIA ${all("ubia")} vs ${sum(kept.map((p) => p.building))}`);
+    }
+    // Schedule L: the buildings and land, depreciated straight-line (book = tax). A building sold is gone by year end.
     assert.equal(c.books.end.depreciable, sum(kept.map((p) => p.building)), at);
     assert.equal(c.books.end.land, sum(kept.map((p) => p.land)), at);
     assert.equal(c.books.bookDepreciation, sum(F.properties.map((p) => p.depreciation)), at);
