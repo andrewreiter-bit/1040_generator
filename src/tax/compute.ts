@@ -147,6 +147,8 @@ export interface ReturnLines {
   /** Form 4952, when the filer itemizes with investment interest. */
   form4952?: Form4952Lines;
   scheduleE?: ScheduleELines;
+  /** Schedule E line 43: a real estate professional's net from the rentals they materially participated in (Part I and K-1s). */
+  scheduleELine43?: number;
   form8582?: Form8582Lines;
   /** Schedules K-1: Schedule E Parts II and III, Forms 7203, and the K-1 totals. */
   k1?: K1Lines;
@@ -577,7 +579,6 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     if (partIX.length > 1) unsupported.push("more than one Form 8582 activity with losses on two forms (Part IX holds one)");
     if (schEBase) {
       schE = scheduleE(t.rentals!, R, f8582.activities.slice(0, columns.length).map((a) => a.allowed));
-      if (t.realEstateProfessional) schE = { ...schE, line43: sum(schE.columns.filter((c) => reProMp(c.property)).map((c) => c.net)) };
       if (t.rentals!.some((p) => isRoyalty(p) && p.qbi)) unsupported.push("royalties treated as a § 199A trade or business");
     }
   }
@@ -593,6 +594,12 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   /** A K-1 activity's result on the return: income, or the loss allowed after Form 8582. */
   const k1Result = (j: number) => (k1Acts[j].net > 0 ? k1Acts[j].net : -k1Allowed[j]);
   const k1PassiveResult = sum(k1Acts.map((a, j) => (a.cls !== "nonpassive" ? k1Result(j) : 0)));
+  // Schedule E line 43: a real estate professional's net income or loss from the rental real estate they materially
+  // participated in, from Part I and from K-1s (box 2; nonpassive, so all of it is allowed).
+  const reProMpRentals = t.realEstateProfessional
+    ? [...(schE?.columns.filter((c) => reProMp(c.property)).map((c) => c.net) ?? []), ...k1Acts.filter((a) => a.kind === "rental" && a.cls === "nonpassive").map((a) => a.net)]
+    : [];
+  const scheduleELine43 = reProMpRentals.length ? sum(reProMpRentals) : undefined;
   /** Each column's result on the return: income, or the loss allowed after Form 8582. */
   const rentalResult = (i: number) => { const c = schE!.columns[i]; return c.net > 0 ? c.net : c.deductibleLoss; };
   // Net investment income from Schedule E (Form 8960 line 4a). Excluded as derived in the ordinary
@@ -983,7 +990,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     // Form 4952 is also filed without itemizing when the § 163(d) limit alone disallows the interest
     // (line 8 is $0), to carry line 7 forward.
     scheduleA: itemizes ? schA : undefined, form4684: schA?.form4684,
-    form4952: f4952 ?? (f4952All && f4952All.line8 === 0 && f4952All.line7 > 0 && !f4952All.line4g ? f4952All : undefined), scheduleE: schE, form8582: f8582, k1, additionalIncome, totalIncome, adjustments, agi,
+    form4952: f4952 ?? (f4952All && f4952All.line8 === 0 && f4952All.line7 > 0 && !f4952All.line4g ? f4952All : undefined), scheduleE: schE, ...(scheduleELine43 !== undefined ? { scheduleELine43 } : {}), form8582: f8582, k1, additionalIncome, totalIncome, adjustments, agi,
     youAre65, spouseIs65, youBlind, spouseBlind, deduction, qbiDeduction, qbiMinimum, schedule1A, additionalDeductions, totalDeductions, taxableIncome,
     // Form 8962 is filed only to claim the PTC or reconcile advance payments.
     tax, scheduleTwoPartOne, form6251: f6251, alternativeMinimumTax, excessAdvancePtc, form8962: f8962 && (f8962.line24 > 0 || f8962.line25 > 0) ? f8962 : undefined, taxBeforeCredits, childAndOtherDependentCredit,

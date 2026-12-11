@@ -285,6 +285,46 @@ export function addSection1231Lookback(t: FakeTaxpayer): void {
   });
 }
 
+/**
+ * A real estate professional (§ 469(c)(7)(B)): more than half of their working time, and more than 750 hours, in real
+ * property businesses they materially participate in. One spouse must qualify alone, and an employee's hours count
+ * only in a business they own 5% of, so the candidates are a person with a rental K-1 they materially participate in:
+ *   - with outside wages (W-2s other than from their own rental entities) under $40,000, a part-time job at most:
+ *     about 60% are real estate professionals;
+ *   - a spouse on a joint return with a full-time outside job (none of it from the household's own entities):
+ *     about 20% left it to run the rentals, so those W-2s are dropped.
+ * Their occupation becomes a real estate investor's. Drawn after the K-1s and the owners' W-2s, from its own seeded
+ * stream.
+ */
+export function addRealEstateProfessional(t: FakeTaxpayer): void {
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 439);
+  const go = f.datatype.boolean({ probability: 0.6 });
+  const quit = f.datatype.boolean({ probability: 0.2 });
+  // Drawn again whenever the K-1s are (a profile may replace the base household's).
+  if (t.realEstateProfessional && t.realEstateProfessionalDrawn) {
+    delete t.realEstateProfessional;
+    delete t.realEstateProfessionalDrawn;
+  }
+  const k1s = t.k1s ?? [];
+  const rentalEins = new Set(k1s.filter((k) => k.rentalRealEstate).map((k) => k.ein));
+  const people = (["primary", "spouse"] as const).filter((p) => (p === "primary" || t.filingStatus === "MFJ")
+    && k1s.some((k) => (k.owner ?? "primary") === p && k.rentalRealEstate && k.materialParticipation));
+  const outside = (p: "primary" | "spouse") => (t.w2Records ?? []).filter((w) => (w.employee ?? "primary") === p && !rentalEins.has(w.employerEin));
+  const wagesOf = (p: "primary" | "spouse") => outside(p).reduce((a, w) => a + w.wages, 0);
+  let who = go ? people.find((p) => wagesOf(p) < 40_000) : undefined;
+  if (!who && quit && people.includes("spouse") && !outside("spouse").some((w) => k1s.some((k) => k.ein === w.employerEin))) {
+    who = "spouse";
+    const drop = new Set(outside("spouse"));
+    t.w2Records = (t.w2Records ?? []).filter((w) => !drop.has(w));
+  }
+  if (!who) return;
+  t.realEstateProfessional = true;
+  t.realEstateProfessionalDrawn = true;
+  if (who === "spouse") t.spouseOccupation = "Real estate investor";
+  else t.occupation = "Real estate investor";
+}
+
 /** The random profile: about 10% of households with wages over $150,000 get 1–3 K-1s. */
 export function addK1s(t: FakeTaxpayer): void {
   if (!k1DrawsEnabled() || t.taxYear < K1_FIRST_YEAR) return;
@@ -297,4 +337,5 @@ export function addK1s(t: FakeTaxpayer): void {
   t.k1s = drawK1s(t, n);
   addSection1231Lookback(t);
   addOwnerW2s(t);
+  addRealEstateProfessional(t);
 }

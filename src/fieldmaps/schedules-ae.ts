@@ -159,7 +159,7 @@ function scheduleE(taxYear: number): FieldMap {
   add(`${P1}${f(83)}`, "line25", (r) => moneyOrBlank(e(r)?.line25 ? -e(r)!.line25 : 0));   // printed in parentheses
   add(`${P1}${f(84)}`, "line26", (r) => (e(r) ? money(e(r)!.line26) : BLANK));
   // Page 2, line 43: a real estate professional's net from materially participated rentals.
-  add("topmostSubform[0].Page2[0].f2_80[0]", "line43", (r) => (e(r)?.line43 != null ? money(e(r)!.line43!) : BLANK));
+  add("topmostSubform[0].Page2[0].f2_80[0]", "line43", (r) => (r.scheduleELine43 != null ? money(r.scheduleELine43) : BLANK));
   if (taxYear >= 2025) scheduleEPage2(addAny, add);
   return build();
 }

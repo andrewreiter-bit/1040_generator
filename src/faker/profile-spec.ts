@@ -26,7 +26,7 @@ import fs from "fs";
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, FilingStatus } from "./taxpayer";
 import { forceItemized } from "./extras";
-import { K1_FIRST_YEAR, addOwnerW2s, addSection1231Lookback, drawK1s } from "./k1";
+import { K1_FIRST_YEAR, addOwnerW2s, addRealEstateProfessional, addSection1231Lookback, drawK1s } from "./k1";
 import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 import { computeReturn } from "../tax/compute";
 import { addRentalQbi } from "../entity/rental-qbi";
@@ -230,6 +230,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     t.k1s = n ? drawK1s(t, n) : undefined;
     addSection1231Lookback(t);
     addOwnerW2s(t);
+    addRealEstateProfessional(t);
     addRentalQbi(t);
   }
 }

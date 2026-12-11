@@ -774,6 +774,8 @@ export interface FakeTaxpayer {
   scheduleE1099?: { required: boolean; filed?: boolean };
   /** A real estate professional (§ 469(c)(7)(B)): materially participated rentals aren't passive. */
   realEstateProfessional?: boolean;
+  /** `realEstateProfessional` was drawn with the K-1s (src/faker/k1.ts), so a new draw of them replaces it. */
+  realEstateProfessionalDrawn?: boolean;
   /** Married filing separately and the spouse itemizes: the standard deduction is $0 (§ 63(c)(6)(A)). */
   spouseItemizes?: boolean;
   /** Schedule A detail. When present, `itemizedDeductionTotal` is ignored. */
