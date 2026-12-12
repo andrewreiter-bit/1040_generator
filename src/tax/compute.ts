@@ -747,6 +747,16 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   // business, except under the Rev. Proc. 2019-38 safe harbor, where the residential properties are one enterprise
   // and the commercial ones another (scheduleEEnterprises). A triple-net property isn't a trade or business here.
   const tinOf = (p: RentalProperty) => (p.owner === "spouse" ? t.spouseSSN ?? "" : t.ssn);
+  // A self-rental to a commonly controlled business is a trade or business (Reg. 1.199A-1(b)(14)), its own row and
+  // never in a safe-harbor enterprise; it's an SSTB when its lessee is (Reg. 1.199A-5(c)(2)).
+  (schE?.columns ?? []).forEach((c, i) => {
+    const p = c.property;
+    if (!isSelfRental(p) || !p.qbi) return;
+    qbiRows.push({
+      name: `Self-rental: ${p.address.split(",")[0]}`, tin: tinOf(p), qbi: rentalResult(i), w2Wages: 0, ubia: p.ubia ?? 0,
+      sstb: !!k1s.find((k) => k.ein === p.lessee?.ein)?.qbi?.sstb, source: { kind: "rental", index: i },
+    });
+  });
   if (t.rentalSafeHarbor) {
     for (const e of scheduleEEnterprises(t)) {
       const ps = e.properties.map((i) => schE!.columns[i].property);
@@ -758,7 +768,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     }
   } else {
     (schE?.columns ?? []).forEach((c, i) => {
-      if (!c.property.qbi || isRoyalty(c.property) || c.property.tripleNet) return;
+      if (!c.property.qbi || isRoyalty(c.property) || isSelfRental(c.property) || c.property.tripleNet) return;
       qbiRows.push({
         name: `Rental: ${c.property.address.split(",")[0]}`, tin: tinOf(c.property),
         qbi: rentalResult(i), w2Wages: 0, ubia: c.property.ubia ?? 0, sstb: false, source: { kind: "rental", index: i },
@@ -802,6 +812,19 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
     // A building leased triple net wasn't part of a trade or business, so neither is its sale.
     if (row && amount && !k1s[k1Index]?.qbi?.rental?.saleNotQbi) row.qbi = R(row.qbi + amount);
   });
+  // A self-rental the household aggregates with its lessee's business (Reg. 1.199A-4(b)(1): 50% or more common
+  // ownership all year, same tax year, no SSTB, the building provided to the business that uses it, shared management
+  // and operated in coordination): one row, the K-1 business and the rental its trades or businesses.
+  for (const sr of [...qbiRows]) {
+    const p = sr.source.kind === "rental" ? schE?.columns[sr.source.index]?.property : undefined;
+    if (!p || !isSelfRental(p) || !p.aggregateWithLessee || sr.sstb) continue;
+    const kr = qbiRows.find((x) => x.source.kind === "k1" && k1s[x.source.index]?.ein === p.lessee?.ein && !x.aggregation && !x.sstb);
+    if (!kr) continue;
+    const biz = (x: QbiRow) => ({ name: x.name, tin: x.tin, qbi: x.qbi, w2Wages: x.w2Wages, ubia: x.ubia });
+    kr.aggregation = { number: 0, kind: "self-rental", entity: p.lessee!.name, ein: p.lessee!.ein, property: p.address, businesses: [biz(kr), biz(sr)] };
+    kr.qbi = R(kr.qbi + sr.qbi); kr.w2Wages = R(kr.w2Wages + sr.w2Wages); kr.ubia = R(kr.ubia + sr.ubia);
+    qbiRows.splice(qbiRows.indexOf(sr), 1);
+  }
   // Aggregations, numbered in order: "Aggregation n" on line 1, no TIN. Schedule B's rows add up to the row: what the
   // row adds to the statement's QBI (a suspended loss, ordinary § 1231 income) is shared by the size of each's QBI.
   let aggregations = 0;

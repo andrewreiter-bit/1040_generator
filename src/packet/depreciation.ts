@@ -107,7 +107,7 @@ export function scheduleEDepreciation(t: FakeTaxpayer): Statement[] {
     const total = c.expenseLines["18"] ?? 0;
     if (!total) return [];
     const letter = scheduleEPropertyLabel(i, cols.length);
-    return [{ id: `DEPR-E-${String.fromCharCode(65 + i)}`, title: `Depreciation and Amortization Report — Schedule E, Property ${letter} (${c.property.address.split(",")[0]})`, lines: [], table: table(rentalAssets(t, i, total, c.property.address, c.property.propertyType === 4), `Schedule E line 18, property ${letter}`) }];
+    return [{ id: `DEPR-E-${String.fromCharCode(65 + i)}`, title: `Depreciation and Amortization Report — Schedule E, Property ${letter} (${c.property.address.split(",")[0]})`, lines: [], table: table(rentalAssets(t, i, total, c.property.address, c.property.propertyType === 4 || c.property.propertyType === 7), `Schedule E line 18, property ${letter}`) }];
   });
 }
 

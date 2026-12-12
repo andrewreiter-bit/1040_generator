@@ -32,6 +32,7 @@ import { computeReturn } from "../tax/compute";
 import { addRentalQbi } from "../entity/rental-qbi";
 import { addSection199aDividends } from "./reit-dividends";
 import { addScheduleEQbi } from "./landlord";
+import { addSelfRental } from "./self-rental";
 import { documentsFor } from "../tax/documents";
 import { getForm } from "../registry/forms";
 
@@ -230,6 +231,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     t.w2Records = t.w2Records.filter((w) => !(t.k1s ?? []).some((x) => x.ein === w.employerEin));
     const n = f.number.int({ min: k[0], max: k[1] });
     t.k1s = n ? drawK1s(t, n) : undefined;
+    addSelfRental(t);   // before anything that reads a K-1's ownership
     addSection1231Lookback(t);
     addOwnerW2s(t);
     addRealEstateProfessional(t);

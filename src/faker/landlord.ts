@@ -25,8 +25,8 @@ import { zipInState } from "./zip";
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const dollars = (f: Faker, min: number, max: number) => round2(f.number.float({ min, max, fractionDigits: 2 }));
 
-/** A property's recovery period: 39 years for nonresidential real property (commercial), else 27.5. */
-export const rentalLife = (p: RentalProperty) => (p.propertyType === 4 ? 39 : 27.5);
+/** A property's recovery period: 39 years for nonresidential real property (commercial, or a self-rental's business building), else 27.5. */
+export const rentalLife = (p: RentalProperty) => (p.propertyType === 4 || p.propertyType === 7 ? 39 : 27.5);
 
 /** Types that can be part of a § 199A rental trade or business here (not vacation homes, land, royalties or self-rentals). */
 const BUSINESS_TYPES = new Set([1, 2, 4]);
@@ -78,7 +78,7 @@ export function addRentalPortfolio(t: FakeTaxpayer): void {
 
 export function addScheduleEQbi(t: FakeTaxpayer): void {
   const rentals = (t.rentals ?? []).filter((p) => BUSINESS_TYPES.has(p.propertyType) && !isRoyalty(p) && !p.tripleNet);
-  if (!rentals.length || t.rentalSafeHarbor !== undefined || t.rentals!.some((p) => p.qbi)) return;
+  if (!rentals.length || t.rentalSafeHarbor !== undefined || rentals.some((p) => p.qbi)) return;   // a self-rental's qbi is its own
   const f = new Faker({ locale: [en] });
   f.seed(t.seed * 7919 + 569);
   if (!f.datatype.boolean({ probability: 0.6 })) return;

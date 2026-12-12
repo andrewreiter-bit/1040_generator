@@ -284,6 +284,10 @@ export interface RentalProperty {
   tripleNet?: true;
   /** § 199A UBIA: the depreciable cost of the building and improvements (land left out). Omitted = none. */
   ubia?: number;
+  /** A self-rental's lessee (code 7): the household's commonly controlled business, by its K-1. */
+  lessee?: { ein: string; name: string };
+  /** A self-rental aggregated with its lessee's business under Reg. 1.199A-4 (one Form 8995 / 8995-A row, Schedule B). */
+  aggregateWithLessee?: true;
   /** Whose property it is (joint: both spouses). Omitted = primary. */
   owner?: "primary" | "spouse" | "joint";
   /** Prior-year unallowed passive loss carried forward (Form 8582 line 1c), as a positive amount. */
