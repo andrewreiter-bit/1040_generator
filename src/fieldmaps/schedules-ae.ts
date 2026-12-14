@@ -188,8 +188,11 @@ function scheduleEPage2(addAny: Adder, addFirst: Adder) {
   // Page 2's name line only when page 2 is used (K-1s); a rentals-only return leaves it blank as before.
   addAny(`${P2}f2_1[0]`, "page2.names", (r, t) => (r.k1 ? namesOnReturn(t) : BLANK));
   addAny(`${P2}f2_2[0]`, "page2.ssn", (r, t) => (r.k1 ? t.ssn : BLANK));
-  addFirst(`${P2}c2_1[0]`, "line27.yes", () => OFF);
-  addFirst(`${P2}c2_1[1]`, "line27.no", (r) => checkIf(!!k1(r)?.partII.length || !!k1(r)?.partIII.length));
+  // Line 27: Yes when a PTP's loss suspended in an earlier year is allowed now (a prior-year unallowed passive loss
+  // that isn't reported on Form 8582, § 469(k)); otherwise No once there's a K-1.
+  const ptpPriorAllowed = (r: ReturnLines) => !!k1(r)?.partII.some((x) => x.priorYearAllowed);
+  addFirst(`${P2}c2_1[0]`, "line27.yes", (r) => checkIf(ptpPriorAllowed(r)));
+  addFirst(`${P2}c2_1[1]`, "line27.no", (r) => checkIf(!ptpPriorAllowed(r) && (!!k1(r)?.partII.length || !!k1(r)?.partIII.length)));
   ["A", "B", "C", "D"].forEach((row, i) => {
     const pick = (r: ReturnLines, view: FakeTaxpayer) => k1(r)?.partII[copyOf(view) * 4 + i];
     const a = `${P2}Table_Line28a-f[0].Row${row}[0].`;

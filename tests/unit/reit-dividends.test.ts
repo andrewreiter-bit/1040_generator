@@ -8,9 +8,13 @@ import { loadProfile } from "../../src/faker/profiles";
 import { computeReturn } from "../../src/tax/compute";
 import { addSection199aDividends } from "../../src/faker/reit-dividends";
 import { FakeTaxpayer } from "../../src/faker/taxpayer";
+import { includedK1s, k1Activities, ptpReporting } from "../../src/tax/k1";
+import { partnerships } from "../../src/entity/partnership";
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const box5 = (t: FakeTaxpayer) => round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0));
+/** Form 8995 line 6: box 5, the K-1s' § 199A dividends and the PTPs' allowed net. */
+const line6 = (t: FakeTaxpayer) => round2(box5(t) + includedK1s(t).reduce((a, k) => a + (k.section199aDividends ?? 0) + (k.ptp ? ptpReporting(k, round2).net : 0), 0));
 const jordan = Array.from({ length: 150 }, (_, i) => loadProfile("jordan_single")(i + 1, 2025));
 const investors = Array.from({ length: 60 }, (_, i) => loadProfile("k1_investor")(i + 1, 2025));
 
@@ -63,9 +67,9 @@ test("Form 8995-A: lines 28–31 add the REIT component to line 27, outside the 
   let n = 0;
   for (const t of investors) {
     const a = computeReturn(t).form8995A;
-    if (!a || !box5(t)) continue;
+    if (!a || !line6(t)) continue;
     n++;
-    assert.equal(a.line28, box5(t), `seed ${t.seed}`);
+    assert.equal(a.line28, line6(t), `seed ${t.seed}`);
     assert.equal(a.line29, 0);
     assert.equal(a.line30, a.line28);
     assert.equal(a.line31, round2(a.line30 * 0.2));
@@ -74,4 +78,62 @@ test("Form 8995-A: lines 28–31 add the REIT component to line 27, outside the 
     assert.equal(a.line40, 0);
   }
   assert.ok(n >= 20, `${n} Form 8995-A returns with box 5`);
+});
+
+test("K-1s: § 199A dividends are part of the nonqualified dividends, carried by the entity to every owner, and on line 6", () => {
+  let n = 0;
+  for (const t of investors) {
+    for (const k of includedK1s(t)) {
+      if (!k.section199aDividends) continue;
+      n++;
+      assert.ok(k.section199aDividends > 0 && k.section199aDividends <= round2(k.ordinaryDividends - k.qualifiedDividends) + 0.005, `seed ${t.seed} ${k.entityName}`);
+    }
+    for (const x of partnerships(t)) {
+      if (!("partnership" in x)) continue;
+      const hh = x.partnership.partners.find((p) => p.household)!.k1;
+      if (!hh.section199aDividends) assert.ok(x.partnership.partners.every((p) => !p.k1.section199aDividends), `seed ${t.seed}`);
+      else assert.ok(x.partnership.partners.every((p) => p.k1.section199aDividends! > 0
+        && p.k1.section199aDividends! <= round2(p.k1.ordinaryDividends - p.k1.qualifiedDividends) + 0.01), `seed ${t.seed}: every partner's statement has them, within its nonqualified dividends`);
+    }
+    const q = computeReturn(t).form8995;
+    if (line6(t)) assert.equal(q?.reitPtp, line6(t), `seed ${t.seed}`);
+  }
+  assert.ok(n >= 30, `${n} K-1s with § 199A dividends`);
+});
+
+test("PTPs: § 469(k) on their own (not Form 8582), Schedule E Part II by the overall result, no entity return", () => {
+  let gain = 0, freed = 0, suspended = 0;
+  for (const t of investors) {
+    const ks = includedK1s(t);
+    const r = computeReturn(t);
+    ks.forEach((k, i) => {
+      if (!k.ptp) return;
+      const at = `seed ${t.seed} ${k.entityName}`;
+      assert.ok(k.type === "partnership" && !k.generalPartner && !k.materialParticipation && !k.qbi, at);
+      assert.ok(!k1Activities(t, ks).some((a) => a.k1 === i), `${at}: not a Form 8582 activity`);
+      const row = r.k1!.partII.find((x) => x.k1 === i && !x.priorYearAllowed)!;
+      const pya = r.k1!.partII.find((x) => x.k1 === i && x.priorYearAllowed);
+      const prior = k.priorYearPtpLoss ?? 0, income = Math.max(0, k.ordinaryIncome), losses = round2(prior + Math.max(0, -k.ordinaryIncome));
+      const p = r.k1!.ptps.find((x) => x.k1 === i)!;
+      if (income > losses) {
+        gain++;
+        assert.equal(row.nonpassiveIncome, round2(income - losses), at);
+        assert.equal(row.passiveIncome, losses, at);
+        assert.equal(p.carryforward, 0, at);
+      } else {
+        if (income) freed++; else suspended++;
+        assert.equal(row.nonpassiveIncome, 0, at);
+        assert.equal(row.passiveIncome, income, `${at}: losses allowed up to its income`);
+        assert.equal(p.carryforward, round2(losses - income), at);
+      }
+      // The PTP's row is box 1's income; the prior-year loss it frees is a "PYA" row in column (g) alone.
+      assert.equal(round2(row.passiveIncome + row.nonpassiveIncome), income, at);
+      assert.equal(row.passiveLossAllowed, 0, at);
+      assert.equal(pya?.passiveLossAllowed ?? 0, row.passiveIncome, at);
+      if (pya) assert.ok(pya.name === `PYA ${k.entityName}` && !pya.passiveIncome && !pya.nonpassiveIncome, at);
+      assert.equal(row.nonpassiveLoss, 0, at);
+    });
+    assert.ok(partnerships(t).every((x) => !("partnership" in x) || !includedK1s(t)[x.partnership.k1Index].ptp), `seed ${t.seed}`);
+  }
+  assert.ok(gain >= 5 && suspended >= 1, `${gain} overall gains, ${freed} losses freed up to income, ${suspended} suspended`);
 });

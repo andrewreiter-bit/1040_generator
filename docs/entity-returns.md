@@ -163,6 +163,8 @@ Over the first 200 `k1_investor` households, 2,074 of the 2,075 partnership K-1s
 
 - **Form 8990** (1): gross receipts over $31 million with business interest.
 
+Publicly traded partnerships aren't in these counts: no 1065 is built for them (thousands of partners).
+
 One simplification is not skipped: **loss-year syndicates**. About a quarter of the partnerships (516 of the 2,074) have an ordinary or rental loss, mostly allocated to limited or nonparticipating partners, plus interest expense. Strictly, such a partnership is a tax shelter (§§ 448(d)(3) and 1256(e)(3)(B)): it can't use the cash method, and it must file Form 8990 (Schedule B question 24c). For now they're built as ordinary partnerships: more than half use the cash method and all answer No to question 24.
 
 ## Form 4562

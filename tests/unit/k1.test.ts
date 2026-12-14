@@ -63,7 +63,7 @@ test("Schedule E Parts II and III add up to Schedule 1 line 5", () => {
     near(k1.line37, k1.line34a.d + k1.line34a.f - k1.line34b.c - k1.line34b.e, `${at} line 37`);
     near(r.schedule1.rentalIncome, (r.scheduleE?.line26 ?? 0) + k1.line32 + k1.line37, `${at} line 41 → Schedule 1 line 5`);
     // Each row: what the K-1 put on the return (income less allowed losses, plus guaranteed payments).
-    k1.partII.forEach((row) => {
+    k1.partII.filter((row) => !row.priorYearAllowed).forEach((row) => {
       const k = k1.k1s[row.k1];
       const net = row.passiveIncome - row.passiveLossAllowed + row.nonpassiveIncome - row.nonpassiveLoss;
       const raw = k.ordinaryIncome + k.rentalRealEstate + k.guaranteedPayments;
@@ -73,7 +73,7 @@ test("Schedule E Parts II and III add up to Schedule 1 line 5", () => {
       if (k.ordinaryIncome >= 0 && k.rentalRealEstate >= 0) near(net, raw, `${at} ${row.name} income row`);
       assert.equal(row.type, k.type === "sCorp" ? "S" : "P");
     });
-    assert.equal(k1.partII.length + k1.partIII.length, includedK1s(withK1).length, `${at} one row per K-1`);
+    assert.equal(k1.partII.filter((row) => !row.priorYearAllowed).length + k1.partIII.length, includedK1s(withK1).length, `${at} one row per K-1`);
   }
 });
 
@@ -153,7 +153,7 @@ test("K-1 draws: same seed, same K-1s; on by default, K1S=0 turns them off; 2025
       const t = create(seed, 2025);
       const wages = t.w2Records.reduce((s, w) => s + w.wages, 0);
       if (wages > 150000) highEarners++;
-      if (t.k1s?.length) { got++; assert.ok(wages > 150000 && t.k1s.length <= 3); }
+      if (t.k1s?.length) { got++; assert.ok(wages > 150000 && t.k1s.filter((k) => !k.ptp).length <= 3); }
       assert.equal(create(seed, 2024).k1s, undefined, "no K-1s before 2025");
     }
     assert.ok(got > 0 && got < highEarners * 0.25, `${got} of ${highEarners} high earners got K-1s`);
@@ -174,7 +174,8 @@ test("K-1 statements match the K-1 and say what each line affects", async () => 
       const s = k1Statements(t, k, i);
       const at = `seed ${seed} ${k.entityName}`;
       const a = s.statements.find((x) => x.id === "A");
-      assert.equal(!!a, !!k.qbi, `${at}: § 199A statement iff the K-1 has QBI`);
+      assert.equal(!!a, !!k.qbi || !!k.section199aDividends || !!k.ptp, `${at}: § 199A statement iff the K-1 has QBI, § 199A dividends or is a PTP`);
+      if (a && k.section199aDividends) assert.equal(a.lines.find((l) => /^Section 199A dividends/.test(l.label))?.amount, k.section199aDividends, at);
       if (a && k.qbi) {
         const amt = (label: RegExp) => a.lines.find((l) => label.test(l.label))?.amount;
         assert.equal(amt(/^Qualified business income/), k.qbi.qbi, at);

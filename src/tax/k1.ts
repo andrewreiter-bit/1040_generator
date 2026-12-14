@@ -57,6 +57,7 @@ export function k1Activities(t: FakeTaxpayer, k1s: ScheduleK1[]): K1Activity[] {
   const together = t.filingStatus === "MFS" && t.mfsLivedWithSpouse !== false;
   const out: K1Activity[] = [];
   k1s.forEach((k, i) => {
+    if (k.ptp) return;   // § 469(k): on its own, not on Form 8582 (ptpReporting)
     if (k.ordinaryIncome) {
       out.push({ k1: i, kind: "business", net: k.ordinaryIncome, cls: k.materialParticipation ? "nonpassive" : "line2" });
     }
@@ -68,6 +69,26 @@ export function k1Activities(t: FakeTaxpayer, k1s: ScheduleK1[]): K1Activity[] {
     }
   });
   return out;
+}
+
+/**
+ * A PTP's passive activity rules (§ 469(k); Form 8582 instructions, "Passive activity loss rules for partners in PTPs"):
+ * its income and losses, with its losses suspended from earlier years, are netted apart from every other activity and
+ * aren't on Form 8582. An overall gain is nonpassive income (column (k)), and the income the prior losses use up is
+ * passive income (h) with those losses allowed (g). An overall loss is allowed only up to the PTP's income ((h) and
+ * (g)); the rest is carried forward for that PTP. Its § 199A PTP income is what's allowed: the net, never below zero
+ * (a loss counts when it's allowed, as a qualified PTP loss).
+ */
+export function ptpReporting(k: ScheduleK1, R: Rounder) {
+  const income = R(k.ordinaryIncome), prior = R(k.priorYearPtpLoss ?? 0);
+  const losses = R(prior + Math.max(0, -income));
+  const gains = Math.max(0, income);
+  const allowed = Math.min(losses, gains);
+  return {
+    passiveIncome: allowed, passiveLossAllowed: allowed, nonpassiveIncome: R(gains - allowed),
+    /** Schedule E's net for the PTP, and its § 199A PTP income. */
+    net: R(gains - allowed), carryforward: R(losses - allowed) + 0,
+  };
 }
 
 /** Schedule E line 28 (Part II) row. */
@@ -84,6 +105,8 @@ export interface PartIIRow {
   nonpassiveLoss: number;         // (i) (≥ 0)
   section179: number;             // (j)
   nonpassiveIncome: number;       // (k)
+  /** A prior-year unallowed loss allowed now that isn't on Form 8582 (a PTP's, § 469(k)): its own row, "PYA" in column (a), only (g). */
+  priorYearAllowed?: true;
 }
 
 /** Schedule E line 33 (Part III) row. */
@@ -123,6 +146,8 @@ export interface K1Lines {
   line34a: { d: number; f: number }; line34b: { c: number; e: number };
   line35: number; line36: number; line37: number;
   forms7203: Form7203Lines[];
+  /** Each PTP's § 469(k) result (Part II), with its loss carried forward to next year for that PTP only. */
+  ptps: Array<{ k1: number; entityName: string } & ReturnType<typeof ptpReporting>>;
   /** Portfolio and other items for the rest of the return. */
   interest: number; ordinaryDividends: number; qualifiedDividends: number;
   shortTermGain: number; longTermGain: number;
@@ -202,6 +227,16 @@ export function k1Lines(t: FakeTaxpayer, k1s: ScheduleK1[], activities: K1Activi
       return;
     }
     const hasLoss = k.ordinaryIncome < 0 || k.rentalRealEstate < 0 || (k.section1231Gain ?? 0) < 0;
+    if (k.ptp) {
+      const p = ptpReporting(k, R);
+      // The PTP's row is its box 1 income ((h) and (k)); a loss suspended in earlier years and allowed now is on a
+      // separate row in column (g) with "PYA" in column (a) (Schedule E instructions, line 28). A current-year loss is
+      // never allowed: there's no income in the same year to free it.
+      const row = { k1: i, type: "P" as const, foreign: false, ein: k.ein, notAtRisk: false, nonpassiveLoss: 0, section179: 0 };
+      partII.push({ ...row, name: k.entityName, basisRequired: hasLoss, passiveLossAllowed: 0, passiveIncome: p.passiveIncome, nonpassiveIncome: p.nonpassiveIncome });
+      if (p.passiveLossAllowed) partII.push({ ...row, name: `PYA ${k.entityName}`, basisRequired: false, passiveLossAllowed: p.passiveLossAllowed, passiveIncome: 0, nonpassiveIncome: 0, priorYearAllowed: true });
+      return;
+    }
     if (k.type === "sCorp" && (hasLoss || k.distributions > 0 || k.charitableCash > 0 || k.investmentInterest > 0 || k.foreignTaxPaid > 0)) {
       const f = form7203(k, i, R);
       if (f.lossLimited) unsupported.push(`S corporation loss limited by stock basis (Form 7203 carryover): ${k.entityName}`);
@@ -232,6 +267,7 @@ export function k1Lines(t: FakeTaxpayer, k1s: ScheduleK1[], activities: K1Activi
   const by = (owner: "primary" | "spouse") => sum(k1s.filter((k) => (k.owner ?? "primary") === owner && k.type === "partnership").map((k) => k.selfEmploymentEarnings));
   return {
     k1s, activities, partII, line29a, line29b, line30, line31, line32, partIII, line34a, line34b, line35, line36, line37, forms7203,
+    ptps: k1s.map((k, i) => ({ k, i })).filter(({ k }) => k.ptp).map(({ k, i }) => ({ k1: i, entityName: k.entityName, ...ptpReporting(k, R) })),
     interest: sum(k1s.map((k) => k.interest)),
     ordinaryDividends: sum(k1s.map((k) => k.ordinaryDividends)),
     qualifiedDividends: sum(k1s.map((k) => k.qualifiedDividends)),
