@@ -9,7 +9,7 @@
  * M-1 lines 5, 8 and 9, M-2 lines 5, 8 and 9) are mapped so the return's own figures print.
  */
 import { FakeTaxpayer } from "../faker/taxpayer";
-import type { BalanceSheet, PartnershipReturn } from "../entity/partnership";
+import { majorityPartners, type BalanceSheet, type PartnershipReturn } from "../entity/partnership";
 import { BLANK, FieldMap, MappedField, OFF, checkIf, money } from "./types";
 
 const partnership = (t: FakeTaxpayer): PartnershipReturn | undefined => t.document?.partnership;
@@ -87,9 +87,10 @@ function f1065(): FieldMap {
   add("Page2.c2_1[1]", "B1b.limitedPartnership", (c) => checkIf(c.entityType === "LP"));
   add("Page2.c2_1[2]", "B1c.llc", (c) => checkIf(c.entityType === "LLC"));
   for (const [i, what] of [[3, "B1d.llp"], [4, "B1e.foreign"], [5, "B1f.other"]] as const) add(`Page2.c2_1[${i}]`, what, () => OFF);
-  // Question 2: no partner holds 50% or more (the made-up partners are kept under it), so no Schedule B-1.
+  // Question 2: every partner is an individual, and the made-up partners are kept under 50%. The household
+  // partner holds 50% or more only when it rents the partnership its building (a self-rental): Schedule B-1.
   no("Page2.c2_2", "B2a.entityOwns50");
-  no("Page2.c2_3", "B2b.individualOwns50");
+  yesNo("Page2.c2_3", "B2b.individualOwns50", (c) => majorityPartners(c).length > 0);
   no("Page2.c2_4", "B3a.ownsCorporation");
   no("Page2.c2_5", "B3b.ownsPartnership");
   yesNo("Page2.c2_6", "B4.smallPartnership", (c) => c.smallPartnership);

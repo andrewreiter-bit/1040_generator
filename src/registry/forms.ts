@@ -246,6 +246,7 @@ export const FORM_REGISTRY: FormEntry[] = [
 
   // Partnerships
   irs("f1065", "Form 1065", "business", "U.S. Return of Partnership Income"),
+  irs("f1065sb1", "Schedule B-1 (Form 1065)", "business", "Information on Partners Owning 50% or More of the Partnership"),
   irs("f1065sc", "Schedule C (Form 1065)", "business", "Additional Information for Schedule M-3 Filers"),
   irs("f1065sm3", "Schedule M-3 (Form 1065)", "business", "Net Income (Loss) Reconciliation for Certain Partnerships"),
   irs("f8916a", "Form 8916-A", "business", "Supplemental Attachment to Schedule M-3"),
