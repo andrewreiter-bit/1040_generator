@@ -15,6 +15,7 @@ import { documentsFor } from "../../src/tax/documents";
 import { getFieldMap } from "../../src/fieldmaps";
 import { scheduleECopies } from "../../src/fieldmaps/schedules-ae";
 import { sCorporations } from "../../src/entity/s-corp";
+import { majorityPartners, partnerships, type PartnershipReturn } from "../../src/entity/partnership";
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const ALL = ["jordan_single", "rivera_mfj", "k1_investor"].flatMap((p) => Array.from({ length: 120 }, (_, i) => loadProfile(p)(i + 1, 2025)))
@@ -111,18 +112,23 @@ test("Schedule E: properties past C continue in Part I of another copy; lines A�
   assert.ok(n >= 5, `${n} households with more than three properties`);
 });
 
-test("self-rental: a majority-owned S corporation's building, its own § 199A row or aggregated with the corporation", () => {
-  const K = Array.from({ length: 120 }, (_, i) => loadProfile("k1_investor")(i + 1, 2025));
-  let own = 0, agg = 0, sstb = 0;
+test("self-rental: a majority-owned entity's building, its own § 199A row or aggregated with the entity", () => {
+  const K = Array.from({ length: 200 }, (_, i) => loadProfile("k1_investor")(i + 1, 2025));
+  let own = 0, agg = 0, sstb = 0, lp = 0;
   for (const t of K) {
     const p = t.rentals?.find((x) => x.propertyType === 7);
     if (!p) continue;
     const at = `seed ${t.seed}`;
     const k = t.k1s!.find((x) => x.ein === p.lessee!.ein)!;
-    assert.ok(k.type === "sCorp" && k.materialParticipation && k.ownershipPct > 50, at);
+    assert.ok((k.type === "sCorp" || k.type === "partnership") && k.materialParticipation && k.ownershipPct > 50, at);
     assert.equal(p.address, k.entityAddress, at);
-    const e = sCorporations(t).map((x) => ("corp" in x ? x.corp : undefined)).find((c) => c?.ein === k.ein);
-    assert.ok(e && e.page1.rents >= p.rents, `${at}: the corporation's rent covers the self-rental's`);
+    const e = k.type === "sCorp" ? sCorporations(t).map((x) => ("corp" in x ? x.corp : undefined)).find((c) => c?.ein === k.ein)
+      : partnerships(t).map((x) => ("partnership" in x ? x.partnership : undefined)).find((c) => c?.ein === k.ein);
+    assert.ok(e && e.page1.rents >= p.rents, `${at}: the entity's rent covers the self-rental's`);
+    if (k.type === "partnership") {
+      lp++;
+      assert.deepEqual(majorityPartners(e as PartnershipReturn).map((x) => x.household), [k.owner === "spouse" ? "spouse" : "primary"], `${at}: the household is the only majority partner`);
+    }
     const r = computeReturn(t);
     const i = t.rentals!.indexOf(p);
     const rows = r.form8995!.rows;
@@ -139,5 +145,5 @@ test("self-rental: a majority-owned S corporation's building, its own § 199A ro
       if (mine!.sstb) sstb++; else own++;
     }
   }
-  assert.ok(own >= 3 && agg >= 3 && sstb >= 1, `${own} own rows, ${agg} aggregated, ${sstb} SSTB`);
+  assert.ok(own >= 3 && agg >= 3 && sstb >= 1 && lp >= 3, `${own} own rows, ${agg} aggregated, ${sstb} SSTB, ${lp} partnerships`);
 });

@@ -35,13 +35,15 @@ test("partnerships: enough are built to test, of both kinds, and skips say why",
   for (const s of skipped) assert.match(s, /Schedule M-3|Form 8990/);
 });
 
-test("partnerships: the household's K-1 is the one on its 1040, unchanged, and no partner holds 50%", () => {
+test("partnerships: the household's K-1 is the one on its 1040, unchanged; only a self-renting household holds 50%", () => {
   for (const { t, c, seed } of ALL) {
     const hh = c.partners.filter((x) => x.household);
     assert.equal(hh.length, 1, where(seed, c));
     assert.equal(hh[0].k1, includedK1s(t)[c.k1Index], `${where(seed, c)}: the same K-1 object`);
     assert.equal(sum(c.partners.map((x) => x.pct)), 100, where(seed, c));
-    assert.ok(c.partners.every((x) => x.pct < 50), `${where(seed, c)}: Schedule B question 2 is No`);
+    // Schedule B question 2b and Schedule B-1: the household partner, only when it rents the partnership its building.
+    const lessor = (t.rentals ?? []).some((p) => p.propertyType === 7 && p.lessee?.ein === c.ein);
+    assert.deepEqual(c.partners.filter((x) => x.pct >= 50).map((x) => !!x.household), lessor ? [true] : [], `${where(seed, c)}: Schedule B question 2`);
     if (c.entityType === "LP") assert.ok(c.partners.some((x) => x.general), `${where(seed, c)}: an LP has a general partner`);
     assert.ok(c.partners.length >= 3);
   }
@@ -216,4 +218,25 @@ test("partnerships: --errors takes a count or the partnership error types", () =
   assert.deepEqual(parsePartnershipErrors("99"), { count: PARTNERSHIP_ERROR_TYPES.length });
   assert.deepEqual(parsePartnershipErrors("guaranteed-payments, capital-account"), { types: ["guaranteed-payments", "capital-account"] });
   assert.throws(() => parsePartnershipErrors("officer-comp"), /unknown type/);
+});
+
+test("Schedule B-1: question 2b Yes and Part II lists the household partner, only for a self-rental lessee", () => {
+  const b1 = getFieldMap("f1065sb1", 2025)!;
+  const f1065 = getFieldMap("f1065", 2025)!;
+  const val = (m: typeof b1, key: string, t: any) => Object.values(m.fields).find((f) => f.key === key)!.value!(t);
+  let n = 0;
+  for (const { t, c, seed } of ALL) {
+    const view = { ...t, document: { source: t, partnership: c } };
+    const hh = c.partners.find((x) => x.household)!;
+    const lessor = (t.rentals ?? []).some((p) => p.propertyType === 7 && p.lessee?.ein === c.ein);
+    assert.equal(val(f1065, "B2b.individualOwns50.yes", view) !== "Off" && val(f1065, "B2b.individualOwns50.yes", view) !== "", lessor, where(seed, c));
+    if (!lessor) { assert.equal(val(b1, "partII.row1.name", view), "", where(seed, c)); continue; }
+    n++;
+    assert.equal(val(b1, "ein", view), c.ein, where(seed, c));
+    assert.equal(val(b1, "partII.row1.name", view), `${hh.firstName} ${hh.lastName}`, where(seed, c));
+    assert.equal(val(b1, "partII.row1.tin", view), hh.ssn, where(seed, c));
+    assert.equal(val(b1, "partII.row1.percentage", view), `${hh.pct}%`, where(seed, c));
+    assert.equal(val(b1, "partII.row2.name", view), "", where(seed, c));
+  }
+  assert.ok(n >= 3, `${n} Schedule B-1s`);
 });

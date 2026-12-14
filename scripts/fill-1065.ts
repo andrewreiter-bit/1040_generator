@@ -22,7 +22,7 @@ import { runForm } from "../src/pipeline/runner";
 import { mergePdfs } from "../src/merger/index";
 import { PacketDocument, buildAnswerKey, saveAnswerKey } from "../src/packet/answer-key";
 import { appendK1Statements, k1Statements } from "../src/packet/k1-statements";
-import { Partner, PartnershipReturn, partnerships, partnerView } from "../src/entity/partnership";
+import { Partner, PartnershipReturn, majorityPartners, partnerships, partnerView } from "../src/entity/partnership";
 import { K2Data, translationStatement } from "../src/entity/k2";
 import { otherInformation, otherInformationStatement, safeHarborStatement } from "../src/entity/common";
 import { addStatementPages } from "../src/packet/statement-pages";
@@ -63,6 +63,7 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   };
   let householdK1 = "";
   await fill("f1065", { ...t, document: { source: t, partnership: c } }, `Form 1065 (${c.name})`, `p${n}`, 1, 1);
+  const b1 = majorityPartners(c).length ? await fill("f1065sb1", { ...t, document: { source: t, partnership: c } }, `Schedule B-1 (Form 1065) (${c.name})`, `p${n}_b1`, 1, 1) : undefined;
   const m3 = c.m3 ? await fill("f1065sm3", { ...t, document: { source: t, partnership: c } }, `Schedule M-3 (Form 1065) (${c.name})`, `p${n}_m3`, 1, 1) : undefined;
   const f8916a = files8916A(c) ? await fill("f8916a", { ...t, document: { source: t, partnership: c } }, `Form 8916-A (${c.name})`, `p${n}_ia`, 1, 1) : undefined;
   if (c.m3) await fill("f1065sc", { ...t, document: { source: t, partnership: c } }, `Schedule C (Form 1065) (${c.name})`, `p${n}_sc`, 1, 1);
@@ -103,6 +104,7 @@ async function packet(t: FakeTaxpayer, c: PartnershipReturn, n: number, profile:
   }
   // Form 1125-A's second and third pages are its instructions. Form 8825's page 2 lists properties 5 to 8; with
   // four or fewer it isn't attached. (Trimmed once flattened: copying the page out drops the form's fields.)
+  if (b1) { await keepPages(b1.outputPath, [0]); b1.keptPages = [0]; }   // page 2 is the instructions
   if (f1125a) { await keepPages(f1125a.outputPath, [0]); f1125a.keptPages = [0]; }
   // Form 8825 page 2 only for properties 5–8.
   if (f8825) { const keep = c.form8825!.properties.length > 4 ? [0, 1] : [0]; await keepPages(f8825.outputPath, keep); f8825.keptPages = keep; }

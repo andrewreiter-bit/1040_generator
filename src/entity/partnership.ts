@@ -4,7 +4,8 @@
  * As with the S corporations (src/entity/s-corp.ts), the household's K-1 is the fixed point: every
  * partnership total is the household's K-1 amount divided by its share, and the household's K-1 prints
  * exactly as it does on the 1040 packet. The rest belongs to two or three made-up partners, none with
- * 50% or more (which would need Schedule B-1). Their K-1s are the remainder of each total split by
+ * 50% or more. The household holds 50% or more only when it rents the partnership its building (a self-rental,
+ * src/faker/self-rental.ts): Schedule B question 2b is then Yes, with Schedule B-1. Their K-1s are the remainder of each total split by
  * their shares, and Schedule K is the sum of all the K-1s to the cent. Two things are not pro rata:
  *   - Guaranteed payments are paid to a partner for their work, not by share: Schedule K line 4 is the
  *     household's plus any made-up general partner's, and page 1 line 10 is the same total. A rental
@@ -48,6 +49,7 @@ import { validSsn } from "../faker/tin";
 import { zipInState } from "../faker/zip";
 import { includedK1s } from "../tax/k1";
 import { drawBuildingSale } from "../faker/k1";
+import { selfRentPaidBy } from "../faker/self-rental";
 import { ForeignReporting, foreignReporting } from "./k2";
 import { ACTIVITIES, CogsDraw, OtherDeductionsDraw, SaleDraw, Form1125A, Form4562, Form8825, Purchase, RentalProperty, ScheduleD, buildForm1125A, buildForm4562, buildRentalForm4562, buildRentals, buildScheduleD, dateIn, drawAdditions, drawBooks, drawCogs, drawOtherDeductions, drawPurchase, drawSale, money, propertyLabel, productOf, rentalQbiOf, rentalQbiTotals, round2, split } from "./common";
 
@@ -65,6 +67,9 @@ export interface Partner {
   general: boolean;
   k1: ScheduleK1;
 }
+
+/** Partners holding 50% or more of profit, loss or capital (Schedule B question 2b, Schedule B-1 Part II). */
+export const majorityPartners = (c: { partners: Partner[] }) => c.partners.filter((x) => x.pct >= 50);
 
 export interface Page1 {
   grossReceipts: number; returns: number; balance: number;
@@ -253,7 +258,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
   if (!rental && !k.qbi) return skip("no § 199A statement to take the partnership's W-2 wages from");
   const entityType: "LP" | "LLC" = / LP$/.test(k.entityName) ? "LP" : "LLC";
 
-  // ── Partners: the household member, then the others; their percentages make 100%, none at 50% or more ──
+  // ── Partners: the household member, then the others; their percentages make 100%, none of the others at 50% or more ──
   let w = weights.slice(0, others);
   const pctSplit = (ws: number[]) => {
     const x = split(100, k.ownershipPct, ws).map((v) => Math.round(v * 1000) / 1000);
@@ -427,7 +432,8 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     const labor = product?.manufacturing ? round2(wages * cogs!.labor) : 0;
     const salaries = round2(wages - labor);
     const scale = (x: number) => round2(wages * x);
-    let rents = scale(r.rents), repairs = scale(r.repairs);
+    // Rent covers at least what the household's self-rental charges (its building).
+    let rents = Math.max(scale(r.rents), selfRentPaidBy(t, k.ein)), repairs = scale(r.repairs);
     const taxes = round2(wages * 0.0765 + r.licenses);
     const retirement = r.retirementGo ? scale(r.retirement) : 0;
     const benefits = r.benefitsGo ? scale(r.benefits) : 0;

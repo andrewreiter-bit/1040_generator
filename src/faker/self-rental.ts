@@ -2,17 +2,15 @@
  * Self-rentals: a building the household rents to its own business. Drawn right after the K-1s (before anything that
  * reads a K-1's ownership), from its own seeded stream.
  *
- * About 30% of households with an S corporation they materially participate in own the building it operates from:
- * their stake becomes a majority (51–90%), so the lessee is commonly controlled (Reg. 1.199A-4(b)(1)(i)), and the
- * building (the corporation's address) is a Schedule E self-rental (code 7). Rent is 115–160% of the building's costs; the entity's rent deduction includes it.
+ * About 30% of households with an S corporation or partnership they materially participate in own the building it
+ * operates from: their stake becomes a majority (51–90%), so the lessee is commonly controlled (Reg. 1.199A-4(b)(1)(i)),
+ * and the building (the entity's address) is a Schedule E self-rental (code 7). A partnership lessee's Form 1065
+ * answers Schedule B question 2b "Yes" and attaches Schedule B-1 for the household partner. Rent is 115–160% of the building's costs; the entity's rent deduction includes it.
  *
  * § 199A: the rental is a trade or business under Reg. 1.199A-1(b)(14) (rented to a commonly controlled trade or
  * business), its own Form 8995 / 8995-A row, never part of a Rev. Proc. 2019-38 enterprise; it's an SSTB when the
  * lessee is (Reg. 1.199A-5(c)(2)). When the lessee isn't an SSTB, about half aggregate it with the lessee's business
  * under Reg. 1.199A-4(b)(1) (Schedule B (Form 8995-A)).
- *
- * Partnerships aren't lessees here: a majority partner makes Form 1065 Schedule B question 2b "Yes", with Schedule B-1,
- * which isn't built.
  */
 import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, RentalProperty } from "./taxpayer";
@@ -26,7 +24,7 @@ export function addSelfRental(t: FakeTaxpayer): void {
   const ks = t.k1s ?? [];
   const candidates = ks.map((k, i) => i).filter((i) => {
     const k = ks[i];
-    return k.type === "sCorp" && k.materialParticipation
+    return (k.type === "sCorp" || k.type === "partnership") && k.materialParticipation && !k.ptp
       && k.ordinaryIncome !== 0 && k.rentalRealEstate === 0 && !!k.qbi;
   });
   if (!candidates.length || (t.rentals ?? []).some((p) => p.propertyType === 7)) return;

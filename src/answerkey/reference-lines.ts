@@ -142,6 +142,7 @@ export function formOf(formId: string): { form: string; schedule: string | null;
   if (id === "f8995ab") return { form: "8995-A", schedule: "B", title: "Form 8995-A, Schedule B" };
   if (id === "f8825sa") return { form: "8825", schedule: "A", title: "Schedule A (Form 8825)" };
   if (id === "f1065sm3") return { form: "1065", schedule: "M-3", title: "Schedule M-3 (Form 1065)" };
+  if (id === "f1065sb1") return { form: "1065", schedule: "B-1", title: "Schedule B-1 (Form 1065)" };
   if (id === "f1065sc") return { form: "1065", schedule: "C", title: "Schedule C (Form 1065)" };
   if (id === "f1120ssd") return { form: "1120-S", schedule: "D", title: "Schedule D (Form 1120-S)" };
   if (id === "f1065sd") return { form: "1065", schedule: "D", title: "Schedule D (Form 1065)" };
@@ -399,6 +400,7 @@ function entityField(formId: string, key: string, fields: any[]): { schedule: st
     return null;   // the property letters over the columns
   }
   if (formId === "f1065sc") return null;   // name, EIN and Yes/No answers only
+  if (formId === "f1065sb1") return null;   // name, EIN and the majority partner's name, SSN, citizenship and percentage: no lines
   if (formId === "f1120ssd" || formId === "f1065sd") {
     const m = key.match(/^line(1a|8a|7|15)(?:\.([deh]))?$/);
     if (!m) return null;   // name, EIN and the opportunity fund question
