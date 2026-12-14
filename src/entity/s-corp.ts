@@ -247,6 +247,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
     ordinaryIncome: k.ordinaryIncome, rentalRealEstate: k.rentalRealEstate, interest: k.interest, ordinaryDividends: k.ordinaryDividends, qualifiedDividends: k.qualifiedDividends,
     shortTermGain: k.shortTermGain, longTermGain: k.longTermGain, charitableCash: k.charitableCash, investmentInterest: k.investmentInterest,
     distributions: k.distributions, qbi: k.qbi?.qbi ?? 0, w2Wages: k.qbi?.w2Wages ?? 0, ubia: k.qbi?.ubia ?? 0,
+    section199aDividends: k.section199aDividends ?? 0,
     section1231Gain: k.section1231Gain ?? 0, unrecaptured1250Gain: k.unrecaptured1250Gain ?? 0,
   };
   const totals = Object.fromEntries(Object.entries(items).map(([key, v]) => [key, total(v)])) as typeof items;
@@ -280,6 +281,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): SCorpResult
         charitableCash: pick("charitableCash"), investmentInterest: pick("investmentInterest"), selfEmploymentEarnings: 0,
         distributions: pick("distributions"), foreignTaxPaid: 0,
         ...(k.qbi ? { qbi: { qbi: pick("qbi"), w2Wages: pick("w2Wages"), ubia: pick("ubia"), sstb: k.qbi.sstb } } : {}),
+        ...(totals.section199aDividends ? { section199aDividends: pick("section199aDividends") } : {}),
       },
     };
   })];

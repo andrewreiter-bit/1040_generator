@@ -76,6 +76,17 @@ function footnotes(t: FakeTaxpayer, k: ScheduleK1, index: number, foreign?: Fore
 export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, foreign?: ForeignReporting): K1Statements {
   const who = recipient(t, k);
   const statements: Statement[] = [];
+  // § 199A dividends and PTP income go on line 6 of Form 8995 (line 28 of Form 8995-A), with or without a trade or business.
+  const reitPtp: StatementLine[] = [
+    ...(k.section199aDividends ? [{ label: "Section 199A dividends (qualified REIT dividends), included in ordinary dividends", amount: k.section199aDividends,
+      flowsTo: "Form 8995 line 6 / Form 8995-A line 28 (REIT/PTP)", informational: false }] : []),
+    ...(k.ptp ? [
+      { label: "Publicly traded partnership", text: "Yes (item D). Not a specified service trade or business", informational: true },
+      { label: "Section 199A PTP income (loss): ordinary business income (loss), box 1", amount: k.ordinaryIncome,
+        flowsTo: "Form 8995 line 6 / Form 8995-A line 28 (REIT/PTP), as allowed under section 469(k)", informational: false },
+    ] : []),
+  ];
+  if (!k.qbi && reitPtp.length) statements.push({ id: "A", title: `${QBI_BOX[k.type]} — Section 199A Information`, lines: reitPtp });
   if (k.qbi) {
     const rental = k.qbi.rental, kind = k.type === "sCorp" ? "corporation" : "partnership";
     const businesses = k1QbiBusinesses(k), aggregated = businesses.length > 1;
@@ -90,6 +101,7 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, fore
         { label: "Specified service trade or business", text: k.qbi.sstb ? "Yes" : "No", flowsTo: k.qbi.sstb ? "Schedule A (Form 8995-A)" : undefined, informational: !k.qbi.sstb },
         ...(rental ? [{ label: "Rental real estate trade or business", text: rental.safeHarbor ? "Rev. Proc. 2019-38 safe harbor" : "Section 162", informational: true }] : []),
         { label: "Aggregation", text: aggregated ? `Aggregated by the ${kind} (Reg. 1.199A-4); see Statement A-1` : "None", informational: true },
+        ...reitPtp,
       ],
     });
     // Reg. 1.199A-4(c)(3): an entity that aggregates trades or businesses identifies them on each owner's K-1, and the

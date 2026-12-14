@@ -4,6 +4,7 @@
  *
  * Every line goes through the return's Rounder (cents or whole dollars).
  */
+import { includedK1s, ptpReporting } from "./k1";
 import { FakeTaxpayer, ScheduleCBusiness, ScheduleCExpenses, W2Record } from "../faker/taxpayer";
 import { QBI_RATE, SE_TAX, SIMPLIFIED_HOME_OFFICE, yearConstants } from "../config/tax-year";
 import { Rounder, sumWith } from "./rounding";
@@ -209,7 +210,7 @@ export interface Form8995Lines {
   priorYearLoss: number;        // 3 (≤ 0)
   netQbi: number;               // 4
   qbiComponent: number;         // 5
-  reitPtp: number;              // 6: qualified REIT dividends (1099-DIV box 5); no PTP income is modelled
+  reitPtp: number;              // 6: qualified REIT dividends (1099-DIV box 5, K-1s) and qualified PTP income
   reitPtpCarryforward: number;  // 7 (≤ 0)
   reitPtpTotal: number;         // 8
   reitPtpComponent: number;     // 9
@@ -225,10 +226,13 @@ export interface Form8995Lines {
   overThreshold: boolean;
 }
 
-/** Qualified REIT dividends (1099-DIV box 5) and PTP income, with the prior-year (loss) carryforward: Form 8995
- * lines 6–9 and 17, Form 8995-A lines 28–31 and 40. Not limited by W-2 wages or UBIA. */
+/** Qualified REIT dividends (1099-DIV box 5 and the K-1s' § 199A statements) and qualified PTP income (as § 469(k)
+ * allows it), with the prior-year (loss) carryforward: Form 8995 lines 6–9 and 17, Form 8995-A lines 28–31 and 40.
+ * Not limited by W-2 wages or UBIA. */
 export function reitPtpOf(t: FakeTaxpayer, R: Rounder) {
-  const reitPtp = sumWith(R, t.dividend1099s.map((d) => d.section199aDividends ?? 0));
+  const k1s = includedK1s(t);
+  const reitPtp = sumWith(R, [...t.dividend1099s.map((d) => d.section199aDividends ?? 0), ...k1s.map((k) => k.section199aDividends ?? 0),
+    ...k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).net)]);
   const reitPtpCarryforward = -R(t.priorYearReitPtpLoss ?? 0) + 0;   // + 0: no "-0"
   const reitPtpCombined = R(reitPtp + reitPtpCarryforward);
   const reitPtpTotal = Math.max(0, reitPtpCombined);
@@ -301,7 +305,7 @@ export interface Form8995ALines {
 
 /**
  * Form 8995-A with Schedules A (SSTBs) and C (loss netting), 2023–2025 layout, and qualified REIT dividends
- * (Part IV). No PTP income or cooperative patronage (Schedule D); aggregations are rows (Schedule B).
+ * (Part IV). PTP income is on line 28 with the REIT dividends (no SSTB PTPs, Schedule A Part II); no cooperative patronage (Schedule D); aggregations are rows (Schedule B).
  */
 export function form8995A(
   rows: QbiRow[], taxableIncomeBeforeQbi: number, netCapitalGain: number, t: FakeTaxpayer, R: Rounder,

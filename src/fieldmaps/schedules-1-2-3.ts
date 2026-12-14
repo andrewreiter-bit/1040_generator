@@ -194,7 +194,7 @@ function form8995(taxYear: number): FieldMap {
   add(`${P1}f1_19[0]`, "line3", (x) => moneyOrBlank(q(x)!.priorYearLoss), true);
   add(`${P1}f1_20[0]`, "line4", (x) => money(q(x)!.netQbi));
   add(`${P1}f1_21[0]`, "line5", (x) => money(q(x)!.qbiComponent));
-  // Lines 6–9: qualified REIT dividends (no PTPs), blank when there are none.
+  // Lines 6–9: qualified REIT dividends and PTP income (never an SSTB PTP), blank when there are none.
   const rp = (x: ReturnLines) => !!(q(x)!.reitPtp || q(x)!.reitPtpCarryforward);
   add(`${P1}Line6_ReadOrder[0].f1_22[0]`, "line6", (x) => (rp(x) ? money(q(x)!.reitPtp) : BLANK));
   add(`${P1}f1_23[0]`, "line7", (x) => moneyOrBlank(q(x)!.reitPtpCarryforward), true);

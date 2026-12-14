@@ -937,6 +937,11 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     checks.push({ phase: 2, id: "8960-lines-tie-out", ok, detail: ok ? undefined : `4c ${g("line4c")}, 8 ${g("line8")}, 11 ${g("line11")}, 12 ${g("line12")}` });
   }
   if (docs.f8960?.length) tie(2, "8960-17-equals-sch2-12", n0(m60("line17")), n0(s2("line12")), "Form 8960 line 17 vs Schedule 2 line 12");
+  // Form 8995 line 6 / 8995-A line 28: 1099-DIV box 5, the K-1s' § 199A dividends, and each PTP's allowed net
+  // (Schedule E Part II column (k), plus (h) less (g)).
+  const reitPtpWant = () => round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)
+    + includedK1s(t).reduce((a, k) => a + (k.section199aDividends ?? 0), 0)
+    + (r.k1?.partII ?? []).filter((x) => includedK1s(t)[x.k1]?.ptp).reduce((a, x) => a + x.nonpassiveIncome + x.passiveIncome - x.passiveLossAllowed, 0));
   const qa = keyed(docs.f8995a?.[0], "f8995a");
   if (docs.f8995a?.length) {
     tie(2, "8995a-39-equals-1040-13", n0(qa("line39")), n0(line("line13")), "Form 8995-A line 39 vs 1040 line 13");
@@ -960,7 +965,7 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     checks.push({ phase: 2, id: "8995a-businesses-fit", ok: aRuns.length === Math.max(1, Math.ceil(biz.length / 3)) && names.join("|") === biz.map((b) => b.row.name).join("|"),
       detail: `${biz.length} qualified business(es) on ${aRuns.length} Form(s) 8995-A (3 columns each)` });
     tie(2, "8995a-16-equals-sum-of-15", n0(qa("line16")), round2(biz.reduce((a, b) => a + b.line15, 0)), "Form 8995-A line 16 vs Σ line 15 across copies");
-    tie(2, "8995a-28-equals-1099div-box5", n0(qa("line28")), round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)), "Form 8995-A line 28 vs Σ 1099-DIV box 5");
+    tie(2, "8995a-28-equals-reit-ptp", n0(qa("line28")), reitPtpWant(), "Form 8995-A line 28 vs Σ 1099-DIV box 5 + K-1 § 199A dividends + PTP net");
     tie(2, "8995a-32-equals-27-plus-31", n0(qa("line32")), round2(n0(qa("line27")) + n0(qa("line31"))), "Form 8995-A line 32 vs lines 27 + 31");
     if (docs.f8995aa?.length) {
       const sstbs = biz.filter((b) => b.sstb);
@@ -992,7 +997,7 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   const q = keyed(docs.f8995?.[0], "f8995");
   if (docs.f8995?.length) {
     tie(2, "8995-15-equals-1040-13", n0(q("line15")), n0(line("line13")), "Form 8995 line 15 vs 1040 line 13");
-    tie(2, "8995-6-equals-1099div-box5", n0(q("line6")), round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)), "Form 8995 line 6 vs Σ 1099-DIV box 5");
+    tie(2, "8995-6-equals-reit-ptp", n0(q("line6")), reitPtpWant(), "Form 8995 line 6 vs Σ 1099-DIV box 5 + K-1 § 199A dividends + PTP net");
     tie(2, "8995-10-equals-5-plus-9", n0(q("line10")), round2(n0(q("line5")) + n0(q("line9"))), "Form 8995 line 10 vs lines 5 + 9");
     const n8 = r.form8995?.rows.length ?? 0;
     checks.push({ phase: 2, id: "8995-businesses-fit", ok: n8 <= 5, detail: `${n8} qualified business(es); Form 8995 has 5 rows` });
@@ -1204,7 +1209,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
       for (const row of ["A", "B", "C", "D"]) if (e(`line28.${row}.a`)) rowsII.push({ name: e(`line28.${row}.a`)!, g: n0(e(`line28.${row}.g`)), h: n0(e(`line28.${row}.h`)), i: n0(e(`line28.${row}.i`)), k: n0(e(`line28.${row}.k`)) });
       for (const row of ["A", "B"]) if (e(`line33.${row}.a`)) rowsIII.push({ name: e(`line33.${row}.a`)!, c: n0(e(`line33.${row}.c`)), d: n0(e(`line33.${row}.d`)), e: n0(e(`line33.${row}.e`)), f: n0(e(`line33.${row}.f`)) });
     });
-    const namesII = ks.filter((k) => k.type !== "trust").map((k) => k.entityName), namesIII = ks.filter((k) => k.type === "trust").map((k) => k.entityName);
+    // A PTP's allowed prior-year loss is a row of its own ("PYA"), right after the PTP's.
+    const namesII = ks.filter((k) => k.type !== "trust").flatMap((k) => [k.entityName, ...(k.ptp && k.priorYearPtpLoss && k.ordinaryIncome > 0 ? [`PYA ${k.entityName}`] : [])]), namesIII = ks.filter((k) => k.type === "trust").map((k) => k.entityName);
     checks.push({ phase: 2, id: "schE-28-one-row-per-k1", ok: rowsII.map((x) => x.name).join("|") === namesII.join("|") && rowsIII.map((x) => x.name).join("|") === namesIII.join("|"), detail: `Part II ${rowsII.length}/${namesII.length}, Part III ${rowsIII.length}/${namesIII.length}` });
     const e1 = keyed(eRuns[0], "f1040se");
     const col = (rows: Array<Record<string, number | string>>, c: string) => round2(rows.reduce((a, x) => a + Number(x[c]), 0));

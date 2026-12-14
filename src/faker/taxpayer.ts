@@ -637,6 +637,15 @@ export interface ScheduleK1 {
   foreignTaxPaid: number;
   /** 1065 box 20 code Z / 1120-S box 17 code V / 1041 box 14 code I: § 199A information. */
   qbi?: K1Qbi;
+  /** In the same § 199A statement: section 199A dividends (qualified REIT dividends), part of box 6a / 5a and not qualified. */
+  section199aDividends?: number;
+  /**
+   * A publicly traded partnership (1065 item D): a limited partner's units, its box 1 income its § 199A PTP income.
+   * Passive under § 469(k), apart from every other activity: not on Form 8582 (src/tax/k1.ts ptpReporting).
+   */
+  ptp?: true;
+  /** A PTP's losses suspended in prior years (§ 469(k): only its own income frees them), as a positive amount. */
+  priorYearPtpLoss?: number;
   /** 1065 item L: partner's capital account. ending = beginning + contributed + currentYear − withdrawals. */
   capitalAccount?: { beginning: number; contributed: number; currentYear: number; withdrawals: number; ending: number };
   /** 1065 item K: share of liabilities at year end. */

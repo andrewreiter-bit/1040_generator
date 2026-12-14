@@ -277,7 +277,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
     ordinaryIncome: k.ordinaryIncome, rentalRealEstate: k.rentalRealEstate, interest: k.interest, ordinaryDividends: k.ordinaryDividends,
     qualifiedDividends: k.qualifiedDividends, shortTermGain: k.shortTermGain, longTermGain: k.longTermGain, charitableCash: k.charitableCash,
     investmentInterest: k.investmentInterest, distributions: k.distributions, foreignTaxPaid: k.foreignTaxPaid,
-    qbi: k.qbi?.qbi ?? 0, w2Wages: k.qbi?.w2Wages ?? 0, ubia: k.qbi?.ubia ?? 0,
+    qbi: k.qbi?.qbi ?? 0, w2Wages: k.qbi?.w2Wages ?? 0, ubia: k.qbi?.ubia ?? 0, section199aDividends: k.section199aDividends ?? 0,
     section1231Gain: k.section1231Gain ?? 0, unrecaptured1250Gain: k.unrecaptured1250Gain ?? 0,
     nonrecourse: L.nonrecourse, qualifiedNonrecourse: L.qualifiedNonrecourse, beginning: C.beginning, contributed: C.contributed,
   };
@@ -324,6 +324,7 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
       selfEmploymentEarnings: round2((general[i] ? pick("ordinaryIncome") : 0) + gpPaid[i]),
       distributions: pick("distributions"), foreignTaxPaid: pick("foreignTaxPaid"),
       ...(k.qbi ? { qbi: { qbi: pick("qbi"), w2Wages: pick("w2Wages"), ubia: pick("ubia"), sstb: k.qbi.sstb } } : {}),
+      ...(totals.section199aDividends ? { section199aDividends: pick("section199aDividends") } : {}),
       liabilities: { nonrecourse: pick("nonrecourse"), qualifiedNonrecourse: pick("qualifiedNonrecourse"), recourse: recourse[i] },
     };
     // Item L as the faker figures it: the beginning balance covers the year's withdrawals.
@@ -612,7 +613,8 @@ function deriveOne(t: FakeTaxpayer, k: ScheduleK1, k1Index: number): Partnership
 
 /** The partnerships behind the household's 1065 K-1s (one result per K-1, built or skipped with a reason). */
 export function partnerships(t: FakeTaxpayer): PartnershipResult[] {
-  return includedK1s(t).map((k, i) => ({ k, i })).filter(({ k }) => k.type === "partnership").map(({ k, i }) => {
+  // A publicly traded partnership's return isn't built (thousands of partners).
+  return includedK1s(t).map((k, i) => ({ k, i })).filter(({ k }) => k.type === "partnership" && !k.ptp).map(({ k, i }) => {
     const r = deriveOne(t, k, i);
     if (!("partnership" in r)) return r;
     // Schedules K-2 and K-3 (or the exception to filing them), behind foreign taxes: src/entity/k2.ts.

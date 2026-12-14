@@ -225,7 +225,56 @@ export function drawK1s(t: FakeTaxpayer, n: number): ScheduleK1[] {
     if (ca) { const d = round2(k.foreignTaxPaid - scaled); ca.currentYear = round2(ca.currentYear + d); ca.ending = round2(ca.ending + d); }
     k.foreignTaxPaid = scaled;
   });
+  // § 199A dividends: about 25% of the K-1s with nonqualified dividends hold REIT shares, 30–100% of their
+  // nonqualified dividends (own stream, drawn for every K-1).
+  const g = new Faker({ locale: [en] });
+  g.seed(t.seed * 7919 + 613);
+  for (const k of k1s) {
+    const go = g.datatype.boolean({ probability: 0.25 });
+    const share = g.number.float({ min: 0.3, max: 1, fractionDigits: 3 });
+    const nonqualified = round2(k.ordinaryDividends - k.qualifiedDividends);
+    if (go && nonqualified > 0) k.section199aDividends = round2(nonqualified * share);
+  }
   return k1s;
+}
+
+const PTP_SUFFIX = ["Midstream Partners LP", "Energy Partners LP", "Pipeline Partners LP", "Resources LP", "Energy Transfer LP"];
+
+/**
+ * Publicly traded partnership units (energy MLPs): about 15% of households with K-1s also get one or two PTP K-1s
+ * (own stream). A limited partner with no participation: box 1 income (about 70%) or a loss, some interest,
+ * distributions well above the income, a tiny percentage, and for about 35% a loss suspended in earlier years
+ * (§ 469(k)). No entity return is built for them.
+ */
+export function addPtps(t: FakeTaxpayer): void {
+  if (!t.k1s?.length) return;
+  const f = new Faker({ locale: [en] });
+  f.seed(t.seed * 7919 + 617);
+  if (!f.datatype.boolean({ probability: 0.15 })) return;
+  const n = f.number.int({ min: 1, max: 2 });
+  for (let i = 0; i < n; i++) {
+    const owner = t.filingStatus === "MFJ" && f.datatype.boolean({ probability: 0.35 }) ? "spouse" : "primary";
+    const name = `${baseName(f.company.name())} ${f.helpers.arrayElement(PTP_SUFFIX)}`;
+    const ein = fakeEin(f);
+    const entityAddress = `${f.location.streetAddress()}, ${cityStateZip(f)}`;
+    const ownershipPct = Math.round(f.number.float({ min: 0.001, max: 0.05, fractionDigits: 4 }) * 1000) / 1000 || 0.001;
+    const ordinaryIncome = f.datatype.boolean({ probability: 0.7 }) ? money(f, 300, 9000) : -money(f, 200, 5000);
+    const interest = f.datatype.boolean({ probability: 0.5 }) ? money(f, 5, 150) : 0;
+    const distributions = money(f, 800, 12000);
+    const prior = f.datatype.boolean({ probability: 0.35 }) ? money(f, 300, 6000) : 0;
+    const capBegin = money(f, 5000, 60000);
+    const nonrecourse = money(f, 500, 8000);
+    const currentYear = round2(ordinaryIncome + interest);
+    const beginning = Math.max(capBegin, round2(distributions - currentYear + 1000));
+    t.k1s.push({
+      type: "partnership", owner, entityName: name, ein, entityAddress, ownershipPct, generalPartner: false, materialParticipation: false,
+      ordinaryIncome, rentalRealEstate: 0, guaranteedPayments: 0, interest, ordinaryDividends: 0, qualifiedDividends: 0,
+      shortTermGain: 0, longTermGain: 0, charitableCash: 0, investmentInterest: 0, selfEmploymentEarnings: 0, distributions, foreignTaxPaid: 0,
+      ptp: true, ...(prior ? { priorYearPtpLoss: prior } : {}),
+      capitalAccount: { beginning, contributed: 0, currentYear, withdrawals: distributions, ending: round2(beginning + currentYear - distributions) },
+      liabilities: { nonrecourse, qualifiedNonrecourse: 0, recourse: 0 },
+    });
+  }
 }
 
 /**
@@ -335,6 +384,7 @@ export function addK1s(t: FakeTaxpayer): void {
   const wages = (t.w2Records ?? []).reduce((a, w) => a + w.wages, 0);
   if (!go || wages <= 150000) return;
   t.k1s = drawK1s(t, n);
+  addPtps(t);
   addSection1231Lookback(t);
   addOwnerW2s(t);
   addRealEstateProfessional(t);

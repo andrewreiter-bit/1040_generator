@@ -17,6 +17,8 @@ import { BLANK, CHECK, FieldMap, MappedField, OFF, checkIf, money } from "./type
 const source = (t: FakeTaxpayer) => t.document?.source ?? t;
 const amt = (n: number | undefined) => (!n ? BLANK : money(n));
 const pct = (n: number) => (Math.round(n * 1000) / 1000).toFixed(3).replace(/\.?0+$/, "");
+/** The K-1 has a § 199A statement (box 20 code Z, box 17 code V, box 14 code I): a trade or business, § 199A dividends or a PTP. */
+const has199a = (k: ScheduleK1) => !!k.qbi || !!k.section199aDividends || !!k.ptp;
 
 /** The K-1 this document shows. */
 export function k1Of(t: FakeTaxpayer): ScheduleK1 | undefined {
@@ -101,7 +103,7 @@ function k1_1065(): FieldMap {
   codeRows(addC, "19", [[`${R2}Line19[0]`, `${R2}f1_89[0]`], [`${R2}f1_90[0]`, `${R2}f1_91[0]`]],
     (k) => nonzero([{ code: "A", amount: k.distributions }]));
   codeRows(addC, "20", [[`${R2}Line20[0]`, `${R2}f1_92[0]`], [`${R2}f1_93[0]`, `${R2}f1_94[0]`], [`${R2}f1_95[0]`, `${R2}f1_96[0]`], [`${R2}f1_97[0]`, `${R2}f1_98[0]`]],
-    (k) => (k.qbi ? [{ code: "Z", amount: STMT }] : []));
+    (k) => (has199a(k) ? [{ code: "Z", amount: STMT }] : []));
   add(`${R2}f1_66[0]`, "box21", (k) => amt(k.foreignTaxPaid));
   // Schedule K-3 attached: the partnership files Schedules K-2 and K-3 (src/entity/k2.ts).
   add(`${R2}c1_12[0]`, "box16.k3", (_k, t) => checkIf(filesK3(t)));
@@ -113,7 +115,7 @@ function k1_1065(): FieldMap {
   add(`${L}f1_6[0]`, "A.ein", (k) => k.ein, true);
   add(`${L}f1_7[0]`, "B.partnership", (k) => entityBlock(k), true);
   add(`${L}f1_8[0]`, "C.irsCenter", () => "e-file", true);
-  add(`${L}c1_3[0]`, "D.ptp", () => OFF);
+  add(`${L}c1_3[0]`, "D.ptp", (k) => checkIf(!!k.ptp));
   // Part II
   add(`${L}f1_9[0]`, "E.tin", (k, t) => ownerBlock(t, k).tin, true);
   add(`${L}f1_10[0]`, "F.partner", (k, t) => ownerBlock(t, k).block, true);
@@ -169,7 +171,7 @@ function k1_1120s(): FieldMap {
   codeRows(addC, "12", [pair(R1, 44), pair(R1, 46), pair(R1, 48)],
     (k) => nonzero([{ code: "A", amount: k.charitableCash }, { code: "H", amount: k.investmentInterest }]));
   codeRows(addC, "16", [pair(R2, 82), pair(R2, 84)], (k) => nonzero([{ code: "D", amount: k.distributions }]));
-  codeRows(addC, "17", [pair(R2, 90), pair(R2, 92), pair(R2, 94)], (k) => (k.qbi ? [{ code: "V", amount: STMT }] : []));
+  codeRows(addC, "17", [pair(R2, 90), pair(R2, 92), pair(R2, 94)], (k) => (has199a(k) ? [{ code: "V", amount: STMT }] : []));
   add(`${R2}c1_03[0]`, "box14.k3", () => OFF);
   add(`${P}RightCol[0].c1_04[0]`, "box18", () => OFF);
   add(`${P}RightCol[0].c1_05[0]`, "box19", () => OFF);
@@ -211,7 +213,7 @@ function k1_1041(): FieldMap {
   const pair = (a: number) => [`${R2}f1_${a}[0]`, `${R2}f1_${a + 1}[0]`] as [string, string];
   const addC = (name: string, key: string, v: (k: ScheduleK1) => string, text = false) => add(name, key, (k) => v(k), text);
   codeRows(addC, "14", [pair(56), pair(58), pair(60)],
-    (k) => nonzero([{ code: "B", amount: k.foreignTaxPaid }, ...(k.qbi ? [{ code: "I", amount: STMT }] : [])]));
+    (k) => nonzero([{ code: "B", amount: k.foreignTaxPaid }, ...(has199a(k) ? [{ code: "I", amount: STMT }] : [])]));
   add(`${P}PageHeader[0].c1_1[0]`, "finalK1", () => OFF);
   add(`${P}PageHeader[0].c1_1[1]`, "amendedK1", () => OFF);
   // Part I
