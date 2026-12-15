@@ -74,20 +74,42 @@ export function k1Activities(t: FakeTaxpayer, k1s: ScheduleK1[]): K1Activity[] {
 /**
  * A PTP's passive activity rules (§ 469(k); Form 8582 instructions, "Passive activity loss rules for partners in PTPs"):
  * its income and losses, with its losses suspended from earlier years, are netted apart from every other activity and
- * aren't on Form 8582. An overall gain is nonpassive income (column (k)), and the income the prior losses use up is
- * passive income (h) with those losses allowed (g). An overall loss is allowed only up to the PTP's income ((h) and
- * (g)); the rest is carried forward for that PTP. Its § 199A PTP income is what's allowed: the net, never below zero
- * (a loss counts when it's allowed, as a qualified PTP loss).
+ * aren't on Form 8582. Its income is box 1 and, when units were sold (`ptpSale`), the gain on the sale: the § 751
+ * ordinary gain (Form 4797 line 10) and the capital gain (Form 8949), both income from the PTP (Reg. 1.469-2T(c)(2)).
+ * Its losses are the current box 1 loss and those suspended from earlier years. They're allowed up to the income,
+ * all of them when every unit was sold (§ 469(g), (k)(3)); the rest is carried forward for that PTP. An overall gain
+ * is nonpassive income (column (k)).
+ *
+ * On Schedule E the box 1 income the losses use up is passive income (h), the rest nonpassive (k); a current loss
+ * allowed is (g) on the PTP's row, a prior-year loss allowed (g) on its own "PYA" row. When only part of the losses is
+ * allowed, it's shared between the two by their amounts. The sale's gains are on Forms 4797 and 8949, not Schedule E.
+ * The draws keep the gain over the losses (src/faker/ptp-sale.ts), so an entire disposition's overall loss, nonpassive
+ * under § 469(g)(1)(A), doesn't arise.
+ *
+ * § 199A PTP income (Form 8995 line 6) is box 1 income, plus the § 751 gain (§ 199A(e)(4)(B)), less the losses allowed
+ * (qualified PTP losses when allowed: Reg. 1.199A-3(c)(3)(ii)); the capital gain isn't.
  */
 export function ptpReporting(k: ScheduleK1, R: Rounder) {
-  const income = R(k.ordinaryIncome), prior = R(k.priorYearPtpLoss ?? 0);
-  const losses = R(prior + Math.max(0, -income));
-  const gains = Math.max(0, income);
-  const allowed = Math.min(losses, gains);
+  const income = R(k.ordinaryIncome), prior = R(k.priorYearPtpLoss ?? 0), s = k.ptpSale;
+  const section751Gain = R(s?.section751Gain ?? 0);
+  const capitalGain = s ? R(s.proceeds - s.adjustedBasis - s.section751Gain) : 0;
+  const currentLoss = Math.max(0, -income), losses = R(prior + currentLoss);
+  const gains = R(Math.max(0, income) + section751Gain + Math.max(0, capitalGain));
+  const allowed = s?.entire ? losses : Math.min(losses, gains);
+  const currentLossAllowed = losses ? R(allowed * currentLoss / losses) : 0;
+  const passiveIncome = Math.min(Math.max(0, income), allowed);
+  const scheduleE = R(Math.max(0, income) - allowed) + 0;
   return {
-    passiveIncome: allowed, passiveLossAllowed: allowed, nonpassiveIncome: R(gains - allowed),
-    /** Schedule E's net for the PTP, and its § 199A PTP income. */
-    net: R(gains - allowed), carryforward: R(losses - allowed) + 0,
+    /** Schedule E: the PTP's row ((h), (k), and (g) for a current loss allowed) and the PYA row ((g)). */
+    passiveIncome, nonpassiveIncome: R(Math.max(0, income) - passiveIncome), currentLossAllowed,
+    priorLossAllowed: R(allowed - currentLossAllowed) + 0,
+    /** The rows' net on Schedule E ((k) + (h) − (g)): in modified AGI and net investment income (the sale's gains are there already). */
+    scheduleE,
+    /** The sale: Form 4797 line 10 and the Form 8949 capital gain. */
+    section751Gain, capitalGain,
+    /** § 199A PTP income (Form 8995 line 6). */
+    qbi: R(scheduleE + section751Gain) + 0,
+    carryforward: R(losses - allowed) + 0,
   };
 }
 
@@ -229,12 +251,12 @@ export function k1Lines(t: FakeTaxpayer, k1s: ScheduleK1[], activities: K1Activi
     const hasLoss = k.ordinaryIncome < 0 || k.rentalRealEstate < 0 || (k.section1231Gain ?? 0) < 0;
     if (k.ptp) {
       const p = ptpReporting(k, R);
-      // The PTP's row is its box 1 income ((h) and (k)); a loss suspended in earlier years and allowed now is on a
-      // separate row in column (g) with "PYA" in column (a) (Schedule E instructions, line 28). A current-year loss is
-      // never allowed: there's no income in the same year to free it.
+      // The PTP's row is its box 1 result ((h) and (k), or the current loss allowed in (g)); a loss suspended in
+      // earlier years and allowed now is on a separate row in column (g) with "PYA" in column (a) (Schedule E
+      // instructions, line 28). A current loss is allowed only against a sale's gain.
       const row = { k1: i, type: "P" as const, foreign: false, ein: k.ein, notAtRisk: false, nonpassiveLoss: 0, section179: 0 };
-      partII.push({ ...row, name: k.entityName, basisRequired: hasLoss, passiveLossAllowed: 0, passiveIncome: p.passiveIncome, nonpassiveIncome: p.nonpassiveIncome });
-      if (p.passiveLossAllowed) partII.push({ ...row, name: `PYA ${k.entityName}`, basisRequired: false, passiveLossAllowed: p.passiveLossAllowed, passiveIncome: 0, nonpassiveIncome: 0, priorYearAllowed: true });
+      partII.push({ ...row, name: k.entityName, basisRequired: hasLoss, passiveLossAllowed: p.currentLossAllowed, passiveIncome: p.passiveIncome, nonpassiveIncome: p.nonpassiveIncome });
+      if (p.priorLossAllowed) partII.push({ ...row, name: `PYA ${k.entityName}`, basisRequired: false, passiveLossAllowed: p.priorLossAllowed, passiveIncome: 0, nonpassiveIncome: 0, priorYearAllowed: true });
       return;
     }
     if (k.type === "sCorp" && (hasLoss || k.distributions > 0 || k.charitableCash > 0 || k.investmentInterest > 0 || k.foreignTaxPaid > 0)) {

@@ -76,7 +76,9 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
     const gains = (t.k1s ?? []).filter((k) => k.section1231Gain);
     const r = computeReturn(t);
     const f = r.capital.form4797, d = r.capital.scheduleD;
-    if (!gains.length) { assert.equal(f, undefined); continue; }
+    // A PTP sale's § 751 gain (line 10) is also part of lines 17 and 18b (tests/unit/ptp-sale.test.ts).
+    const l10 = r2((f?.line10 ?? []).reduce((a, x) => a + x.gain, 0));
+    if (!gains.length) { assert.ok(!f || (!f.rows.length && l10), `seed ${t.seed}`); continue; }
     const at = `seed ${t.seed}`;
     assert.ok(f, at);
     assert.equal(f.rows.length, gains.length, `${at}: one line 2 row per K-1`);
@@ -84,8 +86,8 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
     if (!r.form8582?.unallowedCarryforward) assert.equal(f.line7, sum(gains.map((k) => k.section1231Gain!)), `${at}: line 7`);
     if (f.line7 < 0) {
       l++;
-      assert.deepEqual([f.line11, f.line17, f.line18b], [-f.line7, f.line7, f.line7], `${at}: lines 11, 17 and 18b`);
-      assert.equal(r.schedule1.otherGains, f.line7, `${at}: Schedule 1 line 4`);
+      assert.deepEqual([f.line11, f.line17, f.line18b], [-f.line7, r2(f.line7 + l10), r2(f.line7 + l10)], `${at}: lines 11, 17 and 18b`);
+      assert.equal(r.schedule1.otherGains, r2(f.line7 + l10), `${at}: Schedule 1 line 4`);
       assert.equal(d?.line11 ?? 0, 0, `${at}: nothing on Schedule D line 11`);
       continue;
     }
@@ -93,9 +95,9 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
     const lb = sum((t.nonrecaptured1231Losses ?? []).map((x) => x.loss));
     const l8 = Math.min(lb, f.line7);
     if (lb) {
-      assert.deepEqual([f.line8, f.line9, f.line12, f.line17, f.line18b], [l8, r2(f.line7 - l8), l8, l8, l8], `${at}: lines 8, 9, 12, 17 and 18b`);
-      assert.equal(r.schedule1.otherGains, l8, `${at}: Schedule 1 line 4`);
-    } else assert.equal(r.schedule1.otherGains, 0, at);
+      assert.deepEqual([f.line8, f.line9, f.line12, f.line17, f.line18b], [l8, r2(f.line7 - l8), l8, r2(l8 + l10), r2(l8 + l10)], `${at}: lines 8, 9, 12, 17 and 18b`);
+      assert.equal(r.schedule1.otherGains, r2(l8 + l10), `${at}: Schedule 1 line 4`);
+    } else assert.equal(r.schedule1.otherGains, l10, at);
     if (f.line7 - l8 <= 0) { assert.equal(d?.line11 ?? 0, 0, `${at}: all of it ordinary`); continue; }
     n++;
     assert.ok(d, at);

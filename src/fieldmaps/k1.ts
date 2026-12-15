@@ -103,13 +103,14 @@ function k1_1065(): FieldMap {
   codeRows(addC, "19", [[`${R2}Line19[0]`, `${R2}f1_89[0]`], [`${R2}f1_90[0]`, `${R2}f1_91[0]`]],
     (k) => nonzero([{ code: "A", amount: k.distributions }]));
   codeRows(addC, "20", [[`${R2}Line20[0]`, `${R2}f1_92[0]`], [`${R2}f1_93[0]`, `${R2}f1_94[0]`], [`${R2}f1_95[0]`, `${R2}f1_96[0]`], [`${R2}f1_97[0]`, `${R2}f1_98[0]`]],
-    (k) => (has199a(k) ? [{ code: "Z", amount: STMT }] : []));
+    // Code AB: the § 751 gain on PTP units sold (their sales schedule is a statement).
+    (k) => [...(has199a(k) ? [{ code: "Z", amount: STMT }] : []), ...(k.ptpSale ? [{ code: "AB", amount: k.ptpSale.section751Gain }] : [])]);
   add(`${R2}f1_66[0]`, "box21", (k) => amt(k.foreignTaxPaid));
   // Schedule K-3 attached: the partnership files Schedules K-2 and K-3 (src/entity/k2.ts).
   add(`${R2}c1_12[0]`, "box16.k3", (_k, t) => checkIf(filesK3(t)));
   add(`${P}RightCol[0].c1_13[0]`, "box22", () => OFF);
   add(`${P}RightCol[0].c1_14[0]`, "box23", () => OFF);
-  add(`${P}Pg1Header[0].c1_1[0]`, "finalK1", () => OFF);
+  add(`${P}Pg1Header[0].c1_1[0]`, "finalK1", (k) => checkIf(!!k.finalK1));
   add(`${P}Pg1Header[0].c1_2[0]`, "amendedK1", () => OFF);
   // Part I
   add(`${L}f1_6[0]`, "A.ein", (k) => k.ein, true);
@@ -126,23 +127,25 @@ function k1_1065(): FieldMap {
   add(`${L}f1_13[0]`, "I1.entityType", () => "Individual", true);
   for (const [row, a, b] of [["Profit", "f1_14", "f1_15"], ["Loss", "f1_16", "f1_17"], ["Capital", "f1_18", "f1_19"]] as const) {
     add(`${L}LineJTable[0].${row}[0].${a}[0]`, `J.${row.toLowerCase()}.beginning`, (k) => pct(k.ownershipPct), true);
-    add(`${L}LineJTable[0].${row}[0].${b}[0]`, `J.${row.toLowerCase()}.ending`, (k) => pct(k.ownershipPct), true);
+    add(`${L}LineJTable[0].${row}[0].${b}[0]`, `J.${row.toLowerCase()}.ending`, (k) => pct(k.ownershipPctEnding ?? k.ownershipPct), true);
   }
+  // "Check if decrease is due to": the partner sold units (a PTP sale); never an exchange.
+  add(`${L}c1_8[0]`, "J.decrease.sale", (k) => checkIf(!!k.ptpSale));
+  add(`${L}c1_8[1]`, "J.decrease.exchange", () => OFF);
   const K = `${L}LineK1Table[0].LineK1Table[0].`;
-  for (const [row, a, b, pick] of [
-    ["Nonrecourse", "f1_20", "f1_21", (k: ScheduleK1) => k.liabilities?.nonrecourse],
-    ["QualifiedNonrecourse", "f1_22", "f1_23", (k: ScheduleK1) => k.liabilities?.qualifiedNonrecourse],
-    ["Recourse", "f1_24", "f1_25", (k: ScheduleK1) => k.liabilities?.recourse],
+  for (const [row, a, b, key] of [
+    ["Nonrecourse", "f1_20", "f1_21", "nonrecourse"], ["QualifiedNonrecourse", "f1_22", "f1_23", "qualifiedNonrecourse"], ["Recourse", "f1_24", "f1_25", "recourse"],
   ] as const) {
-    add(`${K}${row}[0].${a}[0]`, `K1.${row}.beginning`, (k) => amt(pick(k)));
-    add(`${K}${row}[0].${b}[0]`, `K1.${row}.ending`, (k) => amt(pick(k)));
+    add(`${K}${row}[0].${a}[0]`, `K1.${row}.beginning`, (k) => amt(k.liabilities?.[key]));
+    // Units sold: the end-of-year share is what's left (none when every unit was sold, printed as 0 then).
+    add(`${K}${row}[0].${b}[0]`, `K1.${row}.ending`, (k) => (k.liabilitiesEnding && k.liabilities?.[key] ? money(k.liabilitiesEnding[key]) : amt(k.liabilities?.[key])));
   }
   const LT = `${L}LIneLTable[0].LineLTable[0].`;
   const ca = (k: ScheduleK1) => k.capitalAccount;
   add(`${LT}Row1[0].f1_26[0]`, "L.beginning", (k) => (ca(k) ? money(ca(k)!.beginning) : BLANK));
   add(`${LT}Row2[0].f1_27[0]`, "L.contributed", (k) => amt(ca(k)?.contributed));
   add(`${LT}Row3[0].f1_28[0]`, "L.currentYear", (k) => (ca(k) ? money(ca(k)!.currentYear) : BLANK));
-  add(`${LT}Row4[0].f1_29[0]`, "L.other", () => BLANK);
+  add(`${LT}Row4[0].f1_29[0]`, "L.other", (k) => amt(ca(k)?.other));
   add(`${LT}Row5[0].f1_30[0]`, "L.withdrawals", (k) => amt(ca(k)?.withdrawals));
   add(`${LT}Row6[0].f1_31[0]`, "L.ending", (k) => (ca(k) ? money(ca(k)!.ending) : BLANK));
   add(`${L}c1_11[0]`, "M.yes", () => OFF);

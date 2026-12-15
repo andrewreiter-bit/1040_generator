@@ -84,6 +84,8 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, fore
       { label: "Publicly traded partnership", text: "Yes (item D). Not a specified service trade or business", informational: true },
       { label: "Section 199A PTP income (loss): ordinary business income (loss), box 1", amount: k.ordinaryIncome,
         flowsTo: "Form 8995 line 6 / Form 8995-A line 28 (REIT/PTP), as allowed under section 469(k)", informational: false },
+      ...(k.ptpSale ? [{ label: "Section 199A PTP income: section 751 gain on units sold (box 20, code AB; Statement D)", amount: k.ptpSale.section751Gain,
+        flowsTo: "Form 8995 line 6 / Form 8995-A line 28 (REIT/PTP)", informational: false }] : []),
     ] : []),
   ];
   if (!k.qbi && reitPtp.length) statements.push({ id: "A", title: `${QBI_BOX[k.type]} — Section 199A Information`, lines: reitPtp });
@@ -138,17 +140,40 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, fore
       { label: "Beginning capital account", amount: c.beginning, informational: true },
       { label: "Capital contributed during the year", amount: c.contributed, informational: true },
       { label: "Current year net income (loss)", amount: c.currentYear, informational: true },
+      ...(c.other ? [{ label: "Other increase (decrease): capital of units sold (Statement D)", amount: c.other, informational: true }] : []),
       { label: "Withdrawals and distributions", amount: -c.withdrawals, informational: true },
       { label: "Ending capital account", amount: c.ending, informational: true },
     ];
-    if (k.liabilities) {
+    const end = k.liabilitiesEnding ?? k.liabilities;
+    if (end) {
       lines.push(
-        { label: "Share of nonrecourse liabilities (end of year)", amount: k.liabilities.nonrecourse, informational: true },
-        { label: "Share of qualified nonrecourse financing (end of year)", amount: k.liabilities.qualifiedNonrecourse, informational: true },
-        { label: "Share of recourse liabilities (end of year)", amount: k.liabilities.recourse, informational: true },
+        { label: "Share of nonrecourse liabilities (end of year)", amount: end.nonrecourse, informational: true },
+        { label: "Share of qualified nonrecourse financing (end of year)", amount: end.qualifiedNonrecourse, informational: true },
+        { label: "Share of recourse liabilities (end of year)", amount: end.recourse, informational: true },
       );
     }
     statements.push({ id: "C", title: "Item L — Capital Account Analysis and Item K — Liabilities", lines });
+  }
+  // A PTP's sales schedule: the units sold, the partnership's adjusted basis for them and the § 751 gain. The
+  // broker's Form 1099-B reports the cost as basis; the partner corrects it on Form 8949 (code B).
+  if (k.ptpSale) {
+    const s = k.ptpSale, capital = Math.round((s.proceeds - s.adjustedBasis - s.section751Gain) * 100) / 100 + 0;
+    statements.push({
+      id: "D", title: "Sales Schedule — Units Sold During the Year",
+      lines: [
+        { label: "Units held at the beginning of the year", text: s.unitsHeld.toLocaleString("en-US"), informational: true },
+        { label: "Units sold", text: `${s.unitsSold.toLocaleString("en-US")}${s.entire ? " (entire interest; final K-1)" : ""}`, informational: true },
+        { label: "Date acquired", text: s.dateAcquired, informational: true },
+        { label: "Date sold", text: s.dateSold, informational: true },
+        { label: "Gross sales proceeds (Form 1099-B box 1d)", amount: s.proceeds, informational: true },
+        { label: "Original cost of units sold (Form 1099-B box 1e)", amount: s.cost, informational: true },
+        { label: "Cumulative adjustments to basis (income, losses and distributions since purchase)", amount: Math.round((s.adjustedBasis - s.cost) * 100) / 100 + 0, informational: true },
+        { label: "Adjusted basis of units sold", amount: s.adjustedBasis, informational: true },
+        { label: "Total gain", amount: Math.round((s.proceeds - s.adjustedBasis) * 100) / 100 + 0, informational: true },
+        { label: "Ordinary gain, section 751 (box 20, code AB)", amount: s.section751Gain, flowsTo: "Form 4797 Part II line 10", informational: false },
+        { label: "Capital gain", amount: capital, flowsTo: "Form 8949 Part II, box D (basis adjusted in column (g), code B)", informational: false },
+      ],
+    });
   }
   const notes = footnotes(t, k, index, foreign);
   if (notes.length) statements.push({ id: "Footnotes", title: "Additional Information", lines: notes, footnotes: true });

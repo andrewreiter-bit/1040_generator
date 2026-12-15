@@ -185,6 +185,24 @@ export interface ScheduleCBusiness {
   ubia?: number;
 }
 
+/** A PTP sales schedule (K-1 supplemental): the units sold and the partnership's figures for them. */
+export interface PtpSale {
+  unitsHeld: number;      // at the start of the year
+  unitsSold: number;
+  dateAcquired: string;   // MM/DD/YYYY
+  dateSold: string;
+  /** Gross proceeds (the broker's Form 1099-B box 1d). */
+  proceeds: number;
+  /** What the partner paid for the units (the broker's box 1e). */
+  cost: number;
+  /** The units' adjusted basis: the cost plus the income and less the losses and distributions since (their capital). */
+  adjustedBasis: number;
+  /** Ordinary gain under § 751(a) (box 20 code AB): Form 4797 Part II line 10. */
+  section751Gain: number;
+  /** All the units: § 469(g) frees every suspended loss, and it's the final K-1. */
+  entire: boolean;
+}
+
 /**
  * One sale of a capital asset: a Form 1099-B transaction and a Form 8949 row.
  * Dates are MM/DD/YYYY; `dateAcquired` may be "VARIOUS" (then `term` decides).
@@ -209,6 +227,11 @@ export interface CapitalAssetSale {
   accruedMarketDiscount?: number;
   /** 1099-B box 4. */
   federalWithheld?: number;
+  /**
+   * Units of a PTP (the K-1 with this EIN; its `ptpSale`): the broker's basis is the units' cost, so Form 8949 column (g)
+   * (code B) corrects it to the adjusted basis plus the § 751 gain, leaving the capital gain only.
+   */
+  ptp?: { ein: string; name: string; adjustedBasis: number; section751Gain: number };
   /** Reported on the broker's consolidated statement (one per broker) instead of its own Form 1099-B. */
   consolidated?: boolean;
   /** Brokerage account number, CUSIP and quantity (consolidated statements). */
@@ -646,10 +669,24 @@ export interface ScheduleK1 {
   ptp?: true;
   /** A PTP's losses suspended in prior years (§ 469(k): only its own income frees them), as a positive amount. */
   priorYearPtpLoss?: number;
-  /** 1065 item L: partner's capital account. ending = beginning + contributed + currentYear − withdrawals. */
-  capitalAccount?: { beginning: number; contributed: number; currentYear: number; withdrawals: number; ending: number };
-  /** 1065 item K: share of liabilities at year end. */
+  /**
+   * Units of a PTP sold during the year (the K-1's sales schedule; src/faker/ptp-sale.ts). The broker's Form 1099-B
+   * (a `capitalSales` entry with `ptp.ein` = this K-1's EIN) shows the proceeds and the units' original cost.
+   */
+  ptpSale?: PtpSale;
+  /** 1065 header "Final K-1": the partner disposed of its entire interest during the year. */
+  finalK1?: true;
+  /**
+   * 1065 item L: partner's capital account. ending = beginning + contributed + currentYear + other − withdrawals.
+   * `other` (line "Other increase (decrease)") is the capital of PTP units sold, as a negative amount.
+   */
+  capitalAccount?: { beginning: number; contributed: number; currentYear: number; other?: number; withdrawals: number; ending: number };
+  /** 1065 item K: share of liabilities at the beginning of the year (and at the end, unless `liabilitiesEnding`). */
   liabilities?: { nonrecourse: number; qualifiedNonrecourse: number; recourse: number };
+  /** 1065 item K at year end, when it differs from the beginning (units sold). */
+  liabilitiesEnding?: { nonrecourse: number; qualifiedNonrecourse: number; recourse: number };
+  /** 1065 item J at year end, when it differs from `ownershipPct` (units sold). */
+  ownershipPctEnding?: number;
   /** 1120-S item H: the shareholder's shares, when set (otherwise the percentage of 1,000 shares, rounded). */
   shares?: number;
   /** S corporation: Form 7203 inputs (stock basis at the start of the year; contributions this year). */

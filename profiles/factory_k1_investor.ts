@@ -10,6 +10,7 @@ import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer } from "./taxpayer";
 import { createTaxpayer as createRandom } from "./factory_original_random";
 import { K1_FIRST_YEAR, addOwnerW2s, addRealEstateProfessional, addSection1231Lookback, drawK1s, addPtps } from "./k1";
+import { addPtpSales } from "./ptp-sale";
 import { addSection199aDividends } from "./reit-dividends";
 import { addSelfRental } from "./self-rental";
 import { addRentalQbi } from "./rental-qbi";
@@ -31,6 +32,7 @@ export function createTaxpayer(seed?: number, taxYear = 2025): FakeTaxpayer {
   // A large investor return: 20–60 brokerage trades on consolidated statements, and depreciation on
   // any Schedule C business (both from their own seeded streams).
   addTrades(t, f.number.int({ min: 20, max: 60 }));
+  addPtpSales(t);   // PTP units sold: after the trades, which replace the sales
   addBusinessDepreciation(t);
   addSection199aDividends(t);   // the new brokerage accounts' box 5
   addEstimatedPayments(t);   // last: covers the balance the rest leaves due
