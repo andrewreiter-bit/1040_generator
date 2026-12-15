@@ -19,6 +19,7 @@ import { cityStateZip } from "./zip";
 import { taxesWages } from "./state-tax";
 import { ssWageBase } from "./tax-year";
 import { form7203 } from "../tax/k1";
+import { addPtpSales } from "./ptp-sale";
 
 /** First tax year with K-1s (forward years only). */
 export const K1_FIRST_YEAR = 2025;
@@ -257,7 +258,8 @@ export function addPtps(t: FakeTaxpayer): void {
     const name = `${baseName(f.company.name())} ${f.helpers.arrayElement(PTP_SUFFIX)}`;
     const ein = fakeEin(f);
     const entityAddress = `${f.location.streetAddress()}, ${cityStateZip(f)}`;
-    const ownershipPct = Math.round(f.number.float({ min: 0.001, max: 0.05, fractionDigits: 4 }) * 1000) / 1000 || 0.001;
+    // At least 0.005%, so a partial sale's ending item J (three decimals) is still below the beginning.
+    const ownershipPct = Math.round(f.number.float({ min: 0.005, max: 0.05, fractionDigits: 4 }) * 1000) / 1000;
     const ordinaryIncome = f.datatype.boolean({ probability: 0.7 }) ? money(f, 300, 9000) : -money(f, 200, 5000);
     const interest = f.datatype.boolean({ probability: 0.5 }) ? money(f, 5, 150) : 0;
     const distributions = money(f, 800, 12000);
@@ -385,6 +387,7 @@ export function addK1s(t: FakeTaxpayer): void {
   if (!go || wages <= 150000) return;
   t.k1s = drawK1s(t, n);
   addPtps(t);
+  addPtpSales(t);   // after the brokerage sales, which the base profile drew already
   addSection1231Lookback(t);
   addOwnerW2s(t);
   addRealEstateProfessional(t);

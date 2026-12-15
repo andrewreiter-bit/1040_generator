@@ -72,6 +72,8 @@ export interface ScheduleDLines {
 export interface Form4797Individual {
   rows: Array<{ k1: number; description: string; gain: number }>;
   line7: number;
+  /** Part II line 10: § 751 ordinary gain on PTP units sold (the 1099-B sale's `ptp`). Lines 17 and 18b include it. */
+  line10?: Array<{ description: string; dateAcquired: string; dateSold: string; gain: number }>;
   /** A net loss: line 11 (positive, printed in parentheses), and lines 17 and 18b (negative). */
   line11?: number; line17?: number; line18b?: number;
   /** A net gain with prior-year § 1231 losses: line 8 (≤ line 7), line 9 (to Schedule D line 11) and line 12 (ordinary). */
@@ -178,8 +180,11 @@ export function form8949Row(sale: CapitalAssetSale, R: Rounder): Form8949Row {
   const before = R(proceeds - basis);
   const wash = R(sale.washSaleDisallowed ?? 0);
   const marketDiscount = before > 0 ? Math.min(R(sale.accruedMarketDiscount ?? 0), before) : 0;
-  const adjustment = R(wash - marketDiscount);
-  const codes = [marketDiscount ? "D" : "", wash ? "W" : ""].join("");
+  // PTP units: the broker's basis is their cost; the right basis here is the adjusted basis plus the § 751 gain
+  // (reported on Form 4797), code B.
+  const ptp = sale.ptp ? R(basis - R(sale.ptp.adjustedBasis) - R(sale.ptp.section751Gain)) : 0;
+  const adjustment = R(wash - marketDiscount + ptp);
+  const codes = [sale.ptp ? "B" : "", marketDiscount ? "D" : "", wash ? "W" : ""].join("");
   const gain = R(before + adjustment);
   const directToScheduleD = (box === "A" || box === "D") && !codes;
   return { sale, term, box, proceeds, basis, codes, adjustment, gain, marketDiscount, directToScheduleD };
@@ -204,7 +209,14 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
     : line7of4797 < 0 ? { rows: f4797Rows, line7: line7of4797, line11: -line7of4797, line17: line7of4797, line18b: line7of4797 }
     : line8of4797 > 0 ? { rows: f4797Rows, line7: line7of4797, line8: line8of4797, line9: line9of4797, line12: line8of4797, line17: line8of4797, line18b: line8of4797 }
     : { rows: f4797Rows, line7: line7of4797 };
-  const withForm = { ...(form4797 ? { form4797 } : {}), ...(lookback ? { section1231Lookback: lookback } : {}) };
+  // Part II line 10: the § 751 gain on PTP units sold, with lines 17 and 18b (to Schedule 1 line 4).
+  const f4797line10 = sales.filter((s) => s.ptp?.section751Gain).map((s) => ({
+    description: `§ 751 ${s.ptp!.name}`, dateAcquired: s.dateAcquired, dateSold: s.dateSold, gain: R(s.ptp!.section751Gain),
+  }));
+  const line10Total = sum(f4797line10.map((x) => x.gain));
+  const form4797b: Form4797Individual | undefined = !f4797line10.length ? form4797
+    : { ...(form4797 ?? { rows: [], line7: 0 }), line10: f4797line10, line17: R((form4797?.line17 ?? 0) + line10Total), line18b: R((form4797?.line18b ?? 0) + line10Total) };
+  const withForm = { ...(form4797b ? { form4797: form4797b } : {}), ...(lookback ? { section1231Lookback: lookback } : {}) };
 
   // No sales and no carryover: line 7 is the capital gain distributions alone (no Schedule D). A net § 1231
   // loss is ordinary (Schedule 1 line 4), and so is a gain the prior years' losses recapture: only line 9 needs Schedule D.

@@ -27,6 +27,7 @@ import { Faker, en } from "@faker-js/faker";
 import { FakeTaxpayer, FilingStatus } from "./taxpayer";
 import { forceItemized } from "./extras";
 import { K1_FIRST_YEAR, addOwnerW2s, addRealEstateProfessional, addSection1231Lookback, drawK1s, addPtps } from "./k1";
+import { addPtpSales } from "./ptp-sale";
 import { addBusinessDepreciation, addEstimatedPayments, addTrades } from "./trades";
 import { computeReturn } from "../tax/compute";
 import { addRentalQbi } from "../entity/rental-qbi";
@@ -238,6 +239,7 @@ function addOns(spec: ProfileSpec, t: FakeTaxpayer): void {
     addRealEstateProfessional(t);
     addRentalQbi(t);
   }
+  addPtpSales(t);   // after any trades and K-1s: links each PTP sale to its K-1 (draws new ones for new PTPs)
   addSection199aDividends(t);   // box 5 for any brokerage accounts added here
   addScheduleEQbi(t);           // a no-op once the base profile drew it
 }

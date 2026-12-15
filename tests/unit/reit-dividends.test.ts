@@ -14,7 +14,7 @@ import { partnerships } from "../../src/entity/partnership";
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const box5 = (t: FakeTaxpayer) => round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0));
 /** Form 8995 line 6: box 5, the K-1s' § 199A dividends and the PTPs' allowed net. */
-const line6 = (t: FakeTaxpayer) => round2(box5(t) + includedK1s(t).reduce((a, k) => a + (k.section199aDividends ?? 0) + (k.ptp ? ptpReporting(k, round2).net : 0), 0));
+const line6 = (t: FakeTaxpayer) => round2(box5(t) + includedK1s(t).reduce((a, k) => a + (k.section199aDividends ?? 0) + (k.ptp ? ptpReporting(k, round2).qbi : 0), 0));
 const jordan = Array.from({ length: 150 }, (_, i) => loadProfile("jordan_single")(i + 1, 2025));
 const investors = Array.from({ length: 60 }, (_, i) => loadProfile("k1_investor")(i + 1, 2025));
 
@@ -102,7 +102,7 @@ test("K-1s: § 199A dividends are part of the nonqualified dividends, carried by
 });
 
 test("PTPs: § 469(k) on their own (not Form 8582), Schedule E Part II by the overall result, no entity return", () => {
-  let gain = 0, freed = 0, suspended = 0;
+  let gain = 0, freed = 0, suspended = 0, sold = 0;
   for (const t of investors) {
     const ks = includedK1s(t);
     const r = computeReturn(t);
@@ -115,25 +115,22 @@ test("PTPs: § 469(k) on their own (not Form 8582), Schedule E Part II by the ov
       const pya = r.k1!.partII.find((x) => x.k1 === i && x.priorYearAllowed);
       const prior = k.priorYearPtpLoss ?? 0, income = Math.max(0, k.ordinaryIncome), losses = round2(prior + Math.max(0, -k.ordinaryIncome));
       const p = r.k1!.ptps.find((x) => x.k1 === i)!;
-      if (income > losses) {
-        gain++;
-        assert.equal(row.nonpassiveIncome, round2(income - losses), at);
-        assert.equal(row.passiveIncome, losses, at);
-        assert.equal(p.carryforward, 0, at);
-      } else {
-        if (income) freed++; else suspended++;
-        assert.equal(row.nonpassiveIncome, 0, at);
-        assert.equal(row.passiveIncome, income, `${at}: losses allowed up to its income`);
-        assert.equal(p.carryforward, round2(losses - income), at);
-      }
-      // The PTP's row is box 1's income; the prior-year loss it frees is a "PYA" row in column (g) alone.
+      // A sale's gain is the PTP's income too (Forms 4797 and 8949, not Schedule E).
+      const s = k.ptpSale, saleGain = s ? round2(s.proceeds - s.adjustedBasis) : 0;
+      const allowed = s?.entire ? losses : Math.min(losses, round2(income + saleGain));
+      if (s) sold++;
+      if (!losses) gain++; else if (allowed === losses) freed++; else suspended++;
+      assert.equal(p.carryforward, round2(losses - allowed), at);
+      // The PTP's row is box 1's income, (h) what the losses use up; the losses allowed are (g): this year's on the
+      // row, the prior years' on a "PYA" row.
       assert.equal(round2(row.passiveIncome + row.nonpassiveIncome), income, at);
-      assert.equal(row.passiveLossAllowed, 0, at);
-      assert.equal(pya?.passiveLossAllowed ?? 0, row.passiveIncome, at);
+      assert.equal(row.passiveIncome, Math.min(income, allowed), at);
+      assert.equal(round2(row.passiveLossAllowed + (pya?.passiveLossAllowed ?? 0)), allowed, at);
+      assert.ok(row.passiveLossAllowed <= Math.max(0, -k.ordinaryIncome) && (pya?.passiveLossAllowed ?? 0) <= prior, at);
       if (pya) assert.ok(pya.name === `PYA ${k.entityName}` && !pya.passiveIncome && !pya.nonpassiveIncome, at);
       assert.equal(row.nonpassiveLoss, 0, at);
     });
     assert.ok(partnerships(t).every((x) => !("partnership" in x) || !includedK1s(t)[x.partnership.k1Index].ptp), `seed ${t.seed}`);
   }
-  assert.ok(gain >= 5 && suspended >= 1, `${gain} overall gains, ${freed} losses freed up to income, ${suspended} suspended`);
+  assert.ok(gain >= 5 && freed >= 1 && suspended >= 1 && sold >= 3, `${gain} with no losses, ${freed} losses all freed, ${suspended} partly suspended, ${sold} sales`);
 });

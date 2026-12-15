@@ -232,7 +232,7 @@ export interface Form8995Lines {
 export function reitPtpOf(t: FakeTaxpayer, R: Rounder) {
   const k1s = includedK1s(t);
   const reitPtp = sumWith(R, [...t.dividend1099s.map((d) => d.section199aDividends ?? 0), ...k1s.map((k) => k.section199aDividends ?? 0),
-    ...k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).net)]);
+    ...k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).qbi)]);
   const reitPtpCarryforward = -R(t.priorYearReitPtpLoss ?? 0) + 0;   // + 0: no "-0"
   const reitPtpCombined = R(reitPtp + reitPtpCarryforward);
   const reitPtpTotal = Math.max(0, reitPtpCombined);

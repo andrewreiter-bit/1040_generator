@@ -17,7 +17,8 @@
  * and 9; with nonrecaptured § 1231 losses from prior years, line 8 is the part of the gain they recapture, line
  * 9 the rest (to Schedule D line 11), and line 12 the line 8 amount, then lines 17 and 18b to Schedule 1 line
  * 4. A net loss goes on line 11, then lines 17 and 18b (line 18a, casualty losses on income-producing property,
- * stays blank).
+ * stays blank). The § 751 ordinary gain on PTP units sold is Part II line 10, columns (a) to (c) and (g), and is
+ * part of lines 17 and 18b.
  *
  * Everything else, Parts II and III lines 27 to 29 and Part IV stay blank. The template's formula fields are
  * mapped (blank where unused) so it doesn't compute them.
@@ -46,6 +47,8 @@ interface Filing {
   /** An individual's net loss: line 11 (positive), lines 17 and 18b; or a gain with prior-year losses: lines 8, 9, 12, 17, 18b. */
   line11?: number; line17?: number; line18b?: number;
   line8?: number; line9?: number; line12?: number;
+  /** Part II line 10 rows: (a), (b), (c), (g). */
+  line10?: Array<{ a: string; b: string; c: string; g: number }>;
 }
 
 function filingOf(t: FakeTaxpayer): Filing | undefined {
@@ -72,6 +75,7 @@ function filingOf(t: FakeTaxpayer): Filing | undefined {
     name: joint ? `${t.firstName} ${t.middleInitial ? `${t.middleInitial} ` : ""}${t.lastName} & ${t.spouseFirstName} ${t.spouseLastName ?? t.lastName}` : `${t.firstName} ${t.lastName}`,
     tin: t.ssn, line2: x.rows.map((r) => ({ a: r.description, g: r.gain })),
     ...(x.line18b !== undefined ? { line11: x.line11, line8: x.line8, line9: x.line9, line12: x.line12, line17: x.line17, line18b: x.line18b } : {}),
+    ...(x.line10 ? { line10: x.line10.map((r) => ({ a: r.description, b: r.dateAcquired, c: r.dateSold, g: r.gain })) } : {}),
   };
 }
 
@@ -91,6 +95,8 @@ const COL = "ABCD";
  * ("<entity> K-1") shortens the entity's name, keeping "K-1".
  */
 const DESCRIPTION_WIDTH = 30;
+/** Line 10's column (a) is narrower: about 27 characters of a mixed-case name ("§ 751 <entity>"). */
+const LINE10_WIDTH = 27;
 export function fitDescription(s: string): string {
   if (s.length <= DESCRIPTION_WIDTH) return s;
   const m = s.match(/^(.*) K-1$/);
@@ -171,6 +177,16 @@ function f4797(): FieldMap {
   add("Page2.f2_99", "line32", (x) => (has3(x) ? money(line32(x)) : BLANK));
   // Part II: line 13 from line 31, and line 17, to Form 8825 line 21; or an individual's net § 1231 loss on
   // line 11 (printed in parentheses), then lines 17 and 18b.
+  // Line 10: four rows of seven columns, f1_41 to f1_68; (d) to (f) stay blank (the gain is the partnership's figure).
+  [0, 1, 2, 3].forEach((r) => {
+    const base = 41 + 7 * r, row = (x: Filing) => x.line10?.[r];
+    const p = `Page1.TableLine10.Row${r + 1}`;
+    add(`${p}.f1_${base}`, `line10.${r + 1}.a`, (x) => (row(x) ? row(x)!.a.slice(0, LINE10_WIDTH) : BLANK), true);
+    add(`${p}.f1_${base + 1}`, `line10.${r + 1}.b`, (x) => row(x)?.b ?? BLANK, true);
+    add(`${p}.f1_${base + 2}`, `line10.${r + 1}.c`, (x) => row(x)?.c ?? BLANK, true);
+    for (const [j, col] of [[3, "d"], [4, "e"], [5, "f"]] as const) add(`${p}.f1_${base + j}`, `line10.${r + 1}.${col}`, () => BLANK);
+    add(`${p}.f1_${base + 6}`, `line10.${r + 1}.g`, (x) => m(row(x)?.g));
+  });
   add("Page1.f1_69", "line11", (x) => m(x.line11));
   add("Page1.f1_70", "line12", (x) => m(x.line12));   // a formula field, blank unless line 8 has an amount
   add("Page1.f1_71", "line13", (x) => (x.furnishings ? money(x.furnishings.price) : BLANK));

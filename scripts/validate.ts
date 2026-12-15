@@ -938,10 +938,11 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
   }
   if (docs.f8960?.length) tie(2, "8960-17-equals-sch2-12", n0(m60("line17")), n0(s2("line12")), "Form 8960 line 17 vs Schedule 2 line 12");
   // Form 8995 line 6 / 8995-A line 28: 1099-DIV box 5, the K-1s' § 199A dividends, and each PTP's allowed net
-  // (Schedule E Part II column (k), plus (h) less (g)).
+  // (Schedule E Part II column (k), plus (h) less (g)) plus the § 751 gain on units sold (K-1 box 20 code AB).
   const reitPtpWant = () => round2(t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)
     + includedK1s(t).reduce((a, k) => a + (k.section199aDividends ?? 0), 0)
-    + (r.k1?.partII ?? []).filter((x) => includedK1s(t)[x.k1]?.ptp).reduce((a, x) => a + x.nonpassiveIncome + x.passiveIncome - x.passiveLossAllowed, 0));
+    + (r.k1?.partII ?? []).filter((x) => includedK1s(t)[x.k1]?.ptp).reduce((a, x) => a + x.nonpassiveIncome + x.passiveIncome - x.passiveLossAllowed, 0)
+    + includedK1s(t).reduce((a, k) => a + (k.ptpSale?.section751Gain ?? 0), 0));
   const qa = keyed(docs.f8995a?.[0], "f8995a");
   if (docs.f8995a?.length) {
     tie(2, "8995a-39-equals-1040-13", n0(qa("line39")), n0(line("line13")), "Form 8995-A line 39 vs 1040 line 13");
@@ -1209,8 +1210,8 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
       for (const row of ["A", "B", "C", "D"]) if (e(`line28.${row}.a`)) rowsII.push({ name: e(`line28.${row}.a`)!, g: n0(e(`line28.${row}.g`)), h: n0(e(`line28.${row}.h`)), i: n0(e(`line28.${row}.i`)), k: n0(e(`line28.${row}.k`)) });
       for (const row of ["A", "B"]) if (e(`line33.${row}.a`)) rowsIII.push({ name: e(`line33.${row}.a`)!, c: n0(e(`line33.${row}.c`)), d: n0(e(`line33.${row}.d`)), e: n0(e(`line33.${row}.e`)), f: n0(e(`line33.${row}.f`)) });
     });
-    // A PTP's allowed prior-year loss is a row of its own ("PYA"), right after the PTP's.
-    const namesII = ks.filter((k) => k.type !== "trust").flatMap((k) => [k.entityName, ...(k.ptp && k.priorYearPtpLoss && k.ordinaryIncome > 0 ? [`PYA ${k.entityName}`] : [])]), namesIII = ks.filter((k) => k.type === "trust").map((k) => k.entityName);
+    // A PTP's allowed prior-year loss is a row of its own ("PYA"), right after the PTP's: freed by box 1 income or a sale's gain.
+    const namesII = ks.filter((k) => k.type !== "trust").flatMap((k) => [k.entityName, ...(k.ptp && k.priorYearPtpLoss && (k.ordinaryIncome > 0 || k.ptpSale) ? [`PYA ${k.entityName}`] : [])]), namesIII = ks.filter((k) => k.type === "trust").map((k) => k.entityName);
     checks.push({ phase: 2, id: "schE-28-one-row-per-k1", ok: rowsII.map((x) => x.name).join("|") === namesII.join("|") && rowsIII.map((x) => x.name).join("|") === namesIII.join("|"), detail: `Part II ${rowsII.length}/${namesII.length}, Part III ${rowsIII.length}/${namesIII.length}` });
     const e1 = keyed(eRuns[0], "f1040se");
     const col = (rows: Array<Record<string, number | string>>, c: string) => round2(rows.reduce((a, x) => a + Number(x[c]), 0));

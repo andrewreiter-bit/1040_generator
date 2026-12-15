@@ -540,8 +540,9 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       ...columns.filter((c, i) => rentalClasses[i] === "nonpassive" && !(reProMp(c.property) && c.net < 0)).map((c) => c.net),
       ...k1Acts.filter((a) => a.cls === "nonpassive" && !(a.kind === "rental" && a.net < 0)).map((a) => a.net),
       k1GuaranteedPayments,
-      // A PTP's overall gain is nonpassive income, in modified AGI (Form 8582 instructions); its (h) and (g) cancel.
-      ...k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).net),
+      // A PTP's overall gain is nonpassive income, in modified AGI (Form 8582 instructions): its Schedule E rows here
+      // ((h) and (g) cancel), a sale's gains with the capital gain and Form 4797.
+      ...k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).scheduleE),
     ]);
     // Capital for modified AGI: no passive § 1231 losses (left out with the passive loss), and a real estate
     // professional's rental's § 1231 amount only when the activity has overall income.
@@ -612,7 +613,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   // participates in and guaranteed payments aren't (§ 1411(c)(2)).
   const niiRental = round2((schE ? sum(schE.columns.map((c, i) =>
     (isSelfRental(c.property) && rentalClasses[i] === "nonpassive") || reProMp(c.property) ? 0 : rentalResult(i))) : 0) + k1PassiveResult
-    + sum(k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).net)));   // a PTP is a passive trade or business (§ 1411(c)(2))
+    + sum(k1s.filter((k) => k.ptp).map((k) => ptpReporting(k, R).scheduleE)));   // a PTP is a passive trade or business (§ 1411(c)(2)); a sale's gains are line 5a
   // Schedule 1 line 5 = Schedule E line 41: Part I (26) + Part II (32) + Part III (37).
   const rentalIncome = round2((schE?.line26 ?? 0) + (k1?.line32 ?? 0) + (k1?.line37 ?? 0));
   const additionalIncome = round2(otherGains + businessIncome + rentalIncome + unemployment + otherIncome);
@@ -847,7 +848,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   }
   // Qualified REIT dividends (1099-DIV box 5) bring Form 8995 / 8995-A even with no trade or business.
   if (qbiRows.length || t.priorYearQbiLoss || t.priorYearReitPtpLoss || t.dividend1099s.some((d) => d.section199aDividends)
-    || k1s.some((k) => k.section199aDividends || (k.ptp && ptpReporting(k, R).net))) {
+    || k1s.some((k) => k.section199aDividends || (k.ptp && ptpReporting(k, R).qbi))) {
     // Form 8995 line 11: taxable income before the QBI deduction (2025: after line 13b).
     qbi = form8995(qbiRows, Math.max(0, round2(agi - deduction - charitableDeduction - additionalDeductions)), round2(qualifiedDividends + netCapitalGain), t, R);
   }
