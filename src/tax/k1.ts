@@ -83,8 +83,10 @@ export function k1Activities(t: FakeTaxpayer, k1s: ScheduleK1[]): K1Activity[] {
  * On Schedule E the box 1 income the losses use up is passive income (h), the rest nonpassive (k); a current loss
  * allowed is (g) on the PTP's row, a prior-year loss allowed (g) on its own "PYA" row. When only part of the losses is
  * allowed, it's shared between the two by their amounts. The sale's gains are on Forms 4797 and 8949, not Schedule E.
- * The draws keep the gain over the losses (src/faker/ptp-sale.ts), so an entire disposition's overall loss, nonpassive
- * under § 469(g)(1)(A), doesn't arise.
+ * Selling every unit may end in an overall loss, counting a capital loss on the units: every loss is still allowed
+ * (§ 469(g)(1)(A); Form 8582 instructions, partners in PTPs), the Schedule E losses in column (g) as above (the PYA row
+ * is where the Schedule E instructions put prior-year losses freed by an entire disposition), the capital loss on
+ * Form 8949.
  *
  * § 199A PTP income (Form 8995 line 6) is box 1 income, plus the § 751 gain (§ 199A(e)(4)(B)), less the losses allowed
  * (qualified PTP losses when allowed: Reg. 1.199A-3(c)(3)(ii)); the capital gain isn't.
@@ -97,7 +99,9 @@ export function ptpReporting(k: ScheduleK1, R: Rounder) {
   const gains = R(Math.max(0, income) + section751Gain + Math.max(0, capitalGain));
   const allowed = s?.entire ? losses : Math.min(losses, gains);
   const currentLossAllowed = losses ? R(allowed * currentLoss / losses) : 0;
-  const passiveIncome = Math.min(Math.max(0, income), allowed);
+  // Box 1 income is passive (h) as far as the losses use it up, a capital loss on units all sold included; only an
+  // overall gain is nonpassive (k).
+  const passiveIncome = Math.min(Math.max(0, income), R(allowed + (s?.entire ? Math.max(0, -capitalGain) : 0)));
   const scheduleE = R(Math.max(0, income) - allowed) + 0;
   return {
     /** Schedule E: the PTP's row ((h), (k), and (g) for a current loss allowed) and the PYA row ((g)). */
@@ -107,8 +111,10 @@ export function ptpReporting(k: ScheduleK1, R: Rounder) {
     scheduleE,
     /** The sale: Form 4797 line 10 and the Form 8949 capital gain. */
     section751Gain, capitalGain,
-    /** § 199A PTP income (Form 8995 line 6). */
+    /** § 199A PTP income (Form 8995 line 6): negative when the losses allowed are more than the income. */
     qbi: R(scheduleE + section751Gain) + 0,
+    /** Net passive income for Form 4952 line 4a (Notice 88-75): the § 199A amount less a capital loss on the units. */
+    netIncome: Math.max(0, R(scheduleE + section751Gain + Math.min(0, capitalGain))) + 0,
     carryforward: R(losses - allowed) + 0,
   };
 }

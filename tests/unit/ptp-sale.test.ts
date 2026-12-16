@@ -54,10 +54,11 @@ test("PTP sales: the 1099-B, Form 8949 (code B), Form 4797 line 10 and the K-1",
     for (const { k, i } of sold) {
       const s = k.ptpSale!, at = `seed ${seed} ${k.entityName}`;
       n++; if (s.entire) entire++;
-      // The draw: the gain covers the losses, and the capital gain isn't negative.
+      // The draw: a partial sale's gain covers the losses with no capital loss; selling every unit may be at a loss.
       const losses = round2((k.priorYearPtpLoss ?? 0) + Math.max(0, -k.ordinaryIncome));
       const capital = round2(s.proceeds - s.adjustedBasis - s.section751Gain);
-      assert.ok(s.section751Gain >= losses && capital >= 0 && s.cost > s.adjustedBasis, at);
+      assert.ok(s.cost > s.adjustedBasis && s.proceeds > 0, at);
+      if (!s.entire) assert.ok(s.section751Gain >= losses && capital >= 0, at);
       assert.equal(ptpReporting(k, round2).carryforward, 0, at);
       // The broker's 1099-B and its Form 8949 row: box D, code B, the capital gain only.
       const row = r.capital.rows.find((x) => x.sale.ptp?.ein === k.ein)!;
@@ -85,6 +86,50 @@ test("PTP sales: the 1099-B, Form 8949 (code B), Form 4797 line 10 and the K-1",
     }
   }
   assert.ok(n >= 8 && entire >= 3 && n - entire >= 3, `${n} sales, ${entire} of every unit`);
+});
+
+test("ptpReporting: selling every unit at an overall loss allows every loss, the capital loss on Form 8949 (§ 469(g))", () => {
+  // A box 1 loss and a prior-year loss, a small § 751 gain and a capital loss on the units.
+  const p = ptpReporting(ptp({ ordinaryIncome: -1000, priorYearPtpLoss: 2000, ptpSale: sale(true, 500, -3000) }), round2);
+  assert.deepEqual([p.currentLossAllowed, p.priorLossAllowed, p.carryforward, p.passiveIncome, p.nonpassiveIncome], [1000, 2000, 0, 0, 0]);
+  assert.deepEqual([p.scheduleE, p.section751Gain, p.capitalGain, p.qbi, p.netIncome], [-3000, 500, -3000, -2500, 0]);
+  // Box 1 income: with the capital loss there's no overall gain, so all of it is passive (h); no net passive income
+  // for Form 4952.
+  const q = ptpReporting(ptp({ ordinaryIncome: 1000, priorYearPtpLoss: 500, ptpSale: sale(true, 800, -4000) }), round2);
+  assert.deepEqual([q.passiveIncome, q.nonpassiveIncome, q.priorLossAllowed, q.scheduleE, q.qbi, q.netIncome], [1000, 0, 500, 500, 1300, 0]);
+  // A smaller capital loss leaves an overall gain of 300, but the losses (1,500) still use up all of box 1: none in (k).
+  const g = ptpReporting(ptp({ ordinaryIncome: 1000, priorYearPtpLoss: 500, ptpSale: sale(true, 800, -1000) }), round2);
+  assert.deepEqual([g.passiveIncome, g.nonpassiveIncome, g.netIncome], [1000, 0, 300]);
+  // Form 4952 line 4a: without the capital loss the PTP would add 1,300.
+  assert.equal(ptpReporting(ptp({ ordinaryIncome: 1000, priorYearPtpLoss: 500, ptpSale: sale(true, 800, 0) }), round2).netIncome, 1300);
+});
+
+test("PTP sales at an overall loss: Schedule E column (g), Form 8949, Form 8995 and Form 4952 in sampled returns", () => {
+  let overall = 0, negativeQbi = 0;
+  for (const seed of [8, 92, 275, 419]) {
+    const t = loadProfile("k1_investor")(seed, 2025);
+    const r = computeReturn(t);
+    includedK1s(t).forEach((k, i) => {
+      const s = k.ptpSale;
+      if (!s?.entire || s.proceeds - s.adjustedBasis - s.section751Gain >= 0) return;
+      const at = `seed ${seed} ${k.entityName}`, p = ptpReporting(k, round2);
+      const losses = round2((k.priorYearPtpLoss ?? 0) + Math.max(0, -k.ordinaryIncome));
+      if (round2(Math.max(0, k.ordinaryIncome) + p.section751Gain + p.capitalGain - losses) < 0) overall++;
+      if (p.qbi < 0) negativeQbi++;
+      // Every Schedule E loss allowed in column (g) (the PTP's row and the PYA row), none carried forward.
+      const rows = r.k1!.partII.filter((x) => x.k1 === i);
+      assert.equal(round2(rows.reduce((a, x) => a + x.passiveLossAllowed, 0)), losses, at);
+      assert.ok(rows.every((x) => x.nonpassiveLoss === 0) && p.carryforward === 0, at);
+      // The capital loss on Form 8949, code B.
+      const row = r.capital.rows.find((x) => x.sale.ptp?.ein === k.ein)!;
+      assert.deepEqual([row.gain, row.codes], [p.capitalGain, "B"], at);
+      // A negative § 199A amount reaches Form 8995 line 6 (the only REIT/PTP item here when nothing else is).
+      if (r.form8995 && p.qbi < 0) assert.ok(r.form8995.reitPtp <= round2(p.qbi + t.dividend1099s.reduce((a, d) => a + (d.section199aDividends ?? 0), 0)
+        + includedK1s(t).reduce((a, x) => a + (x.section199aDividends ?? 0) + (x.ptp && x !== k ? Math.max(0, ptpReporting(x, round2).qbi) : 0), 0)) + 0.005, at);
+      assert.equal(p.netIncome, Math.max(0, round2(p.scheduleE + p.section751Gain + p.capitalGain)), at);
+    });
+  }
+  assert.ok(overall >= 3 && negativeQbi >= 1, `${overall} overall losses, ${negativeQbi} negative § 199A amounts`);
 });
 
 test("PTP sales: every sales schedule has exactly one 1099-B sale, and every PTP sale its K-1, whatever the profile ran", () => {

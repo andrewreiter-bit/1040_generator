@@ -171,7 +171,7 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, fore
         { label: "Adjusted basis of units sold", amount: s.adjustedBasis, informational: true },
         { label: "Total gain", amount: Math.round((s.proceeds - s.adjustedBasis) * 100) / 100 + 0, informational: true },
         { label: "Ordinary gain, section 751 (box 20, code AB)", amount: s.section751Gain, flowsTo: "Form 4797 Part II line 10", informational: false },
-        { label: "Capital gain", amount: capital, flowsTo: "Form 8949 Part II, box D (basis adjusted in column (g), code B)", informational: false },
+        { label: capital < 0 ? "Capital loss" : "Capital gain", amount: capital, flowsTo: "Form 8949 Part II, box D (basis adjusted in column (g), code B)", informational: false },
       ],
     });
   }
