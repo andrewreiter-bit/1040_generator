@@ -681,8 +681,11 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
   const investmentGain = capital.scheduleD ? R(capital.scheduleD.line16 - s1231) : capitalGain;
   const investmentNetGain = capital.scheduleD && s1231
     ? Math.max(0, Math.min(R(capital.scheduleD.line15 - s1231), investmentGain)) : netCapitalGain;
+  // A PTP's net passive income is investment income (Notice 88-75, Part III): box 1 income less the losses it
+  // frees, plus a sale's § 751 gain (its capital gain is already in Schedule D line 16).
+  const ptpNetIncome = R(sum(k1s.filter((k) => k.ptp).map((k) => Math.max(0, ptpReporting(k, R).qbi))));
   const f4952All = investmentInterest
-    ? form4952(investmentInterest, { taxableInterest, ordinaryDividends, qualifiedDividends, scheduleDLine16: investmentGain, netCapitalGain: investmentNetGain }, R)
+    ? form4952(investmentInterest, { taxableInterest, ordinaryDividends, qualifiedDividends, scheduleDLine16: investmentGain, netCapitalGain: investmentNetGain, ptpNetIncome }, R)
     : undefined;
   // K-1 cash contributions (1065 box 13 code A, 1120-S box 12 code A) join the filer's 60% cash gifts.
   const tForA = k1Charity && t.itemized

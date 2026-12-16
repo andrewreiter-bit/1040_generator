@@ -5,7 +5,9 @@
  *   Line 3   this year's investment interest (line 1) + the disallowed amount carried from last
  *            year's line 7 (line 2)
  *   Line 4a  gross investment income: taxable interest and ordinary dividends (Alaska Permanent
- *            Fund dividends excluded; annuities and royalties aren't modelled)
+ *            Fund dividends excluded; annuities and royalties aren't modelled), plus each PTP's net
+ *            passive income (Notice 88-75, Part III: treated as investment income, not elective). A
+ *            sale's capital gain on units is left out here, since Schedule D line 16 (4d) has it.
  *   Line 4b  qualified dividends on 4a; 4c = 4a − 4b
  *   Line 4d  net gain from the disposition of investment property: Schedule D line 16 when positive
  *            (it includes capital gain distributions and loss carryovers)
@@ -36,13 +38,13 @@ export interface Form4952Lines {
 
 export function form4952(
   input: InvestmentInterest,
-  amounts: { taxableInterest: number; ordinaryDividends: number; qualifiedDividends: number; scheduleDLine16: number; netCapitalGain: number },
+  amounts: { taxableInterest: number; ordinaryDividends: number; qualifiedDividends: number; scheduleDLine16: number; netCapitalGain: number; ptpNetIncome?: number },
   R: Rounder,
 ): Form4952Lines {
   const line1 = R(input.paid);
   const line2 = R(input.priorYearDisallowed ?? 0);
   const line3 = R(line1 + line2);
-  const line4a = R(amounts.taxableInterest + amounts.ordinaryDividends);
+  const line4a = R(amounts.taxableInterest + amounts.ordinaryDividends + (amounts.ptpNetIncome ?? 0));
   const line4b = R(amounts.qualifiedDividends);
   const line4c = Math.max(0, R(line4a - line4b));
   const line4d = Math.max(0, R(amounts.scheduleDLine16));
@@ -58,6 +60,7 @@ export function form4952(
   return {
     line1, line2, line3, line4a, line4b, line4c, line4d, line4e, line4f, line4g, line4h, line5, line6, line7, line8,
     electedFromGain, electedFromDividends: R(line4g - electedFromGain),
-    required: !(line4c > line1 && line5 === 0 && line2 === 0) || line4g > 0,
+    // The exception counts interest and dividends only.
+    required: !(R(amounts.taxableInterest + amounts.ordinaryDividends - line4b) > line1 && line5 === 0 && line2 === 0) || line4g > 0,
   };
 }
