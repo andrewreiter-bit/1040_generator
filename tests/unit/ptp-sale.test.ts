@@ -8,6 +8,7 @@ import { loadProfile } from "../../src/faker/profiles";
 import { computeReturn } from "../../src/tax/compute";
 import { includedK1s, ptpReporting } from "../../src/tax/k1";
 import { form4952 } from "../../src/tax/investment-interest";
+import { k1Statements } from "../../src/packet/k1-statements";
 import { getFieldMap } from "../../src/fieldmaps";
 import { specHousehold } from "../../src/faker/profile-spec";
 import type { FakeTaxpayer, ScheduleK1 } from "../../src/faker/taxpayer";
@@ -130,6 +131,32 @@ test("PTP sales at an overall loss: Schedule E column (g), Form 8949, Form 8995 
     });
   }
   assert.ok(overall >= 3 && negativeQbi >= 1, `${overall} overall losses, ${negativeQbi} negative § 199A amounts`);
+});
+
+test("PTP units' unrecaptured § 1250 gain: Unrecaptured Section 1250 Gain Worksheet line 10, Schedule D line 19 and Statement D", () => {
+  let fromPtpOnly = 0, cut = 0;
+  for (const seed of [4, 9, 68, 203, 327, 477]) {
+    const t = loadProfile("k1_investor")(seed, 2025), at = `seed ${seed}`;
+    const ks = includedK1s(t), r = computeReturn(t), d = r.capital.scheduleD!, w = d.unrecaptured1250!;
+    const fromPtps = round2(ks.reduce((a, k) => a + (k.ptpSale?.unrecaptured1250Gain ?? 0), 0));
+    const fromK1s = round2(ks.reduce((a, k) => a + (k.unrecaptured1250Gain ?? 0), 0));
+    assert.ok(fromPtps > 0 && d.bothGains && w, at);
+    ks.forEach((k, i) => {
+      const s = k.ptpSale;
+      if (!s?.unrecaptured1250Gain) return;
+      // Part of the units' capital gain, on the sales schedule.
+      assert.ok(s.unrecaptured1250Gain < round2(s.proceeds - s.adjustedBasis - s.section751Gain), at);
+      const line = k1Statements(t, k, i).statements.find((x) => x.id === "D")!.lines.find((l) => l.label.startsWith("Unrecaptured section 1250"));
+      assert.equal(line?.amount, s.unrecaptured1250Gain, at);
+    });
+    // Line 10 is added after the Form 4797 limit on lines 5–9, then lines 13–18 as before.
+    assert.deepEqual([w.line5, w.line10, w.line13], [fromK1s, fromPtps, round2(w.line9 + w.line10)], at);
+    assert.equal(d.line19, Math.max(0, round2(w.line13 - w.line17)), at);
+    if (!fromK1s) fromPtpOnly++;
+    if (w.line17 && d.line19 < w.line13) cut++;
+    if (d.line19 > 0 && r.taxableIncome > 0) assert.equal(r.worksheets.scheduleDTax?.line11, d.line19, `${at}: Schedule D Tax Worksheet`);
+  }
+  assert.ok(fromPtpOnly >= 3 && cut >= 1, `${fromPtpOnly} from PTP units only, ${cut} cut by line 17`);
 });
 
 test("PTP sales: every sales schedule has exactly one 1099-B sale, and every PTP sale its K-1, whatever the profile ran", () => {

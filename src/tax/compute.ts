@@ -442,6 +442,7 @@ function computeWith(t: FakeTaxpayer, forceStandard: boolean): ReturnLines {
       return amount ? [{ k1: i, description: `${k.entityName} K-1`, gain: amount }] : [];
     }),
     unrecaptured1250: k1Sum((k) => k.unrecaptured1250Gain ?? 0),
+    partnershipInterest1250: k1Sum((k) => k.ptpSale?.unrecaptured1250Gain ?? 0),
     lookback: t.nonrecaptured1231Losses ?? [],
   });
   const capitalBefore8582 = capitalWith();

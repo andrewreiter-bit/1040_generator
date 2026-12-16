@@ -19,7 +19,8 @@
  *   and line 18b, to Schedule 1 line 4.
  * - Unrecaptured § 1250 gain (1065 box 9c, 1120-S box 8c): the Unrecaptured Section 1250 Gain Worksheet
  *   (Schedule D instructions) when Schedule D line 17 is "Yes", to Schedule D line 19, which sends the tax to
- *   the Schedule D Tax Worksheet instead of the QDCG worksheet.
+ *   the Schedule D Tax Worksheet instead of the QDCG worksheet. A PTP's sales schedule's unrecaptured § 1250 gain
+ *   on units sold (part of their capital gain, Reg. 1.1(h)-1(b)(3)) is the worksheet's line 10.
  */
 import { CapitalAssetSale, FakeTaxpayer } from "../faker/taxpayer";
 import { CAPITAL_LOSS_LIMIT } from "../config/tax-year";
@@ -82,7 +83,10 @@ export interface Form4797Individual {
 
 /** Unrecaptured Section 1250 Gain Worksheet (Schedule D instructions, line 19): lines 5–18 (no own sales). */
 export interface Unrecaptured1250Worksheet {
-  line5: number; line6: number; line7: number; line8: number; line9: number; line13: number;
+  line5: number; line6: number; line7: number; line8: number; line9: number;
+  /** Gain on partnership interests sold attributable to unrecaptured § 1250 gain (PTP units). */
+  line10: number;
+  line13: number;
   line15: number; line16: number; line17: number; line18: number;
 }
 
@@ -91,6 +95,8 @@ export interface K1Gains {
   shortTerm: number; longTerm: number;
   section1231?: Array<{ k1: number; description: string; gain: number }>;
   unrecaptured1250?: number;
+  /** Unrecaptured § 1250 gain on partnership interests sold (PTP units' sales schedules): worksheet line 10. */
+  partnershipInterest1250?: number;
   /** Nonrecaptured net § 1231 losses from prior years, by year (Form 4797 line 8; only the five years before count). */
   lookback?: Array<{ year: number; loss: number }>;
 }
@@ -258,15 +264,17 @@ export function computeCapital(t: FakeTaxpayer, capitalGainDistributions: number
   const line21 = line16 < 0 ? Math.max(line16, -lossLimit) : 0;
   const bothGains = line15 > 0 && line16 > 0;
   const toForm1040 = line16 > 0 ? line16 : line21;
-  // Line 17 "Yes": the Unrecaptured Section 1250 Gain Worksheet (lines 1–4 and 10–12 are for one's own sales,
-  // installment sales and partnership interests, none modelled; line 14 for 28% gain, none).
+  // Line 17 "Yes": the Unrecaptured Section 1250 Gain Worksheet (lines 1–4, 11 and 12 are for one's own sales,
+  // installment sales and REIT and fund distributions, none modelled; line 14 for 28% gain, none). Line 10 is PTP
+  // units sold.
   let unrecaptured1250: Unrecaptured1250Worksheet | undefined;
-  if (bothGains && (k1Gains.unrecaptured1250 ?? 0) > 0) {
-    const l5 = R(k1Gains.unrecaptured1250!), l6 = l5;
-    const l7 = Math.min(l6, Math.max(0, form4797?.line7 ?? 0)), l8 = line8of4797, l9 = Math.max(0, R(l7 - l8)), l13 = l9;
+  if (bothGains && ((k1Gains.unrecaptured1250 ?? 0) > 0 || (k1Gains.partnershipInterest1250 ?? 0) > 0)) {
+    const l5 = R(k1Gains.unrecaptured1250 ?? 0), l6 = l5;
+    const l7 = Math.min(l6, Math.max(0, form4797?.line7 ?? 0)), l8 = line8of4797, l9 = Math.max(0, R(l7 - l8));
+    const l10 = R(k1Gains.partnershipInterest1250 ?? 0), l13 = R(l9 + l10);
     const l15 = Math.min(0, line7), l16 = line14;   // (losses, ≤ 0)
     const l17 = Math.max(0, -R(l15 + l16)), l18 = Math.max(0, R(l13 - l17));
-    unrecaptured1250 = { line5: l5, line6: l6, line7: l7, line8: l8, line9: l9, line13: l13, line15: l15, line16: l16, line17: l17, line18: l18 };
+    unrecaptured1250 = { line5: l5, line6: l6, line7: l7, line8: l8, line9: l9, line10: l10, line13: l13, line15: l15, line16: l16, line17: l17, line18: l18 };
   }
   const line19 = unrecaptured1250?.line18 ?? 0;
   return {

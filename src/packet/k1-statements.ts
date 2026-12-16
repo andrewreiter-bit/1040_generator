@@ -172,6 +172,8 @@ export function k1Statements(t: FakeTaxpayer, k: ScheduleK1, index: number, fore
         { label: "Total gain", amount: Math.round((s.proceeds - s.adjustedBasis) * 100) / 100 + 0, informational: true },
         { label: "Ordinary gain, section 751 (box 20, code AB)", amount: s.section751Gain, flowsTo: "Form 4797 Part II line 10", informational: false },
         { label: capital < 0 ? "Capital loss" : "Capital gain", amount: capital, flowsTo: "Form 8949 Part II, box D (basis adjusted in column (g), code B)", informational: false },
+        ...(s.unrecaptured1250Gain ? [{ label: "Unrecaptured section 1250 gain included in the capital gain (Regulations section 1.1(h)-1)", amount: s.unrecaptured1250Gain,
+          flowsTo: "Unrecaptured Section 1250 Gain Worksheet line 10", informational: false }] : []),
       ],
     });
   }
