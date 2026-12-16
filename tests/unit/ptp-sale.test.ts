@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { loadProfile } from "../../src/faker/profiles";
 import { computeReturn } from "../../src/tax/compute";
 import { includedK1s, ptpReporting } from "../../src/tax/k1";
+import { form4952 } from "../../src/tax/investment-interest";
 import { getFieldMap } from "../../src/fieldmaps";
 import { specHousehold } from "../../src/faker/profile-spec";
 import type { FakeTaxpayer, ScheduleK1 } from "../../src/faker/taxpayer";
@@ -109,4 +110,25 @@ test("PTP sales: every sales schedule has exactly one 1099-B sale, and every PTP
     for (const s of sales) assert.ok((t.k1s ?? []).some((k) => k.ptpSale && k.ein === s.ptp!.ein), `${at}: ${s.description} has its K-1`);
   }
   assert.ok(sold >= 20, `${sold} sales`);
+});
+
+test("Form 4952 line 4a counts each PTP's net passive income as investment income (Notice 88-75)", () => {
+  const R = (n: number) => Math.round(n * 100) / 100;
+  const base = { taxableInterest: 1000, ordinaryDividends: 500, qualifiedDividends: 200, scheduleDLine16: 0, netCapitalGain: 0 };
+  const f = form4952({ paid: 3000 }, { ...base, ptpNetIncome: 1800 }, R);
+  assert.deepEqual([f.line4a, f.line4c, f.line6, f.line8], [3300, 3100, 3100, 3000]);
+  // The filing exception looks at interest and dividends only.
+  assert.equal(form4952({ paid: 2000 }, { ...base, ptpNetIncome: 1800 }, R).required, true);   // 1,300 of interest and nonqualified dividends is under 2,000
+
+  let seen = 0, withIncome = 0;
+  for (const seed of [35, 70, 77, 251, 355, 411]) {
+    const t = loadProfile("k1_investor")(seed, 2025);
+    const r = computeReturn(t) as any;
+    if (!r.form4952) continue;
+    seen++;
+    const ptp = (t.k1s ?? []).filter((k) => k.ptp).reduce((a, k) => a + Math.max(0, ptpReporting(k, R).qbi), 0);
+    if (ptp > 0) withIncome++;
+    assert.equal(r.form4952.line4a, R(r.taxableInterest + r.ordinaryDividends + ptp), `seed ${seed}`);
+  }
+  assert.ok(seen >= 3 && withIncome >= 1, `${seen} returns with Form 4952, ${withIncome} with PTP net income`);
 });
