@@ -173,6 +173,8 @@ export function worksheetsFor(formId: string, t: FakeTaxpayer): Statement[] {
       L("7", "The smaller of line 6 or the gain from Form 4797, line 7", u.line7, { from: "Form 4797 line 7" }),
       L("8", "The amount, if any, from Form 4797, line 8", u.line8),
       L("9", "Subtract line 8 from line 7 (not less than zero)", u.line9),
+      ...(u.line10 ? [L("10", "Gain from the sale of an interest in a partnership attributable to unrecaptured section 1250 gain", u.line10,
+        { from: "PTP sales schedules (Schedule K-1 Statement D)" })] : []),
       L("13", "Add lines 9 through 12", u.line13),
       L("15", "The loss, if any, from Schedule D, line 7", u.line15, { from: "Schedule D line 7" }),
       L("16", "Long-term capital loss carryover (loss), from Schedule D, line 14", u.line16, { from: "Schedule D line 14" }),

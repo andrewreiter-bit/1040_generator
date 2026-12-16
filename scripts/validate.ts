@@ -927,6 +927,13 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     checks.push({ phase: 2, id: "4952-lines-tie-out", ok: !bad.length, detail: bad.join("; ") || undefined });
     tie(2, "4952-8-equals-schA-9", L("line8"), n0(keyed(docs.f1040sa?.[0], "f1040sa")("line9")), "Form 4952 line 8 vs Schedule A line 9");
   }
+  // Schedule D line 19: no more than its sources, the K-1s' box 9c / 8c and the PTP sales schedules' unrecaptured
+  // § 1250 gain on units sold (the worksheet's lines 5 and 10; nothing else is drawn).
+  if (docs.f1040sd?.length) {
+    const l19 = n0(keyed(docs.f1040sd[0], "f1040sd")("line19"));
+    const sources = round2(includedK1s(t).reduce((a, k) => a + (k.unrecaptured1250Gain ?? 0) + (k.ptpSale?.unrecaptured1250Gain ?? 0), 0));
+    checks.push({ phase: 2, id: "schD-19-within-unrecaptured-sources", ok: l19 >= 0 && l19 <= sources + 0.005, detail: l19 <= sources + 0.005 ? undefined : `line 19 ${l19} vs K-1 and PTP sources ${sources}` });
+  }
   if (docs.f1040s3?.length) tie(2, "sch3-8-equals-1040-20", n0(s3("line8")), n0(line("line20")), "Schedule 3 line 8 vs 1040 line 20");
   if (docs.f1040s3?.length) tie(2, "sch3-15-equals-1040-31", n0(s3("line15")), n0(line("line31")), "Schedule 3 line 15 vs 1040 line 31");
   const m59 = keyed(docs.f8959?.[0], "f8959");

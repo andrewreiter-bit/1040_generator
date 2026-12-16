@@ -201,6 +201,11 @@ export interface PtpSale {
   section751Gain: number;
   /** All the units: § 469(g) frees every suspended loss, and it's the final K-1. */
   entire: boolean;
+  /**
+   * Part of the capital gain: the partner's share of the unrecaptured § 1250 gain the PTP would have on selling its
+   * § 1250 property (Reg. 1.1(h)-1(b)(3)), from the sales schedule. Unrecaptured Section 1250 Gain Worksheet line 10.
+   */
+  unrecaptured1250Gain?: number;
 }
 
 /**

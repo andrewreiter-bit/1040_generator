@@ -111,7 +111,7 @@ test("the 1040: K-1 § 1231 gains reach Form 4797 line 7, Schedule D lines 11 an
       assert.equal(w.line8, f.line8 ?? 0, `${at}: worksheet line 8 is Form 4797 line 8`);
       assert.equal(w.line9, Math.max(0, r2(w.line7 - w.line8)), `${at}: worksheet line 9`);
       assert.equal(d.line19, w.line18, `${at}: Schedule D line 19`);
-      assert.ok(d.line19 >= 0 && d.line19 <= w.line5, at);
+      assert.ok(d.line19 >= 0 && d.line19 <= r2(w.line5 + w.line10), at);
     } else assert.equal(d.line19, 0, at);
     const s = r.worksheets.scheduleDTax;
     if (d.line19 > 0 && r.taxableIncome > 0) {

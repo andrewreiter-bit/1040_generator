@@ -17,6 +17,9 @@
  * less than their adjusted basis plus that gain, a capital loss. Selling every unit frees every loss (§ 469(g)),
  * so the PTP may end with an overall loss.
  *
+ * About half the sales at a capital gain report part of it (5–30%) as unrecaptured § 1250 gain: the partner's share
+ * of what the PTP's buildings would give on a sale (Reg. 1.1(h)-1(b)(3)), drawn from the same per-K-1 stream.
+ *
  * The K-1 changes with the sale: item L's "other decrease" is the capital of the units sold, items J and K drop by
  * the fraction sold (to zero when every unit is sold), and selling every unit makes it the final K-1.
  */
@@ -83,7 +86,11 @@ export function addPtpSales(t: FakeTaxpayer): void {
       const section751Gain = atLoss ? recapture : Math.max(recapture, round2(losses + d.cushion));
       const proceeds = atLoss ? Math.max(round2(adjustedBasis + section751Gain - capitalLoss), round2(d.floor))
         : Math.max(round2(cost * d.price), round2(adjustedBasis + section751Gain + d.floor));
-      k.ptpSale = { unitsHeld: d.unitsHeld, unitsSold, dateAcquired: d.dateAcquired, dateSold: d.dateSold, proceeds, cost, adjustedBasis, section751Gain, entire: d.entire };
+      const has1250 = lf.datatype.boolean({ probability: 0.5 }), share1250 = lf.number.float({ min: 0.05, max: 0.3, fractionDigits: 3 });
+      const capitalGain = round2(proceeds - adjustedBasis - section751Gain);
+      const unrecaptured1250Gain = has1250 && capitalGain > 0 ? round2(capitalGain * share1250) : 0;
+      k.ptpSale = { unitsHeld: d.unitsHeld, unitsSold, dateAcquired: d.dateAcquired, dateSold: d.dateSold, proceeds, cost, adjustedBasis, section751Gain, entire: d.entire,
+        ...(unrecaptured1250Gain ? { unrecaptured1250Gain } : {}) };
       k.capitalAccount = { ...ca, other: -adjustedBasis, ending: round2(before - adjustedBasis) };
       k.ownershipPctEnding = d.entire ? 0 : Math.max(0.001, Math.round(k.ownershipPct * (1 - fraction) * 1000) / 1000);
       const L = k.liabilities ?? { nonrecourse: 0, qualifiedNonrecourse: 0, recourse: 0 };
