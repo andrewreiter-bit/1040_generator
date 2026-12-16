@@ -9,10 +9,13 @@
  * capital gain is proceeds − adjusted basis − § 751 gain. Liabilities relieved add to both the amount realized and the
  * basis, so they're left out of both, as PTP sales schedules do.
  *
- * The gain is drawn to cover the PTP's suspended losses (§ 751 gain at least the prior-year loss plus any current
- * loss, and the capital gain never negative), so every loss is allowed against the PTP's own income and gain and
- * there's no overall loss: an overall loss on an entire disposition is nonpassive under § 469(g)(1)(A), which
- * isn't modelled.
+ * A partial sale's gain is drawn to cover the PTP's suspended losses (§ 751 gain at least the prior-year loss plus
+ * any current loss, and the capital gain never negative), so every loss is allowed against the PTP's own income and
+ * gain. A partial sale at a capital loss (a passive loss, partly suspended) and one whose gain frees only part of the
+ * losses aren't drawn. About 40% of entire dispositions are at a loss instead (their own stream, keyed on the seed
+ * and the EIN, so the other draws don't move): the § 751 recapture as drawn, with no floor, and the units sold for
+ * less than their adjusted basis plus that gain, a capital loss. Selling every unit frees every loss (§ 469(g)),
+ * so the PTP may end with an overall loss.
  *
  * The K-1 changes with the sale: item L's "other decrease" is the capital of the units sold, items J and K drop by
  * the fraction sold (to zero when every unit is sold), and selling every unit makes it the final K-1.
@@ -71,8 +74,15 @@ export function addPtpSales(t: FakeTaxpayer): void {
       const adjustedBasis = d.entire ? before : round2(before * fraction);
       const cost = round2(adjustedBasis * d.markup);
       const losses = round2((k.priorYearPtpLoss ?? 0) + Math.max(0, -k.ordinaryIncome));
-      const section751Gain = Math.max(round2((cost - adjustedBasis) * d.recapture), round2(losses + d.cushion));
-      const proceeds = Math.max(round2(cost * d.price), round2(adjustedBasis + section751Gain + d.floor));
+      const recapture = Math.max(0, round2((cost - adjustedBasis) * d.recapture));
+      const lf = new Faker({ locale: [en] });
+      lf.seed([t.seed, ...[...k.ein].map((c) => c.charCodeAt(0))]);
+      const atLoss = d.entire && lf.datatype.boolean({ probability: 0.4 });
+      // A price drop of 30–90% of what the units are worth to the partner (adjusted basis plus recapture).
+      const capitalLoss = Math.max(money(lf, 300, 900), round2(Math.max(0, adjustedBasis + recapture) * lf.number.float({ min: 0.3, max: 0.9, fractionDigits: 3 })));
+      const section751Gain = atLoss ? recapture : Math.max(recapture, round2(losses + d.cushion));
+      const proceeds = atLoss ? Math.max(round2(adjustedBasis + section751Gain - capitalLoss), round2(d.floor))
+        : Math.max(round2(cost * d.price), round2(adjustedBasis + section751Gain + d.floor));
       k.ptpSale = { unitsHeld: d.unitsHeld, unitsSold, dateAcquired: d.dateAcquired, dateSold: d.dateSold, proceeds, cost, adjustedBasis, section751Gain, entire: d.entire };
       k.capitalAccount = { ...ca, other: -adjustedBasis, ending: round2(before - adjustedBasis) };
       k.ownershipPctEnding = d.entire ? 0 : Math.max(0.001, Math.round(k.ownershipPct * (1 - fraction) * 1000) / 1000);

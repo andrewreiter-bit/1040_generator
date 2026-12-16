@@ -121,10 +121,11 @@ test("PTPs: § 469(k) on their own (not Form 8582), Schedule E Part II by the ov
       if (s) sold++;
       if (!losses) gain++; else if (allowed === losses) freed++; else suspended++;
       assert.equal(p.carryforward, round2(losses - allowed), at);
-      // The PTP's row is box 1's income, (h) what the losses use up; the losses allowed are (g): this year's on the
-      // row, the prior years' on a "PYA" row.
+      // The PTP's row is box 1's income, (h) what the losses use up (a capital loss on units all sold included); the
+      // losses allowed are (g): this year's on the row, the prior years' on a "PYA" row.
       assert.equal(round2(row.passiveIncome + row.nonpassiveIncome), income, at);
-      assert.equal(row.passiveIncome, Math.min(income, allowed), at);
+      const capitalLoss = s?.entire ? Math.max(0, round2(s.adjustedBasis + s.section751Gain - s.proceeds)) : 0;
+      assert.equal(row.passiveIncome, Math.min(income, round2(allowed + capitalLoss)), at);
       assert.equal(round2(row.passiveLossAllowed + (pya?.passiveLossAllowed ?? 0)), allowed, at);
       assert.ok(row.passiveLossAllowed <= Math.max(0, -k.ordinaryIncome) && (pya?.passiveLossAllowed ?? 0) <= prior, at);
       if (pya) assert.ok(pya.name === `PYA ${k.entityName}` && !pya.passiveIncome && !pya.nonpassiveIncome, at);

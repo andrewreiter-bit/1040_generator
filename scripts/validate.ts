@@ -909,9 +909,10 @@ function documentChecks(t: FakeTaxpayer, docs: Record<string, FormRun[]>): Check
     const bad: string[] = [];
     if (!near(L("line3"), round2(L("line1") + L("line2")))) bad.push("3 vs 1 + 2");
     // Plus each PTP's net passive income (Notice 88-75): its Schedule E Part II net ((k) + (h) − (g), PYA rows
-    // included) and its § 751 gain, when positive.
+    // included), its § 751 gain and any capital loss on its units, when positive.
     const ptpNet = includedK1s(t).map((k, i) => k.ptp ? Math.max(0, round2((r.k1?.partII ?? []).filter((x) => x.k1 === i)
-      .reduce((a, x) => a + x.nonpassiveIncome + x.passiveIncome - x.passiveLossAllowed, 0) + (k.ptpSale?.section751Gain ?? 0))) : 0);
+      .reduce((a, x) => a + x.nonpassiveIncome + x.passiveIncome - x.passiveLossAllowed, 0) + (k.ptpSale?.section751Gain ?? 0)
+      + Math.min(0, k.ptpSale ? k.ptpSale.proceeds - k.ptpSale.adjustedBasis - k.ptpSale.section751Gain : 0))) : 0);
     if (!near(L("line4a"), round2(n0(line("line2b")) + n0(line("line3b")) + ptpNet.reduce((a, b) => a + b, 0)))) bad.push("4a vs 1040 2b + 3b + PTP net");
     if (!near(L("line4b"), n0(line("line3a")))) bad.push("4b vs 1040 3a");
     if (!near(L("line4c"), Math.max(0, round2(L("line4a") - L("line4b"))))) bad.push("4c");
