@@ -11,6 +11,7 @@ import { loadProfile } from "../../src/faker/profiles";
 import { compareWithSkill, toWorkpaperProfile } from "../../src/workpaper/profile";
 import { dependentCareRate } from "../../src/tax/dependent-care";
 import { DOCUMENT_ISSUE_TYPES, plantDocumentIssues } from "../../src/workpaper/plant";
+import { fromWorkpaperProfile } from "../../src/workpaper/from-profile";
 
 const PROFILES = ["original_random", "jordan_single", "rivera_mfj", "retired_single", "k1_investor"];
 const SEEDS = Array.from({ length: 12 }, (_, i) => 100 + i);
@@ -337,4 +338,56 @@ test("Form 2441 rate: the skill's table matches ours at every AGI step, 2025 and
   for (const year of [2025, 2026]) for (const fs of ["S", "MFJ"]) for (let agi = 0; agi <= 260000; agi += 250) {
     assert.equal(skill2441(p(year, fs), agi, {}).rate, dependentCareRate(agi, year, fs === "MFJ"), `${year} ${fs} AGI ${agi}`);
   }
+});
+
+test("PTP K-1s: § 199A line marked PTP, units sold as box 20 code AB and a sales-schedule footnote, item L footing, final K-1", () => {
+  const make = loadProfile("k1_investor");
+  let sales = 0, entire = 0, ptps = 0;
+  for (const seed of [4, 8, 9, 46, 92, 477]) {
+    const t = make(seed, 2025), r = computeReturn(t);
+    const { profile: p, notCarried } = toWorkpaperProfile(t, r);
+    (t.k1s ?? []).forEach((k: any, i: number) => {
+      const out = p.k1[i], at = `seed ${seed} ${k.entityName}`;
+      assert.equal(out.entity.name, k.entityName, at);
+      if (out.capital) near(out.capital.beginning + out.capital.contributed + out.capital.current_year + out.capital.other - out.capital.withdrawals, out.capital.ending, `${at}: item L foots`);
+      if (!k.ptp) return;
+      ptps++;
+      const q = out.statement.sec199a;
+      assert.equal(q.length, 1, at);
+      assert.equal(q[0].ptp, true, at);
+      assert.equal(q[0].w2_wages, 0, at);
+      near(q[0].ordinary, k.ordinaryIncome + (k.ptpSale?.section751Gain ?? 0), `${at}: § 199A PTP income`);
+      assert.equal(out.final, !!k.ptpSale?.entire, `${at}: final K-1`);
+      const ab = (out.coded["20"] ?? []).filter((x: any) => x.code === "AB");
+      if (!k.ptpSale) { assert.equal(ab.length, 0, at); assert.equal(out.statement.footnotes, undefined, at); return; }
+      sales++; if (k.ptpSale.entire) entire++;
+      const s = k.ptpSale;
+      if (s.section751Gain) {
+        assert.equal(ab.length, 1, at);
+        near(ab[0].amount, s.section751Gain, `${at}: 20AB`);
+        near(out.statement.code_detail["20AB"][0].amount, s.section751Gain, `${at}: 20AB detail`);
+      }
+      const note: string = out.statement.footnotes[0];
+      const capital = s.proceeds - s.adjustedBasis - s.section751Gain;
+      for (const v of [s.proceeds, s.cost, s.adjustedBasis, s.section751Gain, Math.abs(capital), Math.abs(s.cost - s.adjustedBasis - s.section751Gain)])
+        assert.ok(note.includes(v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })), `${at}: ${v} in "${note}"`);
+      assert.equal(note.includes("unrecaptured section 1250 gain"), !!s.unrecaptured1250Gain, at);
+      // Liabilities: the year-end ones (the skill fills only item K's ending column).
+      if (k.liabilitiesEnding) near(out.liabilities.nonrecourse, k.liabilitiesEnding.nonrecourse, `${at}: item K year-end`);
+      // The 1099-B stays at the broker's basis, the original cost.
+      const b = p.brokerage.flatMap((x: any) => x.sales).find((x: any) => x.sold === `${s.dateSold.slice(6)}-${s.dateSold.slice(0, 2)}-${s.dateSold.slice(3, 5)}` && x.proceeds === s.proceeds);
+      assert.ok(b, `${at}: 1099-B sale`);
+      near(b.basis, s.cost, `${at}: broker's basis`);
+      assert.ok(notCarried.some((x) => /PTP units sold/.test(x)), at);
+    });
+    // Back from the profile: a PTP stays a PTP (no § 199A trade or business), and box 20 AB is named as not carried.
+    const back = fromWorkpaperProfile(JSON.parse(JSON.stringify(p)));
+    (t.k1s ?? []).forEach((k: any, i: number) => {
+      assert.equal(!!back.taxpayer.k1s![i].ptp, !!k.ptp, `seed ${seed} ${k.entityName}: ptp back`);
+      if (k.ptp) assert.equal(back.taxpayer.k1s![i].qbi, undefined);
+      if (k.capitalAccount?.other) near(back.taxpayer.k1s![i].capitalAccount!.other!, k.capitalAccount.other, "item L other back");
+    });
+    if (t.k1s?.some((k: any) => k.ptpSale?.section751Gain)) assert.ok(back.notCarried.some((x) => /code AB/.test(x)), `seed ${seed}`);
+  }
+  assert.ok(sales >= 6 && entire >= 3 && ptps > sales, `${sales} sales, ${entire} entire, ${ptps} PTP K-1s`);
 });

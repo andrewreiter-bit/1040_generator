@@ -22,6 +22,7 @@ type Owner = "taxpayer" | "spouse" | "joint";
 export interface WorkpaperProfile { profile: Record<string, any>; notCarried: string[] }
 
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(r2(n)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const iso = (mdy: string | null | undefined) => {
   const m = String(mdy ?? "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   return m ? `${m[3]}-${m[1]}-${m[2]}` : "";
@@ -316,6 +317,7 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
       put("9c", k.unrecaptured1250Gain ?? 0); put("10", k.section1231Gain ?? 0);
       code("13", "A", k.charitableCash, "Cash contributions (60%)"); code("13", "H", k.investmentInterest, "Investment interest expense");
       code("14", "A", k.selfEmploymentEarnings, "Net earnings from self-employment"); code("19", "A", k.distributions, "Cash and marketable securities");
+      code("20", "AB", k.ptpSale?.section751Gain ?? 0, "Section 751 gain (loss)");
     } else if (form === "1120S") {
       put("1", k.ordinaryIncome); put("2", k.rentalRealEstate); put("4", k.interest); put("5a", k.ordinaryDividends); put("5b", k.qualifiedDividends);
       put("7", k.shortTermGain); put("8a", k.longTermGain); put("8c", k.unrecaptured1250Gain ?? 0); put("9", k.section1231Gain ?? 0);
@@ -326,22 +328,42 @@ export function toWorkpaperProfile(t: FakeTaxpayer, ret: any, opts: { sourceFile
       put("6", k.ordinaryIncome); put("7", k.rentalRealEstate);
     }
     const entity = { name: k.entityName, ein: k.ein, ...splitAddress(k.entityAddress) };
-    const out: Record<string, any> = { id: id("K1", i), form, owner: owner(k.owner), entity, final: false, passive: !k.materialParticipation, boxes, coded };
+    // Selling every PTP unit makes it the final K-1 (as ours checks it).
+    const out: Record<string, any> = { id: id("K1", i), form, owner: owner(k.owner), entity, final: !!k.ptpSale?.entire, passive: !k.materialParticipation, boxes, coded };
     if (form === "1065") {
       Object.assign(out, { partner_type: k.generalPartner ? "general" : "limited", profit_pct: k.ownershipPct, loss_pct: k.ownershipPct, capital_pct: k.ownershipPct });
       if (k.capitalAccount) out.capital = { beginning: k.capitalAccount.beginning, contributed: k.capitalAccount.contributed, current_year: k.capitalAccount.currentYear,
-        other: 0, withdrawals: k.capitalAccount.withdrawals, ending: k.capitalAccount.ending, method: "Tax basis" };
-      if (k.liabilities) out.liabilities = { nonrecourse: k.liabilities.nonrecourse, qualified_nonrecourse: k.liabilities.qualifiedNonrecourse, recourse: k.liabilities.recourse };
+        other: r2(k.capitalAccount.other ?? 0), withdrawals: k.capitalAccount.withdrawals, ending: k.capitalAccount.ending, method: "Tax basis" };
+      // The skill's map fills only item K's year-end column, so the year-end liabilities (lower after units sold).
+      const li = k.liabilitiesEnding ?? k.liabilities;
+      if (li) out.liabilities = { nonrecourse: li.nonrecourse, qualified_nonrecourse: li.qualifiedNonrecourse, recourse: li.recourse };
     } else if (form === "1120S") out.pct = k.ownershipPct;
     else out.fiduciary = "";
     if (k.qbi) out.statement = { style: "software", sec199a: [{ activity: k.entityName, ordinary: k.qbi.qbi, w2_wages: k.qbi.w2Wages, ubia: k.qbi.ubia, sstb: k.qbi.sstb }] };
+    // A PTP's § 199A line: its PTP income (box 1 and any § 751 gain on units sold), no W-2 wages or UBIA needed. Left
+    // out, the skill makes one up with "PTP: No" and estimated wages and UBIA.
+    else if (k.ptp) out.statement = { style: "software", sec199a: [{ activity: k.entityName, ordinary: r2(k.ordinaryIncome + (k.ptpSale?.section751Gain ?? 0)),
+      w2_wages: 0, ubia: 0, sstb: false, ptp: true }] };
+    if (k.ptpSale) {
+      // The sales schedule (our Statement D): the § 751 gain under box 20 code AB, the rest as a footnote.
+      const s = k.ptpSale, capital = r2(s.proceeds - s.adjustedBasis - s.section751Gain) + 0, adjust = r2(s.adjustedBasis + s.section751Gain - s.cost) + 0;
+      const units = (n: number) => n.toLocaleString("en-US");
+      const st = out.statement ??= { style: "software" };
+      if (s.section751Gain) st.code_detail = { "20AB": [{ desc: `Ordinary gain on ${units(s.unitsSold)} units sold ${iso(s.dateSold)} (sales schedule)`, amount: r2(s.section751Gain), instructions: "FORM 4797, PART II, LINE 10" }] };
+      st.footnotes = [`Sales schedule, units sold during the year: ${units(s.unitsSold)} of ${units(s.unitsHeld)} units${s.entire ? " (entire interest; final K-1)" : ""}, `
+        + `acquired ${iso(s.dateAcquired)}, sold ${iso(s.dateSold)}. Gross proceeds ${money(s.proceeds)}; original cost ${money(s.cost)} (the basis on your Form 1099-B); `
+        + `adjusted basis of the units sold ${money(s.adjustedBasis)}. Ordinary gain under section 751 ${money(s.section751Gain)} (box 20, code AB; Form 4797, Part II, line 10). `
+        + `Capital ${capital < 0 ? "loss" : "gain"} ${money(capital)} (Form 8949, Part II, box D: adjust the basis in column (g) by ${money(-adjust)}, code B)`
+        + (s.unrecaptured1250Gain ? `, of which ${money(s.unrecaptured1250Gain)} is unrecaptured section 1250 gain (Regulations section 1.1(h)-1; Unrecaptured Section 1250 Gain Worksheet, line 10)` : "") + "."];
+    }
     return out;
   });
   if ((t.k1s ?? []).some((k) => (k.section1231Gain ?? 0) > 0)) notCarried.push("K-1 net section 1231 gain (1065 box 10, 1120-S box 9): printed, but the skill leaves it out of Form 4797 and Schedule D (line 11, and line 19's unrecaptured section 1250 gain)");
   if ((t.k1s ?? []).some((k) => (k.section1231Gain ?? 0) < 0)) notCarried.push("K-1 net section 1231 loss (1065 box 10, 1120-S box 9): printed, but the skill leaves it out of Form 4797 (lines 11, 17 and 18b), Schedule 1 line 4 and Form 8582 (Part IX)");
   if ((t.k1s ?? []).some((k) => k.section199aDividends)) notCarried.push("K-1 section 199A dividends (§ 199A statement): in the K-1's ordinary dividends, but the skill leaves them off Form 8995 line 6 / Form 8995-A line 28");
-  if ((t.k1s ?? []).some((k) => k.ptp)) notCarried.push("Publicly traded partnership K-1s (item D): exported as limited partnership K-1s; the skill doesn't apply § 469(k) (each PTP on its own, suspended PTP losses, Schedule E columns (h), (g) and (k), the PYA row) or put PTP income on Form 8995 line 6");
-  if ((t.k1s ?? []).some((k) => k.ptpSale)) notCarried.push("PTP units sold (the K-1's sales schedule): the 1099-B sale is exported at the broker's basis; the skill doesn't take the § 751 gain to Form 4797 line 10 or adjust Form 8949 column (g) (code B), or take any unrecaptured § 1250 gain on the units to the Unrecaptured Section 1250 Gain Worksheet line 10");
+  if ((t.k1s ?? []).some((k) => k.ptp)) notCarried.push("Publicly traded partnership K-1s (item D): exported as limited partnership K-1s whose § 199A statement marks them PTP; the skill doesn't apply § 469(k) (each PTP on its own, suspended PTP losses, Schedule E columns (h), (g) and (k), the PYA row) or put PTP income on Form 8995 line 6");
+  if ((t.k1s ?? []).some((k) => k.ptpSale)) notCarried.push("PTP units sold: the K-1 carries the § 751 gain (box 20, code AB) and the sales schedule (a footnote), and the 1099-B sale is at the broker's basis, the original cost; the skill doesn't take the § 751 gain to Form 4797 line 10, adjust Form 8949 column (g) (code B) or take any unrecaptured § 1250 gain on the units to the Unrecaptured Section 1250 Gain Worksheet line 10, so its lines 7 to 11 differ");
+  if ((t.k1s ?? []).some((k) => k.ownershipPctEnding !== undefined || k.liabilitiesEnding)) notCarried.push("K-1 items J and K after units sold: the skill's K-1 fills item J's beginning and ending columns from one percentage (the beginning one) and only item K's ending column (the year-end liabilities)");
   if ((t.k1s ?? []).some((k) => k.guaranteedPayments)) notCarried.push("K-1 guaranteed payments (1065 box 4c): printed, but the skill leaves them out of Schedule E");
   if ((t.k1s ?? []).some((k) => k.type === "trust" && k.rentalRealEstate)) notCarried.push("Estate/trust K-1 rental income (1041 box 7): the skill leaves it out of Schedule E");
 

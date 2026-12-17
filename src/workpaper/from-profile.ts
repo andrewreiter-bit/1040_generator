@@ -352,7 +352,8 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     const base = {
       owner: person(k.owner), entityName: k.entity?.name ?? "", ein: k.entity?.ein ?? "", entityAddress: fullAddress(k.entity),
       materialParticipation: !k.passive, activeParticipation: !k.passive,
-      ...(sec ? { qbi: { qbi: r2(sec.ordinary ?? 0) + r2(sec.rental ?? 0), w2Wages: r2(sec.w2_wages), ubia: r2(sec.ubia), sstb: !!sec.sstb } } : {}),
+      // A PTP's § 199A line is PTP income (Form 8995 line 6), not a trade or business's QBI.
+      ...(sec?.ptp ? { ptp: true } : sec ? { qbi: { qbi: r2(sec.ordinary ?? 0) + r2(sec.rental ?? 0), w2Wages: r2(sec.w2_wages), ubia: r2(sec.ubia), sstb: !!sec.sstb } } : {}),
     };
     // A building the entity sold: Form 4797 Part I, then Schedule D lines 11 and 19 (a gain) or Schedule 1 line 4
     // (a loss, after Form 8582 for a passive rental), which the skill doesn't fill.
@@ -365,13 +366,15 @@ export function fromWorkpaperProfile(p: any): FromWorkpaper {
     if (form === "1065") {
       if (n("4c") || n("4a")) expectedDifferences.push(`${on("Sch1.5", "1040.8", "1040.9", "1040.10", "1040.11")}: K-1 guaranteed payments (1065 box 4) are on Schedule E, and self-employment tax on them is deducted on Schedule 1 line 15; the skill leaves them out`);
       else if (coded(k, "14", "A")) expectedDifferences.push(`${on("1040.10", "1040.11")}: half the self-employment tax on K-1 self-employment earnings (1065 box 14, code A) is deducted on Schedule 1 line 15; the skill doesn't compute it`);
+      // PTP units sold: the § 751 gain (box 20, code AB) and the sales schedule aren't tied back to the 1099-B sale.
+      if (coded(k, "20", "AB")) notCarried.push(`${on("1040.7", "1040.8", "1040.9", "1040.11")}: ${k.entity?.name} K-1 box 20, code AB, section 751 gain on units sold (${money(coded(k, "20", "AB"))}): not tied to the 1099-B sale, so there's no Form 4797 line 10 gain or Form 8949 code B adjustment`);
       return { ...base, type: "partnership", ownershipPct: Number(k.profit_pct) || 0, generalPartner: k.partner_type === "general",
         ordinaryIncome: n("1"), rentalRealEstate: n("2"), guaranteedPayments: n("4c") || n("4a"), interest: n("5"),
         ordinaryDividends: n("6a"), qualifiedDividends: n("6b"), shortTermGain: n("8"), longTermGain: n("9a"), ...gains,
         charitableCash: coded(k, "13", "A"), investmentInterest: coded(k, "13", "H"), selfEmploymentEarnings: coded(k, "14", "A"),
         distributions: coded(k, "19", "A"), foreignTaxPaid: n("21"),
         ...(k.capital ? { capitalAccount: { beginning: r2(k.capital.beginning), contributed: r2(k.capital.contributed),
-          currentYear: r2(k.capital.current_year), withdrawals: r2(k.capital.withdrawals), ending: r2(k.capital.ending) } } : {}),
+          currentYear: r2(k.capital.current_year), ...(r2(k.capital.other) ? { other: r2(k.capital.other) } : {}), withdrawals: r2(k.capital.withdrawals), ending: r2(k.capital.ending) } } : {}),
         ...(k.liabilities ? { liabilities: { nonrecourse: r2(k.liabilities.nonrecourse), qualifiedNonrecourse: r2(k.liabilities.qualified_nonrecourse),
           recourse: r2(k.liabilities.recourse) } } : {}),
       };
