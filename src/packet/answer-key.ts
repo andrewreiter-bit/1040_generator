@@ -95,7 +95,7 @@ function gitCommit(): string | undefined {
 }
 
 /** The key Form 1040 lines, for a quick look without walking the whole return. */
-function summary(r: ReturnType<typeof computeReturn>) {
+export function summary(r: ReturnType<typeof computeReturn>) {
   return {
     filingStatus: undefined as string | undefined,
     wages: r.wages, totalIncome: r.totalIncome, agi: r.agi, deduction: r.deduction, itemizes: r.itemizes,
