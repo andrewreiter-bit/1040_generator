@@ -43,7 +43,8 @@
     "ui": "npm run -s ui:build && ts-node --transpile-only ui/server/server.ts",
     "ui:build": "vite build --config ui/vite.config.mts --logLevel warn",
     "ui:dev": "sh -c 'NO_OPEN=1 ts-node --transpile-only ui/server/server.ts & vite --config ui/vite.config.mts --open; kill $!'",
-    "ui:typecheck": "tsc -p ui/web/tsconfig.json"
+    "ui:typecheck": "tsc -p ui/web/tsconfig.json",
+    "generate": "ts-node --transpile-only scripts/generate.ts"
   },
   "dependencies": {
     "@faker-js/faker": "^8.4.1",

@@ -1,6 +1,6 @@
 ---
 name: profile-from-english
-description: Turn a plain-English description of a household ("a retired couple in Florida with Social Security, a pension and a rental") into a JSON profile spec for this 1040 generator (profiles/<name>.json), check it, preview it and explain what it does and doesn't capture. Use whenever someone describes the kind of taxpayer, family or return they want test returns for, asks to make, build or add a profile or persona, or asks for returns "for" a type of household, even if they don't say "profile" or "spec".
+description: Turn a plain-English description of a household ("a retired couple in Florida with Social Security, a pension and a rental") into a JSON profile spec for this 1040 generator (profiles/<name>.json), check it, preview it and explain what it does and doesn't capture. Use whenever someone asks to make, build, save or add a reusable profile or persona for a kind of taxpayer, family or return, even if they don't say "profile" or "spec". For returns to look at now (a topic or a kind of household, without saving a profile), use generate-returns instead.
 ---
 
 # Profile from plain English
@@ -27,6 +27,7 @@ Turn a description of a household into a profile spec (`profiles/<name>.json`), 
    - the next commands:
      ```bash
      npm run profile:preview -- <name> --seeds 20
+     npm run -s generate -- <name> --seed 101 --count 3 --format md
      npm run fill:common -- --profile <name> -y 2025 --seed 101 --merge
      ./generate_returns.sh <name> 100
      ```
@@ -81,7 +82,7 @@ Form IDs are the file names in `forms_2025/` (Schedule A is `f1040sa`, and so on
 - **Exact dollar amounts** ("$83,412 salary"). Use a range around it.
 - **Income the generator doesn't model:** foreign income or foreign accounts, farm income, alimony, crypto as such, household employees, prior-year carryovers on request, and amended returns. Name them as not modelled; `docs/tax-model.md` has the "Not modelled" notes.
 - **State tax returns:** only federal forms are produced.
-- **A specific tax year's rules:** profiles work for 2023–2025 (K-1s from 2025). 2026 returns wait for the IRS's final forms.
+- **A specific tax year's rules:** 2025 is the main year. 2023 and 2024 are kept as regression checks (no K-1s before 2025). 2026 returns compute (`npm run -s generate -- <name> -y 2026`), but there are no 2026 PDFs until the IRS publishes the final forms.
 
 ## Example
 
