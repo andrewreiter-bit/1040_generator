@@ -26,6 +26,8 @@
  *   documents    each document in packet order: form, title, which household, its 1-based page range in
  *                the merged PDF, and every field that was filled (checkboxes only when checked) with its
  *                field-map key, IRS line, label, value, packet page and rectangle
+ *                (the line is the one printed beside the box: every Form 8949 sale is on line 1; boxes with
+ *                no line number on the form have none; see line-label.ts)
  *
  * Rectangles are PDF points [x0, y0, x1, y1] with the origin at the page's bottom-left; `pageSizes`
  * gives each packet page's width and height in the same units. Geometry is read from the blank form
@@ -43,6 +45,7 @@ import { formsDir } from "../config/paths";
 import { FillResult } from "../filler/index";
 import type { InjectedError } from "./errors";
 import { ScanInfo, scanRect } from "./scan";
+import { lineLabel } from "./line-label";
 
 export const ANSWER_KEY_SCHEMA_VERSION = 1;
 
@@ -150,7 +153,7 @@ export async function buildAnswerKey(args: {
         return {
           pdfField: name,
           key: map?.fields[name]?.key,
-          line: def?.lineNumber,
+          line: lineLabel({ formId: d.formId, key: map?.fields[name]?.key, line: def?.lineNumber, label: def?.labelHint }),
           label: def?.labelHint,
           type: def?.fieldType,
           value,
